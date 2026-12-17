@@ -3,20 +3,21 @@
 A first-person survival crafting and territorial control prototype built for **1v1 and 2v2** multiplayer using **Godot 4.8**, **Blender 5.2.3 LTS**, and **Krita 5.3.5**.
 
 ## Core Gameplay
+- **Survival Progression:** You start empty-handed! Pick up fallen **Sticks** and **Loose Stones** (`[E]` or `[LMB]`) to craft your **Stone Axe** (only harvests Trees & Bushes) and **Stone Pickaxe** (only mines Stone, Copper, and Tin).
 - **5 Strategic Territory Nodes:** Gather Wood and Stone to claim neutral nodes (`base_cost`).
 - **Always-Vulnerable Stealing:** Enemies can steal an owned node at any time by paying **2x** the base resource cost—making perimeter fortifications essential.
 - **14m Buildable Perimeter:** Claimed nodes unlock a 14m build radius around the obelisk where your team can build Wood Palisades, Reinforced Bronze-Stone Walls, and Stone Smelters.
 - **Scoring:** +1 point/second per held node. First team to reach the Point Cap wins, or highest score when the match timer expires.
 - **5-Era Tech Tree:**
-  - **Age 1 (Primitive):** Stone Tools, Wood Palisade, Stone Spear, Light Bow & Arrows, Animal Hide Armor *(playable)*
-  - **Age 2 (Bronze Age):** Stone Smelter (`Copper + Tin -> Bronze`), Bronze Pickaxe, Bronze Spear, Improved Leather, Bronze Armor, Bronze-Braced Stone Wall *(playable)*
+  - **Age 1 (Primitive):** Stone Axe & Pickaxe, Wood Palisade, Stone Spear, Light Bow & Arrows, Animal Hide Armor *(playable)*
+  - **Age 2 (Bronze Age):** Stone Smelter (`Copper + Tin -> Bronze`), Bronze Axe & Pickaxe, Bronze Spear, Improved Leather, Bronze Armor, Bronze-Braced Stone Wall *(playable)*
   - **Age 3 (Iron Age), Age 4 (Medieval), Age 5 (Gunpowder Age):** Roadmap tiers visible in the Tech Tree UI.
 
 ## Controls
 - `W A S D` — Move | `Shift` — Sprint | `Space` — Jump
-- `1`–`5` — Select Hotbar Slot (Tool, Spear, Bow, Wall, Smelter)
+- `1`–`6` — Select Hotbar Slot (Axe, Pickaxe, Spear, Bow, Wall, Smelter)
 - `LMB` — Harvest / Attack / Shoot Bow / Place Structure
-- `E` — Claim or Steal nearby Territory Node
+- `E` — Pick up Ground Sticks/Stones or Claim/Steal nearby Territory Node
 - `R` — Rotate Structure Ghost (when holding a buildable slot)
 - `T` — Tech Tree | `C` — Crafting & Smelting | `Esc` — Toggle Mouse / Pause
 

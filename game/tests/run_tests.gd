@@ -33,6 +33,7 @@ func _run_all() -> void:
 	_test_glb_models()
 	await _test_audio_manager()
 	_test_solo_test_mode()
+	await _test_survival_tools_and_pickups()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -125,6 +126,83 @@ func _test_solo_test_mode() -> void:
 	NetworkManager.leave_game()
 
 
+func _test_survival_tools_and_pickups() -> void:
+	# 1. Tool harvest eligibility matrix
+	var hands_wood: Dictionary = TechTree.can_tool_harvest_node("hands", "wood")
+	_assert_true(not bool(hands_wood.get("ok", true)), "Empty hands cannot harvest trees")
+	var hands_bush: Dictionary = TechTree.can_tool_harvest_node("hands", "bush")
+	_assert_true(not bool(hands_bush.get("ok", true)), "Empty hands cannot harvest bushes")
+	var hands_stone: Dictionary = TechTree.can_tool_harvest_node("hands", "stone")
+	_assert_true(not bool(hands_stone.get("ok", true)), "Empty hands cannot harvest stone")
+
+	_assert_true(bool(TechTree.can_tool_harvest_node("stone_axe", "wood").get("ok", false)), "Stone Axe can harvest trees")
+	_assert_true(bool(TechTree.can_tool_harvest_node("stone_axe", "bush").get("ok", false)), "Stone Axe can harvest bushes")
+	_assert_true(bool(TechTree.can_tool_harvest_node("bronze_axe", "wood").get("ok", false)), "Bronze Axe can harvest trees")
+	_assert_true(bool(TechTree.can_tool_harvest_node("bronze_axe", "bush").get("ok", false)), "Bronze Axe can harvest bushes")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_axe", "stone").get("ok", true)), "Stone Axe cannot harvest stone")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("bronze_axe", "copper").get("ok", true)), "Bronze Axe cannot harvest copper")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_axe", "tin").get("ok", true)), "Stone Axe cannot harvest tin")
+
+	_assert_true(bool(TechTree.can_tool_harvest_node("stone_pickaxe", "stone").get("ok", false)), "Stone Pickaxe can harvest stone")
+	_assert_true(bool(TechTree.can_tool_harvest_node("stone_pickaxe", "copper").get("ok", false)), "Stone Pickaxe can harvest copper")
+	_assert_true(bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "tin").get("ok", false)), "Bronze Pickaxe can harvest tin")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_pickaxe", "wood").get("ok", true)), "Stone Pickaxe cannot harvest trees")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "bush").get("ok", true)), "Bronze Pickaxe cannot harvest bushes")
+
+	# 2. Live World spawn, empty-handed start, ground pickups, and bush resource nodes
+	NetworkManager.players = {
+		1: {"name": "TestBlue", "team": GameConfig.TEAM_BLUE, "ready": true},
+	}
+	var world_scene: PackedScene = load("res://scenes/world.tscn")
+	var world: Node = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var p1: Node = world.players.get(1, null)
+	_assert_true(p1 != null, "Player 1 spawned in survival test world")
+	if p1 != null:
+		_assert_eq(String(p1.axe_tier_id), "", "Player starts without an axe")
+		_assert_eq(String(p1.pick_tier_id), "", "Player starts without a pickaxe")
+
+	_assert_true(world.ground_pickups.size() >= 32, "World spawns >= 32 ground stick/stone pickups")
+
+	var tested_stick := false
+	var tested_stone := false
+	for pickup_uid in world.ground_pickups:
+		var gp: Node = world.ground_pickups[pickup_uid]
+		if gp.pickup_kind == "stick" and not tested_stick:
+			var res_stick: Dictionary = gp.try_collect()
+			_assert_true(bool(res_stick.get("ok", false)), "Stick ground pickup collects successfully")
+			_assert_eq(String(res_stick.get("resource", "")), "wood", "Stick pickup yields wood")
+			_assert_eq(int(res_stick.get("amount", 0)), 2, "Stick pickup yields 2 wood")
+			tested_stick = true
+		elif gp.pickup_kind == "stone" and not tested_stone:
+			var res_stone: Dictionary = gp.try_collect()
+			_assert_true(bool(res_stone.get("ok", false)), "Stone ground pickup collects successfully")
+			_assert_eq(String(res_stone.get("resource", "")), "stone", "Stone pickup yields stone")
+			_assert_eq(int(res_stone.get("amount", 0)), 2, "Stone pickup yields 2 stone")
+			tested_stone = true
+		if tested_stick and tested_stone:
+			break
+	_assert_true(tested_stick and tested_stone, "Both stick and stone ground pickups exist in world")
+
+	var bush_node: Node = null
+	for node_uid in world.resource_nodes:
+		var rn: Node = world.resource_nodes[node_uid]
+		if rn.resource_type == "bush":
+			bush_node = rn
+			break
+	_assert_true(bush_node != null, "World spawns harvestable bush resource nodes")
+	if bush_node != null:
+		var bush_hit: Dictionary = bush_node.apply_harvest(15)
+		_assert_eq(String(bush_hit.get("resource", "")), "wood", "Bush resource node yields wood on axe harvest")
+
+	world.queue_free()
+	await get_tree().process_frame
+	NetworkManager.players.clear()
+
+
 func _test_tech_tree() -> void:
 	_assert_eq(TechTree.ERAS.size(), 5, "TechTree defines all 5 Eras (Primitive -> Gunpowder)")
 	var era_names := TechTree.ERAS.map(func(e): return e["name"])
@@ -157,10 +235,14 @@ func _test_glb_models() -> void:
 	var expected_models: Array[String] = [
 		"player_character.glb",
 		"fp_stone_axe.glb",
+		"fp_stone_pickaxe.glb",
+		"fp_bronze_axe.glb",
 		"fp_bronze_pickaxe.glb",
 		"fp_spear.glb",
 		"fp_bronze_spear.glb",
 		"fp_bow.glb",
+		"pickup_stick.glb",
+		"pickup_stone.glb",
 		"clutter_grass_tuft.glb",
 		"clutter_bush.glb",
 		"clutter_pebbles.glb",

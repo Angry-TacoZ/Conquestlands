@@ -212,8 +212,8 @@ func _build_hud() -> void:
 
 	var hotbar_box := PanelContainer.new()
 	hotbar_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hotbar_box.offset_left = -310
-	hotbar_box.offset_right = 310
+	hotbar_box.offset_left = -390
+	hotbar_box.offset_right = 390
 	hotbar_box.offset_top = -76
 	hotbar_box.offset_bottom = -14
 	hotbar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -442,13 +442,23 @@ func _update_context_prompt(p: Player) -> void:
 			_prompt_lbl.text = "[E] STEAL %s (%d %s — 2x Enemy Cost!)" % [tn.node_name, tn.base_cost * 2, res_label]
 		return
 
+	var gp := _world.get_nearest_ground_pickup(p.global_position, 3.6)
+	if gp:
+		var lbl := "Stick (+2 Wood)" if gp.pickup_kind == "stick" else "Loose Stone (+2 Stone)"
+		_prompt_lbl.text = "[E / LMB] Pick up %s" % lbl
+		return
+
 	var b_id := p.get_active_build_structure_id()
 	if b_id != "":
 		var stats := TechTree.get_structure_stats(b_id)
-		_prompt_lbl.text = "BUILD: %s | [LMB] Place | [R] Rotate | [4/B] Toggle Wall" % stats.get("name", b_id)
+		_prompt_lbl.text = "BUILD: %s | [LMB] Place | [R] Rotate | [5/B] Toggle Wall" % stats.get("name", b_id)
 		return
 
-	_prompt_lbl.text = "[T] Tech Tree  |  [C] Craft & Smelt  |  [1-5] Hotbar"
+	if p.axe_tier_id == "" and p.pick_tier_id == "":
+		_prompt_lbl.text = "Gather Sticks & Stones [E], then craft Stone Axe & Pickaxe [C]!"
+		return
+
+	_prompt_lbl.text = "[T] Tech Tree  |  [C] Craft & Smelt  |  [1-6] Hotbar"
 
 
 func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary) -> void:
@@ -490,12 +500,16 @@ func refresh_player(p: Player) -> void:
 
 
 func refresh_hotbar(p: Player) -> void:
+	var axe_lbl := "BronzeAxe" if p.axe_tier_id == "bronze_axe" else ("StoneAxe" if p.axe_tier_id == "stone_axe" else "Axe(Empty)")
+	var pick_lbl := "BronzePick" if p.pick_tier_id == "bronze_pickaxe" else ("StonePick" if p.pick_tier_id == "stone_pickaxe" else "Pick(Empty)")
+	var spear_lbl := "BronzeSpear" if p.spear_tier_id == "bronze_spear" else ("StoneSpear" if p.spear_tier_id == "spear" else "Spear(Locked)")
 	var labels := [
-		"1:" + ("BronzePick" if p.tool_tier_id == "bronze_tools" else "StoneAxe"),
-		"2:" + ("BronzeSpear" if p.spear_tier_id == "bronze_spear" else ("StoneSpear" if p.spear_tier_id == "spear" else "Spear(Locked)")),
-		"3:" + ("Bow" if p.has_bow else "Bow(Locked)"),
-		"4:" + ("BronzeWall" if p.wall_variant == "reinforced_wall" else "Palisade"),
-		"5:" + ("Smelter" if p.unlocked_techs.has("bronze_smelter") else "Smelter(Locked)"),
+		"1:" + axe_lbl,
+		"2:" + pick_lbl,
+		"3:" + spear_lbl,
+		"4:" + ("Bow" if p.has_bow else "Bow(Locked)"),
+		"5:" + ("BronzeWall" if p.wall_variant == "reinforced_wall" else "Palisade"),
+		"6:" + ("Smelter" if p.unlocked_techs.has("bronze_smelter") else "Smelter(Locked)"),
 	]
 	for i in range(labels.size()):
 		if i == p.active_slot:

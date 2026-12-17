@@ -2,6 +2,7 @@ extends Node3D
 class_name World
 
 const RESOURCE_SCENE := preload("res://scenes/resource_node.tscn")
+const PICKUP_SCENE := preload("res://scenes/ground_pickup.tscn")
 const TERRITORY_SCENE := preload("res://scenes/territory_node.tscn")
 const STRUCTURE_SCENE := preload("res://scenes/structure.tscn")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -9,6 +10,7 @@ const HUD_SCENE := preload("res://scenes/hud.tscn")
 
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
+var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
 var structures: Dictionary = {} # struct_uid -> Structure
 var players: Dictionary = {} # peer_id -> Player
 
@@ -23,6 +25,7 @@ var _tp_grant_accum: float = 0.0
 var _struct_counter: int = 0
 var _nodes_root: Node3D
 var _resources_root: Node3D
+var _pickups_root: Node3D
 var _structures_root: Node3D
 var _players_root: Node3D
 var _projectiles_root: Node3D
@@ -43,6 +46,10 @@ func _ready() -> void:
 	_resources_root.name = "ResourceNodes"
 	add_child(_resources_root)
 
+	_pickups_root = Node3D.new()
+	_pickups_root.name = "GroundPickups"
+	add_child(_pickups_root)
+
 	_structures_root = Node3D.new()
 	_structures_root.name = "Structures"
 	add_child(_structures_root)
@@ -58,6 +65,7 @@ func _ready() -> void:
 	_build_environment_and_terrain()
 	_spawn_territory_nodes()
 	_spawn_resource_nodes()
+	_spawn_ground_pickups()
 	_spawn_ground_clutter()
 	_spawn_players()
 
@@ -464,6 +472,15 @@ func _spawn_resource_nodes() -> void:
 		["tin", Vector3(-30.0, 0.0, -48.0)],
 		["tin", Vector3(-30.0, 0.0, 48.0)],
 		["tin", Vector3(-10.0, 0.0, 26.0)],
+		# Harvestable Woodland Bushes (Axe -> Wood)
+		["bush", Vector3(-56.0, 0.0, -13.0)],
+		["bush", Vector3(-56.0, 0.0, 13.0)],
+		["bush", Vector3(-38.0, 0.0, -22.0)],
+		["bush", Vector3(-38.0, 0.0, 22.0)],
+		["bush", Vector3(-22.0, 0.0, -46.0)],
+		["bush", Vector3(-22.0, 0.0, 46.0)],
+		["bush", Vector3(-12.0, 0.0, -34.0)],
+		["bush", Vector3(-12.0, 0.0, 34.0)],
 	]
 
 	var idx: int = 0
@@ -478,6 +495,59 @@ func _spawn_resource_nodes() -> void:
 			_resources_root.add_child(rn)
 			rn.setup(uid, r_type, pos, float(idx) * 0.7)
 			resource_nodes[uid] = rn
+
+
+func _spawn_ground_pickups() -> void:
+	# Symmetric fallen sticks & loose stones on the ground (gatherable bare-handed for starter tools)
+	var half_pickups: Array[Array] = [
+		# Right outside Spawn Camp (-66, 0) so players can craft Stone Axe & Pickaxe right away
+		["stick", Vector3(-58.0, 0.0, -6.5)],
+		["stick", Vector3(-57.0, 0.0, 5.5)],
+		["stick", Vector3(-61.0, 0.0, -11.0)],
+		["stick", Vector3(-61.0, 0.0, 11.0)],
+		["stick", Vector3(-53.0, 0.0, -3.5)],
+		["stick", Vector3(-53.0, 0.0, 3.5)],
+		["stone", Vector3(-59.5, 0.0, -3.2)],
+		["stone", Vector3(-59.5, 0.0, 3.2)],
+		["stone", Vector3(-55.5, 0.0, -9.0)],
+		["stone", Vector3(-55.5, 0.0, 9.0)],
+		["stone", Vector3(-51.5, 0.0, 6.8)],
+		["stone", Vector3(-51.5, 0.0, -6.8)],
+		# Mid-map & outpost lanes
+		["stick", Vector3(-46.0, 0.0, -15.0)],
+		["stick", Vector3(-46.0, 0.0, 15.0)],
+		["stick", Vector3(-34.0, 0.0, -9.0)],
+		["stick", Vector3(-34.0, 0.0, 9.0)],
+		["stick", Vector3(-26.0, 0.0, -28.0)],
+		["stick", Vector3(-26.0, 0.0, 28.0)],
+		["stick", Vector3(-18.0, 0.0, -8.0)],
+		["stick", Vector3(-18.0, 0.0, 8.0)],
+		["stick", Vector3(-8.0, 0.0, -20.0)],
+		["stick", Vector3(-8.0, 0.0, 20.0)],
+		["stone", Vector3(-45.0, 0.0, -6.0)],
+		["stone", Vector3(-45.0, 0.0, 6.0)],
+		["stone", Vector3(-32.0, 0.0, -20.0)],
+		["stone", Vector3(-32.0, 0.0, 20.0)],
+		["stone", Vector3(-22.0, 0.0, -12.0)],
+		["stone", Vector3(-22.0, 0.0, 12.0)],
+		["stone", Vector3(-14.0, 0.0, -24.0)],
+		["stone", Vector3(-14.0, 0.0, 24.0)],
+		["stone", Vector3(-9.0, 0.0, -6.0)],
+		["stone", Vector3(-9.0, 0.0, 6.0)],
+	]
+
+	var idx: int = 0
+	for item in half_pickups:
+		var kind: String = item[0]
+		var pos_w: Vector3 = item[1]
+		var pos_e := Vector3(-pos_w.x, pos_w.y, -pos_w.z)
+		for pos in [pos_w, pos_e]:
+			idx += 1
+			var uid := "pick_%03d" % idx
+			var gp: GroundPickup = PICKUP_SCENE.instantiate()
+			_pickups_root.add_child(gp)
+			gp.setup(uid, kind, pos, float(idx) * 0.9)
+			ground_pickups[uid] = gp
 
 
 func _spawn_players() -> void:
@@ -593,6 +663,20 @@ func get_nearest_territory_node(pos: Vector3, max_dist: float = 4.2) -> Territor
 	return best
 
 
+func get_nearest_ground_pickup(pos: Vector3, max_dist: float = 3.6) -> GroundPickup:
+	var best: GroundPickup = null
+	var best_d := max_dist
+	for uid in ground_pickups:
+		var gp: GroundPickup = ground_pickups[uid]
+		if gp.collected:
+			continue
+		var d := Vector2(pos.x - gp.global_position.x, pos.z - gp.global_position.z).length()
+		if d <= best_d:
+			best_d = d
+			best = gp
+	return best
+
+
 func has_allied_smelter_nearby(team: int, pos: Vector3) -> bool:
 	for sid in structures:
 		var s: Structure = structures[sid]
@@ -676,8 +760,16 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 
 	var col = hit["collider"]
 	var hit_pos: Vector3 = hit.get("position", col.global_position)
-	if col is ResourceNode:
-		var res: Dictionary = col.apply_harvest(20 * harvest_mult, 2 if attacker.tool_tier_id == "bronze_tools" else 1)
+	if col is GroundPickup:
+		_collect_ground_pickup_for_player(attacker, col)
+	elif col is ResourceNode:
+		var check := TechTree.can_tool_harvest_node(weapon_id, col.resource_type)
+		if not check["ok"]:
+			attacker.notify_toast.rpc_id(attacker.peer_id, check["reason"])
+			attacker.play_local_ui_sfx.rpc_id(attacker.peer_id, "ui_click")
+			return
+		var tool_tier := 2 if weapon_id in ["bronze_axe", "bronze_pickaxe"] else 1
+		var res: Dictionary = col.apply_harvest(20 * harvest_mult, tool_tier)
 		var amt: int = int(res.get("amount", 0))
 		if amt > 0:
 			var r_type: String = str(res["resource"])
@@ -686,12 +778,13 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			attacker.notify_toast.rpc_id(attacker.peer_id, "+%d %s" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type)])
 			var sfx_map := {
 				"wood": "chop_wood",
+				"bush": "chop_wood",
 				"stone": "mine_stone",
 				"copper": "mine_ore",
 				"tin": "mine_ore",
 				"hide": "harvest_hide",
 			}
-			_emit_world_sfx(sfx_map.get(r_type, "mine_stone"), hit_pos, 0.0)
+			_emit_world_sfx(sfx_map.get(col.resource_type, "mine_stone"), hit_pos, 0.0)
 			if bool(res.get("depleted", false)):
 				_emit_world_sfx("node_break", hit_pos, 1.0)
 		if multiplayer.has_multiplayer_peer():
@@ -728,26 +821,46 @@ func spawn_arrow_visual(origin: Vector3, dir: Vector3, shooter_pid: int, shooter
 		arrow.on_hit_structure_cb = apply_damage_to_structure
 
 
+func _collect_ground_pickup_for_player(p: Player, gp: GroundPickup) -> void:
+	var res := gp.try_collect()
+	if not res["ok"]:
+		return
+	var r_type: String = str(res["resource"])
+	var amt: int = int(res["amount"])
+	p.inventory[r_type] = int(p.inventory.get(r_type, 0)) + amt
+	p.push_player_state()
+	p.notify_toast.rpc_id(p.peer_id, "+%d %s" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type)])
+	_emit_world_sfx("harvest_hide", gp.global_position, -2.0)
+	if multiplayer.has_multiplayer_peer():
+		sync_ground_pickup.rpc(gp.pickup_uid, true)
+
+
 func server_handle_interact(p: Player) -> void:
 	var tn := get_nearest_territory_node(p.global_position, 4.4)
-	if not tn:
-		p.notify_toast.rpc_id(p.peer_id, "Move closer to a Territory Obelisk to claim.")
+	if tn:
+		var res := tn.try_claim(p.team, p.inventory)
+		if not res["ok"]:
+			p.notify_toast.rpc_id(p.peer_id, res["reason"])
+			return
+		p.tech_points += 1
+		p.push_player_state()
+		var was_steal := int(res["prev_team"]) != GameConfig.TEAM_NONE
+		if was_steal:
+			_trigger_combat_for_peer(p.peer_id, 12.0)
+			_trigger_combat_for_team_near(int(res["prev_team"]), tn.global_position, 35.0, 12.0)
+		var msg := "%s %s %s!" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name]
+		if multiplayer.has_multiplayer_peer():
+			sync_territory_owner.rpc(tn.node_id, p.team, msg, was_steal)
+		else:
+			sync_territory_owner(tn.node_id, p.team, msg, was_steal)
 		return
-	var res := tn.try_claim(p.team, p.inventory)
-	if not res["ok"]:
-		p.notify_toast.rpc_id(p.peer_id, res["reason"])
+
+	var gp := get_nearest_ground_pickup(p.global_position, 3.6)
+	if gp:
+		_collect_ground_pickup_for_player(p, gp)
 		return
-	p.tech_points += 1
-	p.push_player_state()
-	var was_steal := int(res["prev_team"]) != GameConfig.TEAM_NONE
-	if was_steal:
-		_trigger_combat_for_peer(p.peer_id, 12.0)
-		_trigger_combat_for_team_near(int(res["prev_team"]), tn.global_position, 35.0, 12.0)
-	var msg := "%s %s %s!" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name]
-	if multiplayer.has_multiplayer_peer():
-		sync_territory_owner.rpc(tn.node_id, p.team, msg, was_steal)
-	else:
-		sync_territory_owner(tn.node_id, p.team, msg, was_steal)
+
+	p.notify_toast.rpc_id(p.peer_id, "Move closer to a Ground Stick/Stone or Territory Obelisk.")
 
 
 func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, yaw: float) -> void:
@@ -867,6 +980,12 @@ func _broadcast_match_state() -> void:
 func sync_resource_node(uid: String, is_depleted: bool, new_hp: int) -> void:
 	if resource_nodes.has(uid):
 		resource_nodes[uid].set_depleted_state(is_depleted, new_hp)
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_ground_pickup(uid: String, is_collected: bool) -> void:
+	if ground_pickups.has(uid):
+		ground_pickups[uid].set_collected_state(is_collected)
 
 
 func _emit_world_sfx(sfx_id: String, pos: Vector3, vol_db: float = 0.0) -> void:

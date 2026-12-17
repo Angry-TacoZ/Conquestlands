@@ -21,11 +21,12 @@ var inventory: Dictionary = {}
 var tech_points: int = GameConfig.STARTING_TECH_POINTS
 var unlocked_techs: Array[String] = []
 var equipped_armor: String = "none"
-var tool_tier_id: String = "stone_tools"
+var axe_tier_id: String = ""
+var pick_tier_id: String = ""
 var spear_tier_id: String = ""
 var has_bow: bool = false
 
-var active_slot: int = 0 # 0:Tool, 1:Spear, 2:Bow, 3:Wall, 4:Smelter
+var active_slot: int = 0 # 0:Axe, 1:Pickaxe, 2:Spear, 3:Bow, 4:Wall, 5:Smelter
 var wall_variant: String = "wood_palisade"
 var build_yaw: float = 0.0
 
@@ -42,8 +43,10 @@ var _target_pitch: float = 0.0
 var _head: Node3D
 var _camera: Camera3D
 var _vm_pivot: Node3D
-var _vm_axe: Node3D
-var _vm_bronze_pickaxe: Node3D
+var _vm_stone_axe: Node3D
+var _vm_bronze_axe: Node3D
+var _vm_stone_pick: Node3D
+var _vm_bronze_pick: Node3D
 var _vm_spear: Node3D
 var _vm_bronze_spear: Node3D
 var _vm_bow: Node3D
@@ -79,7 +82,8 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	tech_points = GameConfig.STARTING_TECH_POINTS
 	unlocked_techs = TechTree.get_starter_techs()
 	equipped_armor = "none"
-	tool_tier_id = "stone_tools"
+	axe_tier_id = ""
+	pick_tier_id = ""
 	spear_tier_id = ""
 	has_bow = false
 	hp = max_hp
@@ -120,8 +124,10 @@ func _build_rig() -> void:
 	_vm_pivot.position = Vector3(0.32, -0.28, -0.48)
 	_camera.add_child(_vm_pivot)
 
-	_vm_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_bronze_pickaxe = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
+	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
+	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
+	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
+	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
 	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
 	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
 	_vm_bow = _load_viewmodel("res://assets/models/fp_bow.glb", Vector3(-0.08, -0.04, -0.08), Vector3(0.0, 0.08, 0.0))
@@ -212,13 +218,13 @@ func _update_local_or_remote_setup() -> void:
 func _refresh_viewmodel_visibility() -> void:
 	if not _vm_pivot:
 		return
-	var is_bronze_tool := (tool_tier_id == "bronze_tools")
-	var is_bronze_spear := (spear_tier_id == "bronze_spear")
-	_vm_axe.visible = (active_slot == 0) and not is_bronze_tool and not is_dead
-	_vm_bronze_pickaxe.visible = (active_slot == 0) and is_bronze_tool and not is_dead
-	_vm_spear.visible = (active_slot == 1) and (spear_tier_id != "") and not is_bronze_spear and not is_dead
-	_vm_bronze_spear.visible = (active_slot == 1) and is_bronze_spear and not is_dead
-	_vm_bow.visible = (active_slot == 2) and has_bow and not is_dead
+	_vm_stone_axe.visible = (active_slot == 0) and (axe_tier_id == "stone_axe") and not is_dead
+	_vm_bronze_axe.visible = (active_slot == 0) and (axe_tier_id == "bronze_axe") and not is_dead
+	_vm_stone_pick.visible = (active_slot == 1) and (pick_tier_id == "stone_pickaxe") and not is_dead
+	_vm_bronze_pick.visible = (active_slot == 1) and (pick_tier_id == "bronze_pickaxe") and not is_dead
+	_vm_spear.visible = (active_slot == 2) and (spear_tier_id == "spear") and not is_dead
+	_vm_bronze_spear.visible = (active_slot == 2) and (spear_tier_id == "bronze_spear") and not is_dead
+	_vm_bow.visible = (active_slot == 3) and has_bow and not is_dead
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -241,16 +247,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("slot_3"):
 			_select_slot(2)
 		elif event.is_action_pressed("slot_4"):
-			if active_slot == 3 and unlocked_techs.has("reinforced_wall"):
-				wall_variant = "reinforced_wall" if wall_variant == "wood_palisade" else "wood_palisade"
 			_select_slot(3)
 		elif event.is_action_pressed("slot_5"):
+			if active_slot == 4 and unlocked_techs.has("reinforced_wall"):
+				wall_variant = "reinforced_wall" if wall_variant == "wood_palisade" else "wood_palisade"
 			_select_slot(4)
+		elif event.is_action_pressed("slot_6"):
+			_select_slot(5)
 		elif event.is_action_pressed("toggle_build"):
-			if active_slot == 3 and unlocked_techs.has("reinforced_wall"):
+			if active_slot == 4 and unlocked_techs.has("reinforced_wall"):
 				wall_variant = "reinforced_wall" if wall_variant == "wood_palisade" else "wood_palisade"
 			else:
-				_select_slot(3)
+				_select_slot(4)
 		elif event.is_action_pressed("rotate_build"):
 			build_yaw = wrapf(build_yaw + PI * 0.25, 0.0, TAU)
 		elif event.is_action_pressed("interact"):
@@ -263,7 +271,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _select_slot(slot: int) -> void:
-	active_slot = clampi(slot, 0, 4)
+	active_slot = clampi(slot, 0, 5)
 	_refresh_viewmodel_visibility()
 	AudioManager.play_sfx_2d("ui_click", -10.0, 0.04)
 	if world_ref and world_ref.hud:
@@ -271,9 +279,9 @@ func _select_slot(slot: int) -> void:
 
 
 func get_active_build_structure_id() -> String:
-	if active_slot == 3:
-		return wall_variant
 	if active_slot == 4:
+		return wall_variant
+	if active_slot == 5:
 		return "smelter"
 	return ""
 
@@ -291,7 +299,7 @@ func _perform_primary_action() -> void:
 			world_ref.hud.show_toast(placement["reason"])
 		return
 
-	if active_slot == 2:
+	if active_slot == 3:
 		if not has_bow:
 			if world_ref and world_ref.hud:
 				world_ref.hud.show_toast("Unlock & craft Light Bow first (T -> C).")
@@ -308,8 +316,12 @@ func _perform_primary_action() -> void:
 		request_fire_bow.rpc_id(1, origin, dir)
 		return
 
-	var weapon_id := tool_tier_id
-	if active_slot == 1:
+	var weapon_id := "hands"
+	if active_slot == 0:
+		weapon_id = axe_tier_id if axe_tier_id != "" else "hands"
+	elif active_slot == 1:
+		weapon_id = pick_tier_id if pick_tier_id != "" else "hands"
+	elif active_slot == 2:
 		if spear_tier_id == "":
 			if world_ref and world_ref.hud:
 				world_ref.hud.show_toast("Craft a Stone or Bronze Spear first (T -> C).")
@@ -554,13 +566,29 @@ func request_craft_item(item_id: String) -> void:
 	TechTree.deduct_cost(inventory, cost)
 
 	match item_id:
+		"stone_axe":
+			if axe_tier_id == "":
+				axe_tier_id = "stone_axe"
+				if is_local_player():
+					active_slot = 0
+		"bronze_axe":
+			axe_tier_id = "bronze_axe"
+			if is_local_player():
+				active_slot = 0
+		"stone_pickaxe":
+			if pick_tier_id == "":
+				pick_tier_id = "stone_pickaxe"
+				if is_local_player():
+					active_slot = 1
+		"bronze_pickaxe":
+			pick_tier_id = "bronze_pickaxe"
+			if is_local_player():
+				active_slot = 1
 		"spear":
 			if spear_tier_id == "":
 				spear_tier_id = "spear"
 		"bronze_spear":
 			spear_tier_id = "bronze_spear"
-		"bronze_tools":
-			tool_tier_id = "bronze_tools"
 		"light_bow":
 			has_bow = true
 			inventory["arrows"] = int(inventory.get("arrows", 0)) + 8
@@ -593,7 +621,8 @@ func push_player_state() -> void:
 		tech_points,
 		unlocked_techs,
 		equipped_armor,
-		tool_tier_id,
+		axe_tier_id,
+		pick_tier_id,
 		spear_tier_id,
 		has_bow
 	)
@@ -607,7 +636,8 @@ func sync_player_state(
 	p_tp: int,
 	p_techs: Array,
 	p_armor: String,
-	p_tool: String,
+	p_axe: String,
+	p_pick: String,
 	p_spear: String,
 	p_bow: bool
 ) -> void:
@@ -619,9 +649,17 @@ func sync_player_state(
 	for t in p_techs:
 		unlocked_techs.append(str(t))
 	equipped_armor = p_armor
-	tool_tier_id = p_tool
+	var prev_axe := axe_tier_id
+	var prev_pick := pick_tier_id
+	axe_tier_id = p_axe
+	pick_tier_id = p_pick
 	spear_tier_id = p_spear
 	has_bow = p_bow
+	if is_local_player():
+		if prev_axe == "" and axe_tier_id != "":
+			active_slot = 0
+		elif prev_pick == "" and pick_tier_id != "":
+			active_slot = 1
 	_refresh_viewmodel_visibility()
 	if _tp_root:
 		_tp_root.visible = not is_dead

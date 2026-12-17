@@ -273,7 +273,7 @@ func _build_ui() -> void:
 	var footer := PanelContainer.new()
 	root_vbox.add_child(footer)
 	var f_lbl := Label.new()
-	f_lbl.text = "RULES: 5 Territory Nodes (+1 pt/sec each). Claim neutral nodes with Wood/Stone; steal enemy nodes anytime for 2x cost—build walls inside your 14m perimeter to defend! | CONTROLS: WASD Move | LMB Harvest/Attack/Build | E Claim/Steal | R Rotate | T Tech Tree | C Craft & Smelt | 1-5 Hotbar"
+	f_lbl.text = "RULES: Start empty-handed—gather ground Sticks/Stones [E] to craft Stone Axe (trees/bushes) & Stone Pickaxe (stone/ore)! 5 Territory Nodes (+1 pt/sec each); steal enemy nodes for 2x cost. | CONTROLS: WASD Move | LMB Harvest/Attack/Build | E Gather/Claim | R Rotate | T Tech Tree | C Craft & Smelt | 1-6 Hotbar"
 	f_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	f_lbl.add_theme_font_size_override("font_size", 13)
 	footer.add_child(f_lbl)

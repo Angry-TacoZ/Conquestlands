@@ -3,6 +3,7 @@ class_name ResourceNode
 
 const MODEL_PATHS := {
 	"wood": "res://assets/models/tree_node.glb",
+	"bush": "res://assets/models/clutter_bush.glb",
 	"stone": "res://assets/models/stone_node.glb",
 	"copper": "res://assets/models/copper_node.glb",
 	"tin": "res://assets/models/tin_node.glb",
@@ -11,6 +12,7 @@ const MODEL_PATHS := {
 
 const NODE_MAX_HP := {
 	"wood": 60,
+	"bush": 30,
 	"stone": 75,
 	"copper": 90,
 	"tin": 90,
@@ -61,6 +63,8 @@ func _build_visuals() -> void:
 		var packed := load(model_path) as PackedScene
 		if packed:
 			var inst := packed.instantiate()
+			if resource_type == "bush":
+				inst.scale = Vector3(1.35, 1.35, 1.35)
 			_mesh_holder.add_child(inst)
 
 	if not _collider:
@@ -71,6 +75,10 @@ func _build_visuals() -> void:
 		shape.radius = 0.85
 		shape.height = 4.5
 		_collider.position = Vector3(0, 2.25, 0)
+	elif resource_type == "bush":
+		shape.radius = 0.90
+		shape.height = 1.25
+		_collider.position = Vector3(0, 0.625, 0)
 	elif resource_type == "hide":
 		shape.radius = 1.0
 		shape.height = 1.5
@@ -88,8 +96,8 @@ func _build_visuals() -> void:
 		_label.outline_size = 6
 		_label.modulate = Color(0.95, 0.95, 0.88)
 		add_child(_label)
-	_label.position = Vector3(0, 2.4 if resource_type != "wood" else 3.2, 0)
-	_label.text = GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
+	_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
+	_label.text = "Bush (Wood)" if resource_type == "bush" else GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
 	_update_depleted_visuals()
 
 
@@ -104,18 +112,19 @@ func apply_harvest(damage: int, tool_tier: int = 1) -> Dictionary:
 	if depleted:
 		return {"amount": 0, "depleted": true}
 	hp = maxi(0, hp - damage)
+	var yield_resource: String = "wood" if resource_type == "bush" else resource_type
 	var base_yield: int = 2
 	if resource_type in ["stone", "copper", "tin"] and tool_tier >= 2:
 		base_yield = 4
-	elif resource_type == "wood" and tool_tier >= 2:
+	elif resource_type in ["wood", "bush"] and tool_tier >= 2:
 		base_yield = 3
-	var bonus: int = 2 if hp == 0 else 0
+	var bonus: int = (1 if resource_type == "bush" else 2) if hp == 0 else 0
 	var total_yield: int = base_yield + bonus
 	if hp == 0:
 		depleted = true
 		respawn_timer = RESPAWN_SECONDS
 	_update_depleted_visuals()
-	return {"amount": total_yield, "depleted": depleted, "resource": resource_type}
+	return {"amount": total_yield, "depleted": depleted, "resource": yield_resource}
 
 
 func set_depleted_state(is_depleted: bool, new_hp: int) -> void:

@@ -18,7 +18,7 @@ const TECHS: Dictionary = {
 		"prereqs": [],
 		"starter": true,
 		"implemented": true,
-		"desc": "Starter stone hatchet/pick for wood, stone, hide, and basic ore.",
+		"desc": "Starter blueprint unlocking Stone Axe (trees/bushes) and Stone Pickaxe (stone/ore).",
 	},
 	"wood_palisade": {
 		"id": "wood_palisade",
@@ -74,13 +74,13 @@ const TECHS: Dictionary = {
 	},
 	"bronze_tools": {
 		"id": "bronze_tools",
-		"name": "Bronze Pickaxe",
+		"name": "Bronze Tools",
 		"era": 2,
 		"cost_tp": 1,
 		"prereqs": ["bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "2x harvest yield & faster mining on Stone, Copper, and Tin nodes.",
+		"desc": "Unlocks Bronze Axe & Bronze Pickaxe for 2x wood, bush, stone, and ore yield.",
 	},
 	"bronze_spear": {
 		"id": "bronze_spear",
@@ -261,6 +261,22 @@ const TECHS: Dictionary = {
 }
 
 const RECIPES: Dictionary = {
+	"stone_axe": {
+		"id": "stone_axe",
+		"name": "Stone Axe",
+		"tech": "stone_tools",
+		"category": "tool",
+		"cost": {"wood": 2, "stone": 2},
+		"desc": "Equips Stone Axe in Slot 1 (harvests Trees & Bushes only).",
+	},
+	"stone_pickaxe": {
+		"id": "stone_pickaxe",
+		"name": "Stone Pickaxe",
+		"tech": "stone_tools",
+		"category": "tool",
+		"cost": {"wood": 2, "stone": 2},
+		"desc": "Equips Stone Pickaxe in Slot 2 (mines Stone & Ore only).",
+	},
 	"spear": {
 		"id": "spear",
 		"name": "Stone Spear",
@@ -294,13 +310,21 @@ const RECIPES: Dictionary = {
 		"cost": {"hide": 4, "wood": 1},
 		"desc": "Equips Light Hide Armor (20% damage reduction).",
 	},
-	"bronze_tools": {
-		"id": "bronze_tools",
+	"bronze_axe": {
+		"id": "bronze_axe",
+		"name": "Bronze Axe",
+		"tech": "bronze_tools",
+		"category": "tool",
+		"cost": {"bronze": 2, "wood": 2},
+		"desc": "Upgrades Slot 1 to Bronze Axe (2x Tree & Bush yield).",
+	},
+	"bronze_pickaxe": {
+		"id": "bronze_pickaxe",
 		"name": "Bronze Pickaxe",
 		"tech": "bronze_tools",
 		"category": "tool",
 		"cost": {"bronze": 3, "wood": 2},
-		"desc": "Upgrades your Tool slot to Bronze Pickaxe (2x ore/stone yield).",
+		"desc": "Upgrades Slot 2 to Bronze Pickaxe (2x Stone & Ore yield).",
 	},
 	"bronze_spear": {
 		"id": "bronze_spear",
@@ -366,8 +390,11 @@ const ARMOR_REDUCTION: Dictionary = {
 }
 
 const WEAPON_STATS: Dictionary = {
-	"stone_tools": {"damage": 16, "harvest_mult": 1, "range": 3.0, "cooldown": 0.45, "structure_mult": 0.7},
-	"bronze_tools": {"damage": 22, "harvest_mult": 2, "range": 3.1, "cooldown": 0.40, "structure_mult": 1.0},
+	"hands": {"damage": 8, "harvest_mult": 1, "range": 2.8, "cooldown": 0.45, "structure_mult": 0.3},
+	"stone_axe": {"damage": 16, "harvest_mult": 1, "range": 3.0, "cooldown": 0.45, "structure_mult": 0.8},
+	"bronze_axe": {"damage": 22, "harvest_mult": 2, "range": 3.1, "cooldown": 0.40, "structure_mult": 1.1},
+	"stone_pickaxe": {"damage": 15, "harvest_mult": 1, "range": 3.0, "cooldown": 0.48, "structure_mult": 0.7},
+	"bronze_pickaxe": {"damage": 22, "harvest_mult": 2, "range": 3.1, "cooldown": 0.42, "structure_mult": 1.0},
 	"spear": {"damage": 28, "harvest_mult": 1, "range": 3.6, "cooldown": 0.55, "structure_mult": 1.0},
 	"bronze_spear": {"damage": 42, "harvest_mult": 1, "range": 3.8, "cooldown": 0.52, "structure_mult": 1.4},
 	"light_bow": {"damage": 24, "harvest_mult": 0, "range": 55.0, "cooldown": 0.65, "structure_mult": 0.4},
@@ -429,7 +456,29 @@ static func get_armor_reduction(armor_id: String) -> float:
 
 
 static func get_weapon_stats(weapon_id: String) -> Dictionary:
-	return WEAPON_STATS.get(weapon_id, WEAPON_STATS["stone_tools"])
+	return WEAPON_STATS.get(weapon_id, WEAPON_STATS["hands"])
+
+
+static func can_tool_harvest_node(tool_id: String, node_type: String) -> Dictionary:
+	var is_axe := tool_id in ["stone_axe", "bronze_axe"]
+	var is_pick := tool_id in ["stone_pickaxe", "bronze_pickaxe"]
+	if node_type in ["wood", "bush"]:
+		if is_axe:
+			return {"ok": true, "reason": ""}
+		if is_pick:
+			return {"ok": false, "reason": "Pickaxe only works on stone & ore — use an Axe on trees and bushes!"}
+		return {"ok": false, "reason": "Craft a Stone Axe [C] to chop trees and bushes!"}
+	elif node_type in ["stone", "copper", "tin"]:
+		if is_pick:
+			return {"ok": true, "reason": ""}
+		if is_axe:
+			return {"ok": false, "reason": "Axe only works on trees & bushes — use a Pickaxe on stone and ore!"}
+		return {"ok": false, "reason": "Craft a Stone Pickaxe [C] to mine stone and ore!"}
+	elif node_type == "hide":
+		if is_pick:
+			return {"ok": false, "reason": "Pickaxe only works on stone & ore!"}
+		return {"ok": true, "reason": ""}
+	return {"ok": true, "reason": ""}
 
 
 static func get_structure_stats(struct_id: String) -> Dictionary:

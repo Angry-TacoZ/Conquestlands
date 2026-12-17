@@ -394,6 +394,27 @@ def build_fp_stone_axe(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "fp_stone_axe")
 
 
+def build_fp_bronze_axe(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("pommel", bm_cylinder(0.022, 0.017, 0.05, 10, 0.0), mats["bronze"], (0.0, -0.02, -0.01)))
+    parts.append(create_mesh_part("grip", bm_cylinder(0.017, 0.019, 0.24, 10, 0.0), mats["hide"], (0.0, -0.005, 0.12), (-0.08, 0.0, 0.0)))
+    parts.append(create_mesh_part("shaft_upper", bm_cylinder(0.019, 0.022, 0.27, 10, 0.0), mats["wood_plank"], (0.0, 0.022, 0.34), (-0.18, 0.0, 0.0)))
+    parts.append(create_mesh_part("socket", bm_beveled_box(0.052, 0.072, 0.058, 0.01, 0.0), mats["bronze"], (0.0, 0.048, 0.43)))
+    parts.append(create_mesh_part("blade", bm_axe_wedge(0.18, 0.115, 0.040, 0.003), mats["bronze"], (0.0, 0.055, 0.422)))
+    return join_parts(parts, "fp_bronze_axe")
+
+
+def build_fp_stone_pickaxe(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("pommel", bm_cylinder(0.022, 0.016, 0.05, 10, 0.0), mats["bronze"], (0.0, -0.02, -0.01)))
+    parts.append(create_mesh_part("grip", bm_cylinder(0.017, 0.019, 0.24, 10, 0.0), mats["hide"], (0.0, -0.005, 0.12), (-0.08, 0.0, 0.0)))
+    parts.append(create_mesh_part("shaft_upper", bm_cylinder(0.019, 0.022, 0.27, 10, 0.0), mats["wood_plank"], (0.0, 0.022, 0.34), (-0.16, 0.0, 0.0)))
+    parts.append(create_mesh_part("lash_1", bm_beveled_box(0.048, 0.068, 0.046, 0.008, 0.0), mats["hide"], (0.0, 0.048, 0.43), (0.0, 0.30, 0.0)))
+    parts.append(create_mesh_part("lash_2", bm_beveled_box(0.048, 0.068, 0.046, 0.008, 0.0), mats["hide"], (0.0, 0.048, 0.43), (0.0, -0.30, 0.0)))
+    parts.append(create_mesh_part("pick_head", bm_pick_head(), mats["stone"], (0.0, 0.045, 0.43)))
+    return join_parts(parts, "fp_stone_pickaxe")
+
+
 def build_fp_bronze_pickaxe(mats: dict) -> bpy.types.Object:
     parts = []
     parts.append(create_mesh_part("pommel", bm_cylinder(0.022, 0.017, 0.05, 10, 0.0), mats["bronze"], (0.0, -0.02, -0.01)))
@@ -570,6 +591,27 @@ def build_clutter_pebbles(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "clutter_pebbles", origin_at_z0=True)
 
 
+def build_pickup_stick(mats: dict) -> bpy.types.Object:
+    parts = []
+    # Fallen woody branch + 2 crossed twigs resting on the ground
+    parts.append(create_mesh_part("main_branch", bm_cylinder(0.042, 0.030, 0.72, 8, 0.0), mats["wood_plank"], (0.0, 0.0, 0.042), (math.pi * 0.49, 0.0, 0.25)))
+    parts.append(create_mesh_part("twig_a", bm_cylinder(0.028, 0.018, 0.48, 8, 0.0), mats["wood_bark"], (0.10, 0.08, 0.055), (math.pi * 0.47, 0.12, -0.55)))
+    parts.append(create_mesh_part("twig_b", bm_cylinder(0.026, 0.016, 0.40, 8, 0.0), mats["wood_plank"], (-0.12, -0.06, 0.048), (math.pi * 0.48, -0.10, 0.85)))
+    return join_parts(parts, "pickup_stick", origin_at_z0=True)
+
+
+def build_pickup_stone(mats: dict) -> bpy.types.Object:
+    parts = []
+    rocks = [
+        ((0.0, 0.0, 0.12), 0.19, (1.25, 1.05, 0.72), 71),
+        ((0.20, 0.10, 0.09), 0.14, (1.10, 1.20, 0.68), 72),
+        ((-0.18, 0.12, 0.08), 0.13, (1.05, 0.95, 0.75), 73),
+    ]
+    for idx, (loc, rad, sc, sd) in enumerate(rocks):
+        parts.append(create_mesh_part(f"stone_{idx}", bm_icosphere(rad, 1, sc, 0.20, sd), mats["pickup_stone"], loc))
+    return join_parts(parts, "pickup_stone", origin_at_z0=True)
+
+
 # ==============================================================================
 # MAIN & STUDIO RENDERS
 # ==============================================================================
@@ -600,31 +642,46 @@ def setup_studio_environment() -> None:
 
 
 def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -> None:
-    # Hide everything except studio floor, lights, player_character + 5 FP tools
-    focus_names = ["player_character", "fp_stone_axe", "fp_bronze_pickaxe", "fp_spear", "fp_bronze_spear", "fp_bow"]
+    focus_names = [
+        "player_character",
+        "fp_stone_axe",
+        "fp_bronze_axe",
+        "fp_stone_pickaxe",
+        "fp_bronze_pickaxe",
+        "fp_spear",
+        "fp_bronze_spear",
+        "fp_bow",
+        "pickup_stick",
+        "pickup_stone",
+    ]
     for name, obj in objs_by_name.items():
         obj.hide_render = name not in focus_names
 
-    # Place player facing camera (-Y), plus 5 tools turned 70 deg so side silhouettes are clearly visible
-    objs_by_name["player_character"].location = (-1.65, 0.0, 0.0)
+    objs_by_name["player_character"].location = (-2.35, 0.0, 0.0)
     objs_by_name["player_character"].rotation_euler = (0.0, 0.0, math.pi + 0.35)
-    objs_by_name["fp_stone_axe"].location = (-0.70, 0.0, 0.60)
+    objs_by_name["fp_stone_axe"].location = (-1.35, 0.0, 0.60)
     objs_by_name["fp_stone_axe"].rotation_euler = (0.0, 0.0, -1.25)
-    objs_by_name["fp_bronze_pickaxe"].location = (0.05, 0.0, 0.60)
+    objs_by_name["fp_bronze_axe"].location = (-0.75, 0.0, 0.60)
+    objs_by_name["fp_bronze_axe"].rotation_euler = (0.0, 0.0, -1.25)
+    objs_by_name["fp_stone_pickaxe"].location = (-0.15, 0.0, 0.60)
+    objs_by_name["fp_stone_pickaxe"].rotation_euler = (0.0, 0.0, -1.25)
+    objs_by_name["fp_bronze_pickaxe"].location = (0.45, 0.0, 0.60)
     objs_by_name["fp_bronze_pickaxe"].rotation_euler = (0.0, 0.0, -1.25)
-    objs_by_name["fp_spear"].location = (0.75, 0.0, 0.45)
+    objs_by_name["fp_spear"].location = (1.15, 0.0, 0.45)
     objs_by_name["fp_spear"].rotation_euler = (1.15, 0.0, -1.10)
-    objs_by_name["fp_bronze_spear"].location = (1.35, 0.0, 0.45)
+    objs_by_name["fp_bronze_spear"].location = (1.75, 0.0, 0.45)
     objs_by_name["fp_bronze_spear"].rotation_euler = (1.15, 0.0, -1.10)
-    objs_by_name["fp_bow"].location = (2.10, 0.0, 0.88)
+    objs_by_name["fp_bow"].location = (2.45, 0.0, 0.88)
     objs_by_name["fp_bow"].rotation_euler = (0.0, 0.0, -1.20)
+    objs_by_name["pickup_stick"].location = (-0.85, -1.2, 0.0)
+    objs_by_name["pickup_stone"].location = (0.15, -1.2, 0.0)
 
     cam_data = bpy.data.cameras.new("CloseupCam")
-    cam_data.lens = 42.0
+    cam_data.lens = 38.0
     cam_obj = bpy.data.objects.new("CloseupCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
-    cam_obj.location = (0.15, -6.2, 1.55)
-    direction = Vector((0.15, 0.0, 0.90)) - cam_obj.location
+    cam_obj.location = (0.05, -6.9, 1.65)
+    direction = Vector((0.05, 0.0, 0.82)) - cam_obj.location
     cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.camera = cam_obj
 
@@ -652,17 +709,21 @@ def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
     render_closeup_player_and_tools(objs_by_name)
 
     positions = {
-        "player_character": (-11.0, -3.5, 0.0),
-        "fp_stone_axe": (-8.5, -3.5, 0.6),
-        "fp_bronze_pickaxe": (-6.3, -3.5, 0.6),
-        "fp_spear": (-3.8, -3.5, 0.7),
-        "fp_bronze_spear": (-1.4, -3.5, 0.7),
-        "fp_bow": (1.0, -3.5, 0.7),
-        "clutter_grass_tuft": (3.2, -3.5, 0.0),
-        "clutter_bush": (5.2, -3.5, 0.0),
-        "clutter_pebbles": (7.2, -3.5, 0.0),
-        "hide_cache": (9.8, -3.5, 0.0),
-        "smelter": (13.0, -3.5, 0.0),
+        "player_character": (-12.5, -3.5, 0.0),
+        "fp_stone_axe": (-10.5, -3.5, 0.6),
+        "fp_bronze_axe": (-8.8, -3.5, 0.6),
+        "fp_stone_pickaxe": (-7.1, -3.5, 0.6),
+        "fp_bronze_pickaxe": (-5.4, -3.5, 0.6),
+        "fp_spear": (-3.5, -3.5, 0.7),
+        "fp_bronze_spear": (-1.5, -3.5, 0.7),
+        "fp_bow": (0.5, -3.5, 0.7),
+        "pickup_stick": (2.2, -3.5, 0.0),
+        "pickup_stone": (3.6, -3.5, 0.0),
+        "clutter_grass_tuft": (5.0, -3.5, 0.0),
+        "clutter_bush": (6.8, -3.5, 0.0),
+        "clutter_pebbles": (8.6, -3.5, 0.0),
+        "hide_cache": (10.8, -3.5, 0.0),
+        "smelter": (13.8, -3.5, 0.0),
         "tree_node": (-11.5, 4.2, 0.0),
         "stone_node": (-7.6, 4.2, 0.0),
         "copper_node": (-3.8, 4.2, 0.0),
@@ -697,6 +758,7 @@ def main() -> None:
         "wood_bark": make_textured_material("MatWoodBark", "wood_bark.png", roughness=0.88),
         "wood_plank": make_textured_material("MatWoodPlank", "wood_plank.png", roughness=0.82),
         "stone": make_textured_material("MatStone", "stone.png", roughness=0.88),
+        "pickup_stone": make_textured_material("MatPickupStone", "stone.png", (1.35, 1.32, 1.24, 1.0), roughness=0.82),
         "stone_brick": make_textured_material("MatStoneBrick", "stone_brick.png", roughness=0.84),
         "copper": make_textured_material("MatCopper", "copper_ore.png", metallic=0.35, roughness=0.62),
         "copper_crystal": make_textured_material("MatCopperCrystal", None, (0.88, 0.44, 0.16, 1.0), metallic=0.78, roughness=0.32),
@@ -714,10 +776,14 @@ def main() -> None:
     builders = [
         ("player_character.glb", lambda: build_player_character(mats)),
         ("fp_stone_axe.glb", lambda: build_fp_stone_axe(mats)),
+        ("fp_bronze_axe.glb", lambda: build_fp_bronze_axe(mats)),
+        ("fp_stone_pickaxe.glb", lambda: build_fp_stone_pickaxe(mats)),
         ("fp_bronze_pickaxe.glb", lambda: build_fp_bronze_pickaxe(mats)),
         ("fp_spear.glb", lambda: build_fp_spear(mats)),
         ("fp_bronze_spear.glb", lambda: build_fp_bronze_spear(mats)),
         ("fp_bow.glb", lambda: build_fp_bow(mats)),
+        ("pickup_stick.glb", lambda: build_pickup_stick(mats)),
+        ("pickup_stone.glb", lambda: build_pickup_stone(mats)),
         ("clutter_grass_tuft.glb", lambda: build_clutter_grass_tuft(mats)),
         ("clutter_bush.glb", lambda: build_clutter_bush(mats)),
         ("clutter_pebbles.glb", lambda: build_clutter_pebbles(mats)),
