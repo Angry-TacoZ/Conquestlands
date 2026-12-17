@@ -617,9 +617,9 @@ func push_player_state() -> void:
 		peer_id,
 		hp,
 		is_dead,
-		inventory,
+		inventory.duplicate(true),
 		tech_points,
-		unlocked_techs,
+		unlocked_techs.duplicate(),
 		equipped_armor,
 		axe_tier_id,
 		pick_tier_id,
@@ -645,9 +645,10 @@ func sync_player_state(
 	is_dead = p_dead
 	inventory = p_inv.duplicate(true)
 	tech_points = p_tp
-	unlocked_techs.clear()
+	var next_techs: Array[String] = []
 	for t in p_techs:
-		unlocked_techs.append(str(t))
+		next_techs.append(str(t))
+	unlocked_techs = next_techs
 	equipped_armor = p_armor
 	var prev_axe := axe_tier_id
 	var prev_pick := pick_tier_id

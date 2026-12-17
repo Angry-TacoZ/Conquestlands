@@ -149,10 +149,9 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_pickaxe", "wood").get("ok", true)), "Stone Pickaxe cannot harvest trees")
 	_assert_true(not bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "bush").get("ok", true)), "Bronze Pickaxe cannot harvest bushes")
 
-	# 2. Live World spawn, empty-handed start, ground pickups, and bush resource nodes
-	NetworkManager.players = {
-		1: {"name": "TestBlue", "team": GameConfig.TEAM_BLUE, "ready": true},
-	}
+	# 2. Live World spawn (Solo Test Mode host), empty-handed start, tech sync, crafting UI, ground pickups, and bush resource nodes
+	var solo_err: int = NetworkManager.start_solo_test("TestBlue", GameConfig.TEAM_BLUE, {}, false)
+	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for survival regression")
 	var world_scene: PackedScene = load("res://scenes/world.tscn")
 	var world: Node = world_scene.instantiate()
 	get_tree().root.add_child(world)
@@ -164,6 +163,48 @@ func _test_survival_tools_and_pickups() -> void:
 	if p1 != null:
 		_assert_eq(String(p1.axe_tier_id), "", "Player starts without an axe")
 		_assert_eq(String(p1.pick_tier_id), "", "Player starts without a pickaxe")
+		_assert_true(p1.unlocked_techs.has("stone_tools"), "Player starts with stone_tools unlocked")
+		_assert_true(p1.unlocked_techs.has("wood_palisade"), "Player starts with wood_palisade unlocked")
+
+		p1.push_player_state()
+		await get_tree().process_frame
+		_assert_true(p1.unlocked_techs.has("stone_tools"), "push_player_state preserves starter stone_tools on host")
+		_assert_true(p1.unlocked_techs.has("wood_palisade"), "push_player_state preserves starter wood_palisade on host")
+
+		p1.request_unlock_tech("spear")
+		await get_tree().process_frame
+		_assert_true(p1.unlocked_techs.has("spear"), "Unlocking spear persists after host sync_player_state")
+		_assert_true(p1.unlocked_techs.has("stone_tools"), "stone_tools stays unlocked after unlocking spear")
+
+		world.hud._rebuild_crafting()
+		var craft_list: VBoxContainer = world.hud._craft_list
+		_assert_true(craft_list.get_child_count() >= 2, "Crafting menu populates Stone Axe and Stone Pickaxe rows")
+		if craft_list.get_child_count() >= 2:
+			var row0: Node = craft_list.get_child(0)
+			var btn0: Button = row0.get_child(row0.get_child_count() - 1) as Button
+			var row1: Node = craft_list.get_child(1)
+			var btn1: Button = row1.get_child(row1.get_child_count() - 1) as Button
+			_assert_true(btn0 != null and btn0.text != "Locked [T]", "Stone Axe does not show Locked [T] in Crafting menu")
+			_assert_true(btn1 != null and btn1.text != "Locked [T]", "Stone Pickaxe does not show Locked [T] in Crafting menu")
+			_assert_eq(btn0.text, "Need Res", "Stone Axe shows Need Res before gathering materials")
+			_assert_eq(btn1.text, "Need Res", "Stone Pickaxe shows Need Res before gathering materials")
+
+		p1.inventory["wood"] = 2
+		p1.inventory["stone"] = 2
+		world.hud._rebuild_crafting()
+		await get_tree().process_frame
+		if craft_list.get_child_count() >= 2:
+			var row0_after: Node = craft_list.get_child(0)
+			var btn0_after: Button = row0_after.get_child(row0_after.get_child_count() - 1) as Button
+			var row1_after: Node = craft_list.get_child(1)
+			var btn1_after: Button = row1_after.get_child(row1_after.get_child_count() - 1) as Button
+			_assert_eq(btn0_after.text, "Craft", "Stone Axe shows Craft once resources are gathered")
+			_assert_eq(btn1_after.text, "Craft", "Stone Pickaxe shows Craft once resources are gathered")
+
+		p1.request_craft_item("stone_axe")
+		await get_tree().process_frame
+		_assert_eq(String(p1.axe_tier_id), "stone_axe", "Crafting stone_axe equips Stone Axe on host")
+		_assert_true(p1.unlocked_techs.has("stone_tools"), "stone_tools remains unlocked after crafting Stone Axe")
 
 	_assert_true(world.ground_pickups.size() >= 32, "World spawns >= 32 ground stick/stone pickups")
 
@@ -200,7 +241,7 @@ func _test_survival_tools_and_pickups() -> void:
 
 	world.queue_free()
 	await get_tree().process_frame
-	NetworkManager.players.clear()
+	NetworkManager.leave_game()
 
 
 func _test_tech_tree() -> void:
