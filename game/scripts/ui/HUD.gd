@@ -291,8 +291,39 @@ func _build_hud() -> void:
 	end_vb.add_child(back_btn)
 
 	# --- PAUSE MODAL (Esc) ---
-	_pause_panel = _make_modal("PAUSED", Vector2(360, 200))
+	_pause_panel = _make_modal("PAUSED", Vector2(380, 290))
 	var pause_vb: VBoxContainer = _pause_panel.get_child(0)
+
+	var sfx_row := HBoxContainer.new()
+	pause_vb.add_child(sfx_row)
+	var sfx_lbl := Label.new()
+	sfx_lbl.text = "SFX Volume"
+	sfx_lbl.custom_minimum_size = Vector2(115, 0)
+	sfx_row.add_child(sfx_lbl)
+	var sfx_slider := HSlider.new()
+	sfx_slider.min_value = 0.0
+	sfx_slider.max_value = 1.0
+	sfx_slider.step = 0.05
+	sfx_slider.value = AudioManager.sfx_volume
+	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sfx_slider.value_changed.connect(func(val: float): AudioManager.set_sfx_volume(val))
+	sfx_row.add_child(sfx_slider)
+
+	var mus_row := HBoxContainer.new()
+	pause_vb.add_child(mus_row)
+	var mus_lbl := Label.new()
+	mus_lbl.text = "Music Volume"
+	mus_lbl.custom_minimum_size = Vector2(115, 0)
+	mus_row.add_child(mus_lbl)
+	var mus_slider := HSlider.new()
+	mus_slider.min_value = 0.0
+	mus_slider.max_value = 1.0
+	mus_slider.step = 0.05
+	mus_slider.value = AudioManager.music_volume
+	mus_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mus_slider.value_changed.connect(func(val: float): AudioManager.set_music_volume(val))
+	mus_row.add_child(mus_slider)
+
 	var resume_btn := Button.new()
 	resume_btn.text = "Resume"
 	resume_btn.custom_minimum_size = Vector2(0, 38)

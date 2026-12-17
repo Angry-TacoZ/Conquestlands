@@ -65,6 +65,7 @@ func _ready() -> void:
 		add_child(hud)
 		hud.bind_world(self)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		AudioManager.play_music("battle_theme")
 
 
 func is_ui_blocking_input() -> bool:
@@ -422,6 +423,7 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		return
 
 	var col = hit["collider"]
+	var hit_pos: Vector3 = hit.get("position", col.global_position)
 	if col is ResourceNode:
 		var res: Dictionary = col.apply_harvest(20 * harvest_mult, 2 if attacker.tool_tier_id == "bronze_tools" else 1)
 		var amt: int = int(res.get("amount", 0))
@@ -430,6 +432,16 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			attacker.inventory[r_type] = int(attacker.inventory.get(r_type, 0)) + amt
 			attacker.push_player_state()
 			attacker.notify_toast.rpc_id(attacker.peer_id, "+%d %s" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type)])
+			var sfx_map := {
+				"wood": "chop_wood",
+				"stone": "mine_stone",
+				"copper": "mine_ore",
+				"tin": "mine_ore",
+				"hide": "harvest_hide",
+			}
+			_emit_world_sfx(sfx_map.get(r_type, "mine_stone"), hit_pos, 0.0)
+			if bool(res.get("depleted", false)):
+				_emit_world_sfx("node_break", hit_pos, 1.0)
 		if multiplayer.has_multiplayer_peer():
 			sync_resource_node.rpc(col.node_uid, col.depleted, col.hp)
 	elif col is Player:
@@ -458,6 +470,7 @@ func spawn_arrow_visual(origin: Vector3, dir: Vector3, shooter_pid: int, shooter
 	_projectiles_root.add_child(arrow)
 	var is_auth := (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
 	arrow.setup(origin, dir, shooter_pid, shooter_team, dmg, is_auth)
+	AudioManager.play_sfx_3d("bow_release", origin, -2.0)
 	if is_auth:
 		arrow.on_hit_player_cb = apply_damage_to_player
 		arrow.on_hit_structure_cb = apply_damage_to_structure
@@ -477,9 +490,9 @@ func server_handle_interact(p: Player) -> void:
 	var was_steal := int(res["prev_team"]) != GameConfig.TEAM_NONE
 	var msg := "%s %s %s!" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name]
 	if multiplayer.has_multiplayer_peer():
-		sync_territory_owner.rpc(tn.node_id, p.team, msg)
+		sync_territory_owner.rpc(tn.node_id, p.team, msg, was_steal)
 	else:
-		sync_territory_owner(tn.node_id, p.team, msg)
+		sync_territory_owner(tn.node_id, p.team, msg, was_steal)
 
 
 func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, yaw: float) -> void:
@@ -491,6 +504,7 @@ func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, y
 	var s: Structure = res["structure"]
 	if multiplayer.has_multiplayer_peer():
 		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, pos, yaw, s.linked_node_id)
+	_emit_world_sfx("build_place", pos, 0.0)
 
 
 func server_handle_smelt_bronze(p: Player) -> void:
@@ -498,6 +512,7 @@ func server_handle_smelt_bronze(p: Player) -> void:
 	p.notify_toast.rpc_id(p.peer_id, res["reason"])
 	if res["ok"]:
 		p.push_player_state()
+		_emit_world_sfx("smelt_bronze", p.global_position, -1.0)
 
 
 func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: int) -> void:
@@ -509,6 +524,7 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 	var reduction := TechTree.get_armor_reduction(target.equipped_armor)
 	var final_dmg := maxi(1, int(round(float(raw_damage) * (1.0 - reduction))))
 	target.hp = maxi(0, target.hp - final_dmg)
+	_emit_world_sfx("hit_flesh", target.global_position + Vector3(0, 1.1, 0), 0.0)
 	if target.hp == 0:
 		target.is_dead = true
 		target.respawn_timer = GameConfig.RESPAWN_TIME_SEC
@@ -528,10 +544,14 @@ func apply_damage_to_structure(struct_uid: String, damage: int) -> bool:
 	if not structures.has(struct_uid):
 		return false
 	var s: Structure = structures[struct_uid]
+	var s_pos := s.global_position + Vector3(0, 1.2, 0)
 	var destroyed := s.apply_damage(damage)
 	if destroyed:
 		structures.erase(struct_uid)
 		s.queue_free()
+		_emit_world_sfx("structure_destroy", s_pos, 1.0)
+	else:
+		_emit_world_sfx("hit_structure", s_pos, -1.0)
 	if multiplayer.has_multiplayer_peer():
 		sync_structure_hp.rpc(struct_uid, s.hp if not destroyed else 0, destroyed)
 	return destroyed
@@ -566,10 +586,23 @@ func sync_resource_node(uid: String, is_depleted: bool, new_hp: int) -> void:
 		resource_nodes[uid].set_depleted_state(is_depleted, new_hp)
 
 
+func _emit_world_sfx(sfx_id: String, pos: Vector3, vol_db: float = 0.0) -> void:
+	if multiplayer.has_multiplayer_peer():
+		play_world_sfx.rpc(sfx_id, pos, vol_db)
+	else:
+		play_world_sfx(sfx_id, pos, vol_db)
+
+
+@rpc("authority", "call_local", "unreliable")
+func play_world_sfx(sfx_id: String, pos: Vector3, vol_db: float = 0.0) -> void:
+	AudioManager.play_sfx_3d(sfx_id, pos, vol_db)
+
+
 @rpc("authority", "call_local", "reliable")
-func sync_territory_owner(node_id: String, new_team: int, feed_msg: String) -> void:
+func sync_territory_owner(node_id: String, new_team: int, feed_msg: String, was_steal: bool = false) -> void:
 	if territory_nodes.has(node_id):
 		territory_nodes[node_id].set_owner_team(new_team)
+	AudioManager.play_sfx_2d("node_steal" if was_steal else "node_claim", -1.0, 0.02)
 	if hud:
 		hud.add_event(feed_msg)
 		hud.refresh_match_bar(scores, time_remaining, territory_nodes)
@@ -618,5 +651,6 @@ func sync_match_over(win_team: int, final_scores: Dictionary) -> void:
 	winner_team = win_team
 	scores = final_scores.duplicate(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	AudioManager.play_music("victory_theme")
 	if hud:
 		hud.show_match_over(winner_team, scores)

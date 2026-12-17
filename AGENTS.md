@@ -25,6 +25,9 @@ python tools/generate_textures.py
 # 2. Regenerate Blender .glb models & showcase render
 & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/generate_blender_assets.py
 
+# 2b. Regenerate procedural SFX WAV files
+python tools/generate_sfx.py
+
 # 3. Import Godot project resources
 & "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --import
 
@@ -33,4 +36,7 @@ python tools/generate_textures.py
 
 # 5. Run 2-process ENet multiplayer loopback verification
 powershell -ExecutionPolicy Bypass -File tools/test_multiplayer_loopback.ps1
+
+# 6. Export standalone Windows EXE
+powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1
 ```

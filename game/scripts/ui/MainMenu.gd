@@ -29,6 +29,8 @@ func _ready() -> void:
 	NetworkManager.connection_failed.connect(_on_conn_failed)
 	NetworkManager.connection_succeeded.connect(_on_conn_ok)
 	_refresh_lobby()
+	if not NetworkManager.autotest_mp:
+		AudioManager.play_music("menu_theme")
 
 
 func _build_ui() -> void:
@@ -177,13 +179,19 @@ func _build_ui() -> void:
 	_switch_btn = Button.new()
 	_switch_btn.text = "Switch Team"
 	_switch_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_switch_btn.pressed.connect(func(): NetworkManager.request_switch_team.rpc_id(1))
+	_switch_btn.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		NetworkManager.request_switch_team.rpc_id(1)
+	)
 	lobby_btns.add_child(_switch_btn)
 
 	_leave_btn = Button.new()
 	_leave_btn.text = "Disconnect"
 	_leave_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_leave_btn.pressed.connect(func(): NetworkManager.leave_game())
+	_leave_btn.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		NetworkManager.leave_game()
+	)
 	lobby_btns.add_child(_leave_btn)
 
 	_start_btn = Button.new()
@@ -272,6 +280,7 @@ func _get_selected_match_settings() -> Dictionary:
 
 
 func _on_host_pressed() -> void:
+	AudioManager.play_sfx_2d("ui_click", -6.0)
 	var port := int(_host_port_edit.text)
 	if port <= 0:
 		port = GameConfig.DEFAULT_PORT
@@ -284,6 +293,7 @@ func _on_host_pressed() -> void:
 
 
 func _on_solo_test_pressed() -> void:
+	AudioManager.play_sfx_2d("ui_click", -6.0)
 	var team := GameConfig.TEAM_RED if _solo_team_opt.selected == 0 else GameConfig.TEAM_BLUE
 	var settings := _get_selected_match_settings()
 	var err := NetworkManager.start_solo_test(_name_edit.text, team, settings, true)
@@ -292,6 +302,7 @@ func _on_solo_test_pressed() -> void:
 
 
 func _on_join_pressed() -> void:
+	AudioManager.play_sfx_2d("ui_click", -6.0)
 	var port := int(_join_port_edit.text)
 	if port <= 0:
 		port = GameConfig.DEFAULT_PORT
@@ -302,6 +313,7 @@ func _on_join_pressed() -> void:
 
 
 func _on_start_pressed() -> void:
+	AudioManager.play_sfx_2d("ui_click", -6.0)
 	NetworkManager.start_match()
 
 

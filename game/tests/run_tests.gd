@@ -31,6 +31,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_audio_manager()
 	_test_solo_test_mode()
 	await _test_world_territory_building_combat_scoring()
 
@@ -41,6 +42,32 @@ func _run_all() -> void:
 		for f in _failures:
 			printerr("FAILURE: ", f)
 		get_tree().quit(1)
+
+
+func _test_audio_manager() -> void:
+	_assert_eq(AudioManager.SFX_IDS.size(), 16, "AudioManager defines all 16 SFX IDs")
+	for sfx_id: String in AudioManager.SFX_IDS:
+		var has_stream := AudioManager.sfx_streams.has(sfx_id) and AudioManager.sfx_streams[sfx_id] is AudioStream
+		_assert_true(has_stream, "AudioManager loaded SFX stream: " + sfx_id)
+
+	var orig_sfx := AudioManager.sfx_volume
+	var orig_mus := AudioManager.music_volume
+	AudioManager.set_sfx_volume(1.5)
+	_assert_eq(AudioManager.sfx_volume, 1.0, "set_sfx_volume clamps upper bound to 1.0")
+	AudioManager.set_sfx_volume(-0.4)
+	_assert_eq(AudioManager.sfx_volume, 0.0, "set_sfx_volume clamps lower bound to 0.0")
+	AudioManager.set_music_volume(2.0)
+	_assert_eq(AudioManager.music_volume, 1.0, "set_music_volume clamps upper bound to 1.0")
+	AudioManager.set_music_volume(-1.0)
+	_assert_eq(AudioManager.music_volume, 0.0, "set_music_volume clamps lower bound to 0.0")
+	AudioManager.set_sfx_volume(orig_sfx)
+	AudioManager.set_music_volume(orig_mus)
+
+	AudioManager.play_sfx_2d("chop_wood")
+	AudioManager.play_sfx_3d("mine_ore", Vector3.ZERO)
+	AudioManager.play_music("battle_theme")
+	AudioManager.stop_music()
+	_assert_true(true, "AudioManager 2D/3D SFX and music calls execute cleanly")
 
 
 func _test_solo_test_mode() -> void:

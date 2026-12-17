@@ -20,6 +20,7 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 GameConfig="*res://scripts/autoload/GameConfig.gd"
 TechTree="*res://scripts/autoload/TechTree.gd"
 NetworkManager="*res://scripts/autoload/NetworkManager.gd"
+AudioManager="*res://scripts/autoload/AudioManager.gd"
 
 [display]
 

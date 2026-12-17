@@ -32,6 +32,7 @@ var build_yaw: float = 0.0
 var _pitch: float = 0.0
 var _attack_cooldown: float = 0.0
 var _swing_anim: float = 0.0
+var _step_accum: float = 0.0
 var _net_send_accum: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_yaw: float = 0.0
@@ -247,6 +248,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _select_slot(slot: int) -> void:
 	active_slot = clampi(slot, 0, 4)
 	_refresh_viewmodel_visibility()
+	AudioManager.play_sfx_2d("ui_click", -10.0, 0.04)
 	if world_ref and world_ref.hud:
 		world_ref.hud.refresh_hotbar(self)
 
@@ -299,6 +301,7 @@ func _perform_primary_action() -> void:
 	var stats := TechTree.get_weapon_stats(weapon_id)
 	_attack_cooldown = float(stats["cooldown"])
 	_swing_anim = 1.0
+	AudioManager.play_sfx_2d("swing_whoosh", -6.0, 0.1)
 	var cam_pos := _camera.global_position
 	var cam_dir := -_camera.global_transform.basis.z
 	request_melee_or_harvest.rpc_id(1, cam_pos, cam_dir, weapon_id)
@@ -378,6 +381,16 @@ func _process_local_movement(delta: float) -> void:
 	move_and_slide()
 	global_position.x = clampf(global_position.x, -GameConfig.ARENA_HALF_EXTENT + 1.5, GameConfig.ARENA_HALF_EXTENT - 1.5)
 	global_position.z = clampf(global_position.z, -GameConfig.ARENA_HALF_EXTENT + 1.5, GameConfig.ARENA_HALF_EXTENT - 1.5)
+
+	var horiz_speed := Vector2(velocity.x, velocity.z).length()
+	if is_on_floor() and horiz_speed > 1.0 and not ui_blocked:
+		_step_accum += delta
+		var step_interval := 0.29 if sprinting else 0.42
+		if _step_accum >= step_interval:
+			_step_accum = 0.0
+			AudioManager.play_sfx_2d("footstep", -13.0, 0.12)
+	else:
+		_step_accum = 0.18
 
 	if multiplayer.has_multiplayer_peer():
 		_net_send_accum += delta
@@ -493,6 +506,7 @@ func request_unlock_tech(tech_id: String) -> void:
 	unlocked_techs.append(tech_id)
 	push_player_state()
 	notify_toast.rpc_id(peer_id, "Unlocked: %s" % TechTree.TECHS[tech_id]["name"])
+	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -530,6 +544,7 @@ func request_craft_item(item_id: String) -> void:
 
 	push_player_state()
 	notify_toast.rpc_id(peer_id, "Crafted: %s" % recipe["name"])
+	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -598,3 +613,9 @@ func apply_respawn_teleport(pos: Vector3) -> void:
 func notify_toast(msg: String) -> void:
 	if world_ref and world_ref.hud and is_local_player():
 		world_ref.hud.show_toast(msg)
+
+
+@rpc("authority", "call_local", "reliable")
+func play_local_ui_sfx(sfx_id: String) -> void:
+	if is_local_player():
+		AudioManager.play_sfx_2d(sfx_id, -6.0, 0.04)
