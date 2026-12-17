@@ -69,17 +69,24 @@ func _test_audio_manager() -> void:
 	AudioManager.stop_music()
 	_assert_true(true, "AudioManager 2D/3D SFX and music calls execute cleanly")
 
+	var explore_path := "res://assets/audio/music/explore_theme.ogg"
+	_assert_true(ResourceLoader.exists(explore_path), "explore_theme.ogg exists")
+	var explore_stream := load(explore_path) as AudioStream
+	_assert_true(explore_stream != null, "explore_theme.ogg loads as AudioStream")
+
 	var combat_path := "res://assets/audio/music/combat_theme.ogg"
 	_assert_true(ResourceLoader.exists(combat_path), "combat_theme.ogg exists")
 	var combat_stream := load(combat_path) as AudioStream
 	_assert_true(combat_stream != null, "combat_theme.ogg loads as AudioStream")
 
+	AudioManager.play_music("explore_theme")
 	AudioManager.clear_combat_music()
-	_assert_true(not AudioManager.is_in_combat_music(), "Combat music initially inactive after clear")
+	_assert_true(not AudioManager.is_in_combat_music(), "Combat music initially inactive while exploring")
 	AudioManager.trigger_combat_music(5.0)
 	_assert_true(AudioManager.is_in_combat_music(), "trigger_combat_music activates combat state")
 	AudioManager.clear_combat_music()
-	_assert_true(not AudioManager.is_in_combat_music(), "clear_combat_music deactivates combat state")
+	_assert_true(not AudioManager.is_in_combat_music(), "clear_combat_music returns to out-of-combat state")
+	AudioManager.stop_music()
 
 
 func _test_solo_test_mode() -> void:
