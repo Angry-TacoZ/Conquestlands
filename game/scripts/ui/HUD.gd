@@ -28,6 +28,7 @@ var _smelt_btn: Button
 var _end_panel: PanelContainer
 var _end_title_lbl: Label
 var _end_scores_lbl: Label
+var _pause_panel: PanelContainer
 
 
 func _ready() -> void:
@@ -43,7 +44,7 @@ func bind_world(w: World) -> void:
 
 
 func is_modal_open() -> bool:
-	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_end_panel != null and _end_panel.visible)
+	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -62,18 +63,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_modal_open():
 				_tech_panel.visible = false
 				_craft_panel.visible = false
+				_pause_panel.visible = false
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			else:
-				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-				else:
-					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				_pause_panel.visible = true
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _toggle_modal(target: PanelContainer) -> void:
 	var was_open := target.visible
 	_tech_panel.visible = false
 	_craft_panel.visible = false
+	_pause_panel.visible = false
 	target.visible = not was_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED
 
@@ -288,6 +289,26 @@ func _build_hud() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
 	end_vb.add_child(back_btn)
+
+	# --- PAUSE MODAL (Esc) ---
+	_pause_panel = _make_modal("PAUSED", Vector2(360, 200))
+	var pause_vb: VBoxContainer = _pause_panel.get_child(0)
+	var resume_btn := Button.new()
+	resume_btn.text = "Resume"
+	resume_btn.custom_minimum_size = Vector2(0, 38)
+	resume_btn.pressed.connect(func():
+		_pause_panel.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	pause_vb.add_child(resume_btn)
+	var quit_menu_btn := Button.new()
+	quit_menu_btn.text = "Return to Main Menu"
+	quit_menu_btn.custom_minimum_size = Vector2(0, 38)
+	quit_menu_btn.pressed.connect(func():
+		NetworkManager.leave_game()
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	)
+	pause_vb.add_child(quit_menu_btn)
 
 
 func _make_modal(title_txt: String, modal_size: Vector2) -> PanelContainer:

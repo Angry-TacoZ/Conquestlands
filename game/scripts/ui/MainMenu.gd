@@ -18,6 +18,8 @@ var _join_btn: Button
 var _switch_btn: Button
 var _start_btn: Button
 var _leave_btn: Button
+var _solo_team_opt: OptionButton
+var _solo_btn: Button
 
 
 func _ready() -> void:
@@ -76,6 +78,39 @@ func _build_ui() -> void:
 	_name_edit.text = "Survivor_%d" % (randi() % 90 + 10)
 	_name_edit.custom_minimum_size = Vector2(220, 32)
 	name_row.add_child(_name_edit)
+
+	# Solo Playtest bar (no other player required)
+	var solo_panel := PanelContainer.new()
+	var solo_sb := StyleBoxFlat.new()
+	solo_sb.bg_color = Color(0.14, 0.16, 0.21, 1.0)
+	solo_sb.border_color = Color(0.55, 0.45, 0.25, 1.0)
+	solo_sb.set_border_width_all(2)
+	solo_sb.set_corner_radius_all(6)
+	solo_sb.set_content_margin_all(10)
+	solo_panel.add_theme_stylebox_override("panel", solo_sb)
+	root_vbox.add_child(solo_panel)
+
+	var solo_row := HBoxContainer.new()
+	solo_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	solo_row.add_theme_constant_override("separation", 12)
+	solo_panel.add_child(solo_row)
+
+	var solo_lbl := Label.new()
+	solo_lbl.text = "SOLO PLAYTEST (No Other Player Needed):"
+	solo_lbl.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	solo_row.add_child(solo_lbl)
+
+	_solo_team_opt = OptionButton.new()
+	_solo_team_opt.add_item("Crimson (Red)")
+	_solo_team_opt.add_item("Cobalt (Blue)")
+	_solo_team_opt.custom_minimum_size = Vector2(150, 32)
+	solo_row.add_child(_solo_team_opt)
+
+	_solo_btn = Button.new()
+	_solo_btn.text = "Launch Solo Test"
+	_solo_btn.custom_minimum_size = Vector2(170, 34)
+	_solo_btn.pressed.connect(_on_solo_test_pressed)
+	solo_row.add_child(_solo_btn)
 
 	# 3-Column main area: Host | Join | Lobby Roster
 	var cols := HBoxContainer.new()
@@ -226,22 +261,34 @@ func _add_labeled_option(parent: Control, label_txt: String, items: Array[String
 	return opt
 
 
-func _on_host_pressed() -> void:
-	var port := int(_host_port_edit.text)
-	if port <= 0:
-		port = GameConfig.DEFAULT_PORT
+func _get_selected_match_settings() -> Dictionary:
 	var cap_vals := [150, 300, 500]
 	var time_vals := [300.0, 600.0, 900.0]
-	var settings := {
+	return {
 		"mode": "1v1" if _mode_opt.selected == 0 else "2v2",
 		"point_cap": cap_vals[_cap_opt.selected],
 		"match_duration_sec": time_vals[_time_opt.selected],
 	}
+
+
+func _on_host_pressed() -> void:
+	var port := int(_host_port_edit.text)
+	if port <= 0:
+		port = GameConfig.DEFAULT_PORT
+	var settings := _get_selected_match_settings()
 	var err := NetworkManager.host_game(port, _name_edit.text, settings)
 	if err == OK:
 		_status_label.text = "Hosting on UDP %d. Waiting for players..." % port
 	else:
 		_status_label.text = "Failed to host on port %d (error %d)." % [port, err]
+
+
+func _on_solo_test_pressed() -> void:
+	var team := GameConfig.TEAM_RED if _solo_team_opt.selected == 0 else GameConfig.TEAM_BLUE
+	var settings := _get_selected_match_settings()
+	var err := NetworkManager.start_solo_test(_name_edit.text, team, settings, true)
+	if err != OK:
+		_status_label.text = "Failed to launch Solo Test Mode (error %d)." % err
 
 
 func _on_join_pressed() -> void:

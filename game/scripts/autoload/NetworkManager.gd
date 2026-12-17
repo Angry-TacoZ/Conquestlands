@@ -13,6 +13,7 @@ var match_settings: Dictionary = {
 	"match_duration_sec": GameConfig.DEFAULT_MATCH_DURATION_SEC,
 }
 var is_match_running: bool = false
+var is_solo_test: bool = false
 var local_player_name: String = "Survivor"
 
 # Automated CLI loopback test state
@@ -153,12 +154,48 @@ func join_game(ip: String, port: int, player_name: String) -> Error:
 	return OK
 
 
+func start_solo_test(player_name: String, team: int, settings: Dictionary = {}, auto_start_match: bool = true) -> Error:
+	leave_game()
+	local_player_name = player_name.strip_edges()
+	if local_player_name.is_empty():
+		local_player_name = "Survivor"
+	for k in settings:
+		match_settings[k] = settings[k]
+
+	var chosen_team := GameConfig.TEAM_BLUE if team == GameConfig.TEAM_BLUE else GameConfig.TEAM_RED
+	var peer := ENetMultiplayerPeer.new()
+	peer.set_bind_ip("127.0.0.1")
+	var last_err: Error = ERR_CANT_CREATE
+	for offset in range(16):
+		var port := GameConfig.DEFAULT_PORT + offset
+		last_err = peer.create_server(port, 1)
+		if last_err == OK:
+			break
+	if last_err != OK:
+		return last_err
+
+	multiplayer.multiplayer_peer = peer
+	is_solo_test = true
+	players.clear()
+	players[1] = {
+		"name": local_player_name,
+		"team": chosen_team,
+		"ready": true,
+	}
+	is_match_running = false
+	lobby_updated.emit()
+	if auto_start_match:
+		start_match()
+	return OK
+
+
 func leave_game() -> void:
 	if multiplayer.has_multiplayer_peer():
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer = null
 	players.clear()
 	is_match_running = false
+	is_solo_test = false
 	lobby_updated.emit()
 
 

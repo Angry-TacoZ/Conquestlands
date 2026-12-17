@@ -31,6 +31,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_solo_test_mode()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -40,6 +41,23 @@ func _run_all() -> void:
 		for f in _failures:
 			printerr("FAILURE: ", f)
 		get_tree().quit(1)
+
+
+func _test_solo_test_mode() -> void:
+	var err_blue := NetworkManager.start_solo_test("SoloTester", GameConfig.TEAM_BLUE, {"point_cap": 150, "match_duration_sec": 300.0}, false)
+	_assert_eq(err_blue, OK, "Solo Test Mode starts cleanly on Cobalt (Blue)")
+	_assert_true(NetworkManager.is_solo_test, "NetworkManager.is_solo_test set to true")
+	_assert_true(NetworkManager.is_host(), "Solo Test Mode runs as authoritative local host")
+	_assert_eq(NetworkManager.players.size(), 1, "Solo Test Mode registers single player")
+	_assert_eq(int(NetworkManager.players[1]["team"]), GameConfig.TEAM_BLUE, "Solo Test Mode honors Cobalt (Blue) team selection")
+	_assert_eq(int(NetworkManager.match_settings["point_cap"]), 150, "Solo Test Mode applies selected point_cap")
+	NetworkManager.leave_game()
+	_assert_true(not NetworkManager.is_solo_test, "leave_game resets is_solo_test")
+
+	var err_red := NetworkManager.start_solo_test("SoloRed", GameConfig.TEAM_RED, {}, false)
+	_assert_eq(err_red, OK, "Solo Test Mode starts cleanly on Crimson (Red)")
+	_assert_eq(int(NetworkManager.players[1]["team"]), GameConfig.TEAM_RED, "Solo Test Mode honors Crimson (Red) team selection")
+	NetworkManager.leave_game()
 
 
 func _test_tech_tree() -> void:
