@@ -51,15 +51,18 @@ func _build_visuals() -> void:
 		if packed:
 			add_child(packed.instantiate())
 
-	# Glowing hovering team crystal indicator above obelisk
+	# Glowing hovering faceted octahedron crystal indicator above obelisk collar
 	_crystal_mesh = MeshInstance3D.new()
-	var prism := BoxMesh.new()
-	prism.size = Vector3(0.55, 0.95, 0.55)
-	_crystal_mesh.mesh = prism
-	_crystal_mesh.position = Vector3(0, 4.75, 0)
+	var oct := SphereMesh.new()
+	oct.radius = 0.42
+	oct.height = 1.05
+	oct.radial_segments = 4
+	oct.rings = 1
+	_crystal_mesh.mesh = oct
+	_crystal_mesh.position = Vector3(0, 4.05, 0)
 	_crystal_mat = StandardMaterial3D.new()
 	_crystal_mat.emission_enabled = true
-	_crystal_mat.emission_energy_multiplier = 2.2
+	_crystal_mat.emission_energy_multiplier = 2.0
 	_crystal_mesh.material_override = _crystal_mat
 	add_child(_crystal_mesh)
 
@@ -114,7 +117,7 @@ func _build_visuals() -> void:
 func _process(delta: float) -> void:
 	if _crystal_mesh:
 		_crystal_mesh.rotate_y(delta * 1.4)
-		_crystal_mesh.position.y = 4.75 + sin(Time.get_ticks_msec() * 0.003) * 0.14
+		_crystal_mesh.position.y = 4.05 + sin(Time.get_ticks_msec() * 0.003) * 0.14
 
 
 func get_claim_cost_for_team(team: int) -> int:

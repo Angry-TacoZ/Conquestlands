@@ -157,8 +157,13 @@ func _test_glb_models() -> void:
 	var expected_models: Array[String] = [
 		"player_character.glb",
 		"fp_stone_axe.glb",
+		"fp_bronze_pickaxe.glb",
 		"fp_spear.glb",
+		"fp_bronze_spear.glb",
 		"fp_bow.glb",
+		"clutter_grass_tuft.glb",
+		"clutter_bush.glb",
+		"clutter_pebbles.glb",
 		"hide_cache.glb",
 		"smelter.glb",
 		"tree_node.glb",

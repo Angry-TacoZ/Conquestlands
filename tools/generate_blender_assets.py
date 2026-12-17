@@ -1,8 +1,9 @@
-"""Generate all 13 Conquestlands 3D assets in Blender 5.2.3 LTS.
+"""Generate all 18 Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
 
 Outputs:
-- game/assets/models/*.glb (13 glTF Binary files)
+- game/assets/models/*.glb (18 glTF Binary files)
 - art/blender/conquestlands_assets.blend
+- art/blender/previews/player_and_tools_closeup.png
 - art/blender/previews/asset_showcase.png
 """
 
@@ -10,7 +11,7 @@ import math
 from pathlib import Path
 import bpy
 import bmesh
-from mathutils import Vector, Matrix
+from mathutils import Vector, Euler
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -18,6 +19,7 @@ TEX_DIR = ROOT / "game" / "assets" / "textures"
 MODEL_DIR = ROOT / "game" / "assets" / "models"
 BLEND_PATH = ROOT / "art" / "blender" / "conquestlands_assets.blend"
 PREVIEW_PATH = ROOT / "art" / "blender" / "previews" / "asset_showcase.png"
+CLOSEUP_PATH = ROOT / "art" / "blender" / "previews" / "player_and_tools_closeup.png"
 
 
 def clear_scene() -> None:
@@ -30,6 +32,7 @@ def make_textured_material(
     tint: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0),
     metallic: float = 0.0,
     roughness: float = 0.75,
+    normal_strength: float = 0.85,
     emission_color: tuple[float, float, float, float] | None = None,
     emission_strength: float = 0.0,
 ) -> bpy.types.Material:
@@ -48,18 +51,31 @@ def make_textured_material(
             img = bpy.data.images.load(str(tex_path), check_existing=True)
             tex_node = nodes.new("ShaderNodeTexImage")
             tex_node.image = img
-            tex_node.location = (-360, 260)
+            tex_node.location = (-420, 260)
             if tint != (1.0, 1.0, 1.0, 1.0):
                 mix = nodes.new("ShaderNodeMix")
                 mix.data_type = "RGBA"
                 mix.blend_type = "MULTIPLY"
                 mix.inputs["Factor"].default_value = 1.0
                 mix.inputs[7].default_value = tint
-                mix.location = (-140, 260)
+                mix.location = (-160, 260)
                 links.new(tex_node.outputs["Color"], mix.inputs[6])
                 links.new(mix.outputs[2], bsdf.inputs["Base Color"])
             else:
                 links.new(tex_node.outputs["Color"], bsdf.inputs["Base Color"])
+
+            nrm_path = TEX_DIR / f"{Path(tex_filename).stem}_normal.png"
+            if nrm_path.exists():
+                nrm_img = bpy.data.images.load(str(nrm_path), check_existing=True)
+                nrm_img.colorspace_settings.name = "Non-Color"
+                nrm_tex = nodes.new("ShaderNodeTexImage")
+                nrm_tex.image = nrm_img
+                nrm_tex.location = (-440, -80)
+                nrm_map = nodes.new("ShaderNodeNormalMap")
+                nrm_map.inputs["Strength"].default_value = normal_strength
+                nrm_map.location = (-180, -80)
+                links.new(nrm_tex.outputs["Color"], nrm_map.inputs["Color"])
+                links.new(nrm_map.outputs["Normal"], bsdf.inputs["Normal"])
         else:
             bsdf.inputs["Base Color"].default_value = tint
     else:
@@ -114,6 +130,14 @@ def bm_box(sx: float, sy: float, sz: float, center_z: float = 0.0) -> bmesh.type
     return bm
 
 
+def bm_beveled_box(sx: float, sy: float, sz: float, bevel_amt: float = 0.02, center_z: float = 0.0) -> bmesh.types.BMesh:
+    bm = bm_box(sx, sy, sz, 0.0)
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel_amt, segments=1, affect="EDGES")
+    if center_z != 0.0:
+        bmesh.ops.translate(bm, vec=(0.0, 0.0, center_z), verts=bm.verts)
+    return bm
+
+
 def bm_cylinder(r_bottom: float, r_top: float, height: float, segs: int = 10, center_z: float = 0.0) -> bmesh.types.BMesh:
     bm = bmesh.new()
     bmesh.ops.create_cone(
@@ -140,6 +164,141 @@ def bm_icosphere(radius: float, subdivisions: int = 1, scale=(1.0, 1.0, 1.0), se
         for v in bm.verts:
             f = 1.0 + rng.uniform(-seed_jitter, seed_jitter)
             v.co *= f
+    return bm
+
+
+def bm_axe_wedge(length_y: float = 0.16, height_z: float = 0.095, spine_x: float = 0.036, edge_x: float = 0.004) -> bmesh.types.BMesh:
+    """Chiseled wedge axe head extending along +Y with sharp bevel edge."""
+    bm = bmesh.new()
+    y0, y1, y2 = -0.02, length_y * 0.55, length_y
+    hx0, hx1, hx2 = spine_x * 0.5, spine_x * 0.42, edge_x * 0.5
+    hz0, hz1, hz2 = height_z * 0.34, height_z * 0.48, height_z * 0.52
+
+    rings = [
+        [(-hx0, y0, -hz0), (hx0, y0, -hz0), (hx0, y0, hz0), (-hx0, y0, hz0)],
+        [(-hx1, y1, -hz1), (hx1, y1, -hz1), (hx1, y1, hz1), (-hx1, y1, hz1)],
+        [(-hx2, y2, -hz2), (hx2, y2, -hz2), (hx2, y2, hz2), (-hx2, y2, hz2)],
+    ]
+    v_rings = [[bm.verts.new(p) for p in r] for r in rings]
+    for i in range(len(v_rings) - 1):
+        r0, r1 = v_rings[i], v_rings[i + 1]
+        for j in range(4):
+            jn = (j + 1) % 4
+            bm.faces.new([r0[j], r0[jn], r1[jn], r1[j]])
+    bm.faces.new(list(reversed(v_rings[0])))
+    bm.faces.new(v_rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def bm_leaf_spearhead(length_y: float = 0.28, half_w: float = 0.044, thickness: float = 0.014) -> bmesh.types.BMesh:
+    """Diamond cross-section leaf spearhead pointing along +Y."""
+    bm = bmesh.new()
+    v_base = [
+        bm.verts.new((0.0, 0.0, thickness)),
+        bm.verts.new((half_w * 0.35, 0.0, 0.0)),
+        bm.verts.new((0.0, 0.0, -thickness)),
+        bm.verts.new((-half_w * 0.35, 0.0, 0.0)),
+    ]
+    v_mid = [
+        bm.verts.new((0.0, length_y * 0.35, thickness * 1.1)),
+        bm.verts.new((half_w, length_y * 0.35, 0.0)),
+        bm.verts.new((0.0, length_y * 0.35, -thickness * 1.1)),
+        bm.verts.new((-half_w, length_y * 0.35, 0.0)),
+    ]
+    v_tip = bm.verts.new((0.0, length_y, 0.0))
+    for j in range(4):
+        jn = (j + 1) % 4
+        bm.faces.new([v_base[j], v_base[jn], v_mid[jn], v_mid[j]])
+        bm.faces.new([v_mid[j], v_mid[jn], v_tip])
+    bm.faces.new(list(reversed(v_base)))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def bm_pick_head() -> bmesh.types.BMesh:
+    """Continuous curved bronze pickaxe head (rear adze -> socket -> curved forward spike along +Y)."""
+    bm = bmesh.new()
+    # Profile from rear adze (-Y) through center socket to forward spike tip (+Y): (y, z, half_w_x, half_h_z)
+    profile = [
+        (-0.085, 0.012, 0.022, 0.005),
+        (-0.045, 0.006, 0.024, 0.018),
+        (0.000,  0.000, 0.027, 0.027),
+        (0.065,  0.006, 0.022, 0.022),
+        (0.135, -0.004, 0.014, 0.015),
+        (0.205, -0.026, 0.007, 0.008),
+        (0.255, -0.052, 0.002, 0.002),
+    ]
+    rings = []
+    for py, pz, hx, hz in profile:
+        rings.append([
+            bm.verts.new((-hx, py, pz - hz)),
+            bm.verts.new((hx, py, pz - hz)),
+            bm.verts.new((hx, py, pz + hz)),
+            bm.verts.new((-hx, py, pz + hz)),
+        ])
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        for j in range(4):
+            jn = (j + 1) % 4
+            bm.faces.new([r0[j], r0[jn], r1[jn], r1[j]])
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def bm_recurve_bow(half_h: float = 0.54) -> bmesh.types.BMesh:
+    """Continuous smooth lofted recurve bow mesh (zero segment gaps)."""
+    bm = bmesh.new()
+    # Profile points from bottom tip (-half_h) to top tip (+half_h): (y_forward, z_up, width_x, depth_y)
+    profile = [
+        (-0.075, -0.54, 0.011, 0.014),
+        (-0.055, -0.46, 0.015, 0.018),
+        (-0.005, -0.35, 0.020, 0.022),
+        (0.032, -0.22, 0.025, 0.026),
+        (0.050, -0.10, 0.030, 0.034),
+        (0.055, 0.00, 0.032, 0.038),
+        (0.050, 0.10, 0.030, 0.034),
+        (0.032, 0.22, 0.025, 0.026),
+        (-0.005, 0.35, 0.020, 0.022),
+        (-0.055, 0.46, 0.015, 0.018),
+        (-0.075, 0.54, 0.011, 0.014),
+    ]
+    rings = []
+    for py, pz, wx, dy in profile:
+        hx, hy = wx * 0.5, dy * 0.5
+        rings.append([
+            bm.verts.new((-hx, py - hy, pz)),
+            bm.verts.new((hx, py - hy, pz)),
+            bm.verts.new((hx, py + hy, pz)),
+            bm.verts.new((-hx, py + hy, pz)),
+        ])
+    for i in range(len(rings) - 1):
+        r0, r1 = rings[i], rings[i + 1]
+        for j in range(4):
+            jn = (j + 1) % 4
+            bm.faces.new([r0[j], r0[jn], r1[jn], r1[j]])
+    bm.faces.new(list(reversed(rings[0])))
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def bm_curved_blade(w: float = 0.075, h: float = 0.36, curve_y: float = 0.06) -> bmesh.types.BMesh:
+    """Curved tapered grass blade standing vertically (+Z)."""
+    bm = bmesh.new()
+    segs = 4
+    rows = []
+    for i in range(segs + 1):
+        t = i / segs
+        z = t * h
+        y = (t * t) * curve_y
+        hw = w * 0.5 * (1.0 - t * 0.92)
+        rows.append([bm.verts.new((-hw, y, z)), bm.verts.new((hw, y, z))])
+    for i in range(segs):
+        bm.faces.new([rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
 
 
@@ -180,72 +339,115 @@ def export_glb(obj: bpy.types.Object, filename: str) -> None:
 
 
 # ==============================================================================
-# ASSET BUILDERS
+# UPGRADED ASSET BUILDERS
 # ==============================================================================
 
 def build_player_character(mats: dict) -> bpy.types.Object:
     parts = []
-    # Boots & legs (feet at z=0)
+    # Articulated boots & tapered legs (feet at z=0, facing +Y)
     for sx in (-0.13, 0.13):
-        parts.append(create_mesh_part("leg", bm_cylinder(0.085, 0.095, 0.78, 10, 0.39), mats["hide"], (sx, 0.0, 0.0)))
-        parts.append(create_mesh_part("boot", bm_box(0.16, 0.24, 0.12, 0.06), mats["wood_bark"], (sx, 0.03, 0.0)))
-    # Torso & belt
-    parts.append(create_mesh_part("torso", bm_box(0.46, 0.26, 0.56, 1.06), mats["hide"], (0.0, 0.0, 0.0)))
-    parts.append(create_mesh_part("belt", bm_box(0.49, 0.29, 0.10, 0.83), mats["bronze"], (0.0, 0.0, 0.0)))
-    # Shoulders & arms
-    for sx in (-0.31, 0.31):
-        parts.append(create_mesh_part("arm", bm_cylinder(0.065, 0.075, 0.54, 8, 1.04), mats["skin"], (sx, 0.0, 0.0)))
-        parts.append(create_mesh_part("pauldron", bm_box(0.16, 0.22, 0.14, 1.31), mats["hide"], (sx, 0.0, 0.0)))
-    # Neck & head
-    parts.append(create_mesh_part("neck", bm_cylinder(0.07, 0.07, 0.12, 8, 1.38), mats["skin"]))
-    parts.append(create_mesh_part("head", bm_box(0.26, 0.26, 0.28, 1.56), mats["skin"]))
-    # Visor/brow band indicating +Y front (becomes -Z in Godot)
-    parts.append(create_mesh_part("headband", bm_box(0.27, 0.27, 0.07, 1.62), mats["team_neutral"], (0.0, 0.01, 0.0)))
+        parts.append(create_mesh_part("sole", bm_beveled_box(0.14, 0.25, 0.05, 0.015, 0.025), mats["wood_bark"], (sx, 0.03, 0.0)))
+        parts.append(create_mesh_part("boot_cuff", bm_cylinder(0.082, 0.095, 0.24, 10, 0.16), mats["wood_bark"], (sx, 0.0, 0.0)))
+        parts.append(create_mesh_part("shin", bm_cylinder(0.075, 0.088, 0.26, 10, 0.38), mats["hide"], (sx, 0.0, 0.0)))
+        parts.append(create_mesh_part("thigh", bm_cylinder(0.092, 0.108, 0.30, 10, 0.64), mats["hide"], (sx, 0.0, 0.0)))
+
+    # Tunic skirt & tapered armored torso
+    parts.append(create_mesh_part("tunic_skirt", bm_cylinder(0.24, 0.21, 0.22, 10, 0.78), mats["hide"]))
+    parts.append(create_mesh_part("torso", bm_beveled_box(0.44, 0.26, 0.48, 0.04, 1.09), mats["hide"]))
+    # Bronze waist belt + buckle + diagonal chest harness strap (centered at z=0 before rotation!)
+    parts.append(create_mesh_part("belt", bm_beveled_box(0.47, 0.29, 0.09, 0.018, 0.87), mats["bronze"]))
+    parts.append(create_mesh_part("buckle", bm_beveled_box(0.11, 0.05, 0.10, 0.01, 0.87), mats["bronze"], (0.0, 0.14, 0.0)))
+    parts.append(create_mesh_part("chest_strap", bm_beveled_box(0.07, 0.275, 0.50, 0.01, 0.0), mats["wood_bark"], (0.0, 0.0, 1.11), (0.0, 0.45, 0.0)))
+
+    # Survival bedroll pack on back (-Y)
+    parts.append(create_mesh_part("pack", bm_beveled_box(0.32, 0.15, 0.36, 0.03, 1.08), mats["wood_bark"], (0.0, -0.18, 0.0)))
+    parts.append(create_mesh_part("bedroll", bm_cylinder(0.075, 0.075, 0.38, 10, 0.0), mats["hide"], (0.0, -0.20, 1.30), (0.0, math.pi / 2.0, 0.0)))
+
+    # Layered shoulder pauldrons, tapered arms, and gloved hands (all rotated around own center!)
+    for sx in (-0.30, 0.30):
+        tilt = -0.10 if sx < 0 else 0.10
+        parts.append(create_mesh_part("pauldron", bm_icosphere(0.125, 2, (1.15, 1.05, 0.72)), mats["bronze"], (sx * 0.96, 0.0, 1.31)))
+        parts.append(create_mesh_part("upper_arm", bm_cylinder(0.068, 0.078, 0.28, 10, 0.0), mats["skin"], (sx, 0.0, 1.14), (0.0, tilt, 0.0)))
+        parts.append(create_mesh_part("forearm", bm_cylinder(0.058, 0.068, 0.26, 10, 0.0), mats["wood_bark"], (sx * 1.04, 0.03, 0.90), (-0.18, tilt, 0.0)))
+        parts.append(create_mesh_part("glove", bm_icosphere(0.065, 1, (0.95, 1.1, 1.0)), mats["hide"], (sx * 1.05, 0.07, 0.74)))
+
+    # Neck, chamfered head, hair/hood cap, and visor brow band (+Y front)
+    parts.append(create_mesh_part("neck", bm_cylinder(0.068, 0.075, 0.12, 10, 1.39), mats["skin"]))
+    parts.append(create_mesh_part("head", bm_beveled_box(0.24, 0.25, 0.27, 0.045, 1.56), mats["skin"]))
+    parts.append(create_mesh_part("hair_cap", bm_beveled_box(0.255, 0.265, 0.11, 0.03, 1.66), mats["wood_bark"], (0.0, -0.015, 0.0)))
+    parts.append(create_mesh_part("headband", bm_beveled_box(0.255, 0.26, 0.055, 0.012, 1.60), mats["team_neutral"], (0.0, 0.012, 0.0)))
+
     return join_parts(parts, "player_character", origin_at_z0=True)
 
 
 def build_fp_stone_axe(mats: dict) -> bpy.types.Object:
     parts = []
-    # Wooden handle oriented mostly upright (+Z) tilted slightly forward (+Y)
-    parts.append(create_mesh_part("handle", bm_cylinder(0.024, 0.028, 0.62, 10, 0.22), mats["wood_plank"], (0.0, 0.0, 0.0), (0.18, 0.0, 0.0)))
-    # Lashed collar
-    parts.append(create_mesh_part("lashing", bm_box(0.075, 0.09, 0.08, 0.44), mats["hide"], (0.0, -0.07, 0.0)))
-    # Wedge stone axe head extending forward (+Y)
-    parts.append(create_mesh_part("blade", bm_box(0.055, 0.24, 0.13, 0.46), mats["stone"], (0.0, 0.02, 0.0)))
+    # Ergonomic multi-segment curved handle (rotated around each segment's own center!)
+    parts.append(create_mesh_part("pommel", bm_cylinder(0.022, 0.016, 0.05, 10, 0.0), mats["bronze"], (0.0, -0.02, -0.01)))
+    parts.append(create_mesh_part("grip", bm_cylinder(0.017, 0.019, 0.24, 10, 0.0), mats["hide"], (0.0, -0.005, 0.12), (-0.08, 0.0, 0.0)))
+    parts.append(create_mesh_part("shaft_upper", bm_cylinder(0.019, 0.022, 0.26, 10, 0.0), mats["wood_plank"], (0.0, 0.022, 0.34), (-0.18, 0.0, 0.0)))
+    # Tight rawhide lashing collar hugging the axe socket
+    parts.append(create_mesh_part("lash_1", bm_beveled_box(0.046, 0.064, 0.045, 0.008, 0.0), mats["hide"], (0.0, 0.050, 0.43), (0.0, 0.32, 0.0)))
+    parts.append(create_mesh_part("lash_2", bm_beveled_box(0.046, 0.064, 0.045, 0.008, 0.0), mats["hide"], (0.0, 0.050, 0.43), (0.0, -0.32, 0.0)))
+    # Beveled chipped-flint wedge axe head pointing +Y
+    parts.append(create_mesh_part("blade", bm_axe_wedge(0.165, 0.098, 0.038, 0.004), mats["stone"], (0.0, 0.055, 0.43)))
     return join_parts(parts, "fp_stone_axe")
+
+
+def build_fp_bronze_pickaxe(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("pommel", bm_cylinder(0.022, 0.017, 0.05, 10, 0.0), mats["bronze"], (0.0, -0.02, -0.01)))
+    parts.append(create_mesh_part("grip", bm_cylinder(0.017, 0.019, 0.24, 10, 0.0), mats["hide"], (0.0, -0.005, 0.12), (-0.08, 0.0, 0.0)))
+    parts.append(create_mesh_part("shaft_upper", bm_cylinder(0.019, 0.022, 0.27, 10, 0.0), mats["wood_plank"], (0.0, 0.022, 0.34), (-0.16, 0.0, 0.0)))
+    # Continuous curved bronze pickaxe head + collar
+    parts.append(create_mesh_part("collar", bm_beveled_box(0.056, 0.072, 0.058, 0.01, 0.0), mats["bronze"], (0.0, 0.045, 0.43)))
+    parts.append(create_mesh_part("pick_head", bm_pick_head(), mats["bronze"], (0.0, 0.045, 0.43)))
+    return join_parts(parts, "fp_bronze_pickaxe")
 
 
 def build_fp_spear(mats: dict) -> bpy.types.Object:
     parts = []
-    # Long shaft along +Y (tilt cylinder 90 deg around X)
-    parts.append(create_mesh_part("shaft", bm_cylinder(0.022, 0.022, 1.45, 10, 0.0), mats["wood_plank"], (0.0, 0.45, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
-    parts.append(create_mesh_part("wrap", bm_cylinder(0.032, 0.032, 0.12, 10, 0.0), mats["hide"], (0.0, 1.14, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
-    # Sharp spearhead pointing +Y
-    parts.append(create_mesh_part("tip", bm_cylinder(0.055, 0.004, 0.28, 6, 0.0), mats["stone"], (0.0, 1.32, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("shaft", bm_cylinder(0.018, 0.016, 1.38, 10, 0.0), mats["wood_plank"], (0.0, 0.42, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("grip_wrap", bm_cylinder(0.022, 0.022, 0.28, 10, 0.0), mats["hide"], (0.0, 0.08, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("collar_wrap", bm_cylinder(0.024, 0.022, 0.10, 10, 0.0), mats["hide"], (0.0, 1.09, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("tip", bm_leaf_spearhead(0.28, 0.044, 0.014), mats["stone"], (0.0, 1.13, 0.0)))
     return join_parts(parts, "fp_spear")
+
+
+def build_fp_bronze_spear(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("butt_cap", bm_cylinder(0.020, 0.014, 0.08, 10, 0.0), mats["bronze"], (0.0, -0.26, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("shaft", bm_cylinder(0.018, 0.017, 1.38, 10, 0.0), mats["wood_plank"], (0.0, 0.42, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("grip_wrap", bm_cylinder(0.022, 0.022, 0.28, 10, 0.0), mats["hide"], (0.0, 0.08, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("socket", bm_cylinder(0.025, 0.018, 0.12, 10, 0.0), mats["bronze"], (0.0, 1.12, 0.0), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("bronze_tip", bm_leaf_spearhead(0.32, 0.052, 0.016), mats["bronze"], (0.0, 1.17, 0.0)))
+    return join_parts(parts, "fp_bronze_spear")
 
 
 def build_fp_bow(mats: dict) -> bpy.types.Object:
     parts = []
-    # Riser grip
-    parts.append(create_mesh_part("riser", bm_box(0.035, 0.045, 0.24, 0.0), mats["hide"], (0.0, 0.06, 0.0)))
-    # Upper & lower curved limbs
-    parts.append(create_mesh_part("limb_top", bm_box(0.028, 0.04, 0.42, 0.0), mats["wood_plank"], (0.0, 0.01, 0.30), (-0.32, 0.0, 0.0)))
-    parts.append(create_mesh_part("limb_bot", bm_box(0.028, 0.04, 0.42, 0.0), mats["wood_plank"], (0.0, 0.01, -0.30), (0.32, 0.0, 0.0)))
+    # Continuous smooth lofted recurve bow + leather grip wrap
+    parts.append(create_mesh_part("limbs", bm_recurve_bow(0.54), mats["wood_plank"]))
+    parts.append(create_mesh_part("riser", bm_beveled_box(0.036, 0.046, 0.20, 0.008, 0.0), mats["hide"], (0.0, 0.055, 0.0)))
     # Bowstring
-    parts.append(create_mesh_part("string", bm_cylinder(0.005, 0.005, 0.96, 6, 0.0), mats["hide"], (0.0, -0.07, 0.0)))
-    # Nocked arrow pointing +Y
-    parts.append(create_mesh_part("arrow_shaft", bm_cylinder(0.009, 0.009, 0.65, 6, 0.0), mats["wood_plank"], (0.03, 0.18, 0.02), (-math.pi / 2.0, 0.0, 0.0)))
-    parts.append(create_mesh_part("arrow_head", bm_cylinder(0.024, 0.002, 0.10, 4, 0.0), mats["stone"], (0.03, 0.54, 0.02), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("string", bm_cylinder(0.0035, 0.0035, 1.04, 6, 0.0), mats["hide"], (0.0, -0.068, 0.0)))
+    # Nocked arrow with 3 feathered fletching vanes & leaf arrowhead pointing +Y
+    parts.append(create_mesh_part("arrow_shaft", bm_cylinder(0.0075, 0.0075, 0.68, 8, 0.0), mats["wood_plank"], (0.028, 0.22, 0.02), (-math.pi / 2.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("arrow_head", bm_leaf_spearhead(0.09, 0.020, 0.006), mats["stone"], (0.028, 0.55, 0.02)))
+    for ang in (0.0, 2.09, 4.19):
+        parts.append(create_mesh_part("fletch", bm_beveled_box(0.003, 0.085, 0.022, 0.001), mats["team_neutral"], (0.028, -0.06, 0.02), (0.0, ang, 0.0)))
     return join_parts(parts, "fp_bow")
 
 
 def build_tree_node(mats: dict) -> bpy.types.Object:
     parts = []
-    parts.append(create_mesh_part("trunk", bm_cylinder(0.42, 0.22, 2.4, 10, 1.2), mats["wood_bark"]))
-    parts.append(create_mesh_part("foliage_1", bm_cylinder(1.85, 0.35, 1.8, 9, 2.6), mats["foliage"]))
-    parts.append(create_mesh_part("foliage_2", bm_cylinder(1.45, 0.25, 1.6, 9, 3.8), mats["foliage"]))
-    parts.append(create_mesh_part("foliage_3", bm_cylinder(1.05, 0.05, 1.5, 8, 4.9), mats["foliage"]))
+    # Root flare + tapered bark trunk
+    parts.append(create_mesh_part("root_flare", bm_cylinder(0.68, 0.40, 0.55, 8, 0.275), mats["wood_bark"]))
+    parts.append(create_mesh_part("trunk", bm_cylinder(0.40, 0.18, 2.45, 10, 1.50), mats["wood_bark"]))
+    # Layered organic pine tiers with rotated branch silhouette
+    parts.append(create_mesh_part("foliage_1", bm_cylinder(1.95, 0.40, 1.85, 9, 2.70), mats["foliage"], (0.0, 0.0, 0.0), (0.0, 0.0, 0.1)))
+    parts.append(create_mesh_part("foliage_2", bm_cylinder(1.52, 0.28, 1.65, 9, 3.92), mats["foliage"], (0.0, 0.0, 0.0), (0.0, 0.0, 0.45)))
+    parts.append(create_mesh_part("foliage_3", bm_cylinder(1.10, 0.06, 1.55, 8, 5.05), mats["foliage"], (0.0, 0.0, 0.0), (0.0, 0.0, 0.8)))
     return join_parts(parts, "tree_node", origin_at_z0=True)
 
 
@@ -269,36 +471,28 @@ def build_boulder_cluster(name: str, base_mat: bpy.types.Material, accent_mat: b
 
 def build_hide_cache(mats: dict) -> bpy.types.Object:
     parts = []
-    # Wooden tanning A-frame posts + crossbar + stretched animal hide sheet
     for sx in (-0.65, 0.65):
         parts.append(create_mesh_part("post_l", bm_cylinder(0.055, 0.045, 1.45, 8, 0.72), mats["wood_plank"], (sx, -0.22, 0.0), (0.18, 0.0, 0.0)))
         parts.append(create_mesh_part("post_r", bm_cylinder(0.055, 0.045, 1.45, 8, 0.72), mats["wood_plank"], (sx, 0.22, 0.0), (-0.18, 0.0, 0.0)))
     parts.append(create_mesh_part("top_bar", bm_cylinder(0.05, 0.05, 1.65, 8, 0.0), mats["wood_plank"], (0.0, 0.0, 1.32), (0.0, math.pi / 2.0, 0.0)))
     parts.append(create_mesh_part("bot_bar", bm_cylinder(0.04, 0.04, 1.55, 8, 0.0), mats["wood_plank"], (0.0, 0.0, 0.35), (0.0, math.pi / 2.0, 0.0)))
-    parts.append(create_mesh_part("hide_sheet", bm_box(1.15, 0.06, 0.92, 0.85), mats["hide"], (0.0, 0.0, 0.0)))
-    # Side crate
-    parts.append(create_mesh_part("crate", bm_box(0.45, 0.45, 0.40, 0.20), mats["wood_bark"], (0.95, 0.15, 0.0)))
+    parts.append(create_mesh_part("hide_sheet", bm_beveled_box(1.15, 0.06, 0.92, 0.015, 0.85), mats["hide"], (0.0, 0.0, 0.0)))
+    parts.append(create_mesh_part("crate", bm_beveled_box(0.45, 0.45, 0.40, 0.02, 0.20), mats["wood_bark"], (0.95, 0.15, 0.0)))
     return join_parts(parts, "hide_cache", origin_at_z0=True)
 
 
 def build_territory_node(mats: dict) -> bpy.types.Object:
     parts = []
-    # Stepped octagonal/cylinder stone pedestal
+    # Stepped stone pedestal + carved obelisk + bronze crown collar (team crystal spawned by TerritoryNode.gd)
     parts.append(create_mesh_part("base_step1", bm_cylinder(1.55, 1.40, 0.38, 8, 0.19), mats["stone_brick"]))
     parts.append(create_mesh_part("base_step2", bm_cylinder(1.12, 0.95, 0.42, 8, 0.59), mats["stone_brick"]))
-    # Carved tapered stone obelisk
     parts.append(create_mesh_part("obelisk", bm_cylinder(0.55, 0.28, 2.35, 4, 1.97), mats["stone"], (0.0, 0.0, 0.0), (0.0, 0.0, math.pi / 4.0)))
-    # Bronze collar
-    parts.append(create_mesh_part("collar", bm_cylinder(0.42, 0.42, 0.20, 8, 3.12), mats["bronze"]))
-    # Hovering claim crystal
-    parts.append(create_mesh_part("crystal_top", bm_cylinder(0.28, 0.02, 0.55, 6, 3.92), mats["team_neutral"]))
-    parts.append(create_mesh_part("crystal_bot", bm_cylinder(0.02, 0.28, 0.40, 6, 3.45), mats["team_neutral"]))
+    parts.append(create_mesh_part("collar", bm_cylinder(0.44, 0.44, 0.22, 8, 3.16), mats["bronze"]))
     return join_parts(parts, "territory_node", origin_at_z0=True)
 
 
 def build_wall_wood(mats: dict) -> bpy.types.Object:
     parts = []
-    # 7 sharpened vertical palisade logs spanning 3.2m wide
     count = 7
     width = 3.2
     step = width / count
@@ -307,100 +501,130 @@ def build_wall_wood(mats: dict) -> bpy.types.Object:
         h = 2.65 + (0.18 if i % 2 == 0 else 0.0)
         parts.append(create_mesh_part(f"log_{i}", bm_cylinder(0.23, 0.21, h - 0.35, 8, (h - 0.35) * 0.5), mats["wood_plank"], (x, 0.0, 0.0)))
         parts.append(create_mesh_part(f"tip_{i}", bm_cylinder(0.21, 0.02, 0.38, 8, h - 0.16), mats["wood_plank"], (x, 0.0, 0.0)))
-    # Two horizontal crossbeams
-    parts.append(create_mesh_part("beam_low", bm_box(3.22, 0.56, 0.18, 0.72), mats["wood_bark"]))
-    parts.append(create_mesh_part("beam_high", bm_box(3.22, 0.56, 0.18, 1.92), mats["wood_bark"]))
+    parts.append(create_mesh_part("beam_low", bm_beveled_box(3.22, 0.56, 0.18, 0.02, 0.72), mats["wood_bark"]))
+    parts.append(create_mesh_part("beam_high", bm_beveled_box(3.22, 0.56, 0.18, 0.02, 1.92), mats["wood_bark"]))
     return join_parts(parts, "wall_wood", origin_at_z0=True)
 
 
 def build_wall_bronze_stone(mats: dict) -> bpy.types.Object:
     parts = []
-    # Main fortified stone masonry body
-    parts.append(create_mesh_part("wall_body", bm_box(3.20, 0.68, 2.60, 1.30), mats["stone_brick"]))
-    # Bronze horizontal reinforcement bands
-    parts.append(create_mesh_part("band_low", bm_box(3.26, 0.74, 0.18, 0.55), mats["bronze"]))
-    parts.append(create_mesh_part("band_high", bm_box(3.26, 0.74, 0.20, 2.48), mats["bronze"]))
-    # Crenellations / battlements along top
+    parts.append(create_mesh_part("wall_body", bm_beveled_box(3.20, 0.68, 2.60, 0.03, 1.30), mats["stone_brick"]))
+    parts.append(create_mesh_part("band_low", bm_beveled_box(3.26, 0.74, 0.18, 0.02, 0.55), mats["bronze"]))
+    parts.append(create_mesh_part("band_high", bm_beveled_box(3.26, 0.74, 0.20, 0.02, 2.48), mats["bronze"]))
     for sx in (-1.15, 0.0, 1.15):
-        parts.append(create_mesh_part("merlon", bm_box(0.68, 0.72, 0.52, 2.86), mats["stone_brick"], (sx, 0.0, 0.0)))
+        parts.append(create_mesh_part("merlon", bm_beveled_box(0.68, 0.72, 0.52, 0.03, 2.86), mats["stone_brick"], (sx, 0.0, 0.0)))
     return join_parts(parts, "wall_bronze_stone", origin_at_z0=True)
 
 
 def build_smelter(mats: dict) -> bpy.types.Object:
     parts = []
-    # Stone hearth base
     parts.append(create_mesh_part("hearth", bm_cylinder(0.84, 0.78, 0.52, 10, 0.26), mats["stone_brick"]))
-    # Domed furnace body
     parts.append(create_mesh_part("dome", bm_cylinder(0.76, 0.36, 1.08, 10, 1.05), mats["stone"]))
-    # Chimney
     parts.append(create_mesh_part("chimney", bm_cylinder(0.28, 0.24, 0.55, 8, 1.82), mats["stone_brick"]))
-    # Bronze rim & framed firebox arch on -Y front (also mirrored on +Y? Keep +Y as front)
     parts.append(create_mesh_part("chimney_ring", bm_cylinder(0.31, 0.31, 0.10, 8, 2.06), mats["bronze"]))
-    parts.append(create_mesh_part("arch_frame", bm_box(0.64, 0.30, 0.54, 0.60), mats["stone_brick"], (0.0, -0.62, 0.0)))
+    parts.append(create_mesh_part("arch_frame", bm_beveled_box(0.64, 0.30, 0.54, 0.03, 0.60), mats["stone_brick"], (0.0, -0.62, 0.0)))
     parts.append(create_mesh_part("firebox", bm_box(0.42, 0.18, 0.34, 0.54), mats["ember"], (0.0, -0.70, 0.0)))
     return join_parts(parts, "smelter", origin_at_z0=True)
 
 
-# ==============================================================================
-# MAIN & SHOWCASE RENDER
-# ==============================================================================
-
-def build_showcase(objects: list[bpy.types.Object]) -> None:
-    # Arrange all 13 objects cleanly facing -Y camera, well inside 16:9 frame
-    positions = [
-        (-9.5, -2.5, 0.0),   # player_character
-        (-6.2, -2.5, 0.6),   # fp_stone_axe
-        (-3.2, -2.5, 0.7),   # fp_spear
-        (0.0, -2.5, 0.7),    # fp_bow
-        (3.4, -2.5, 0.0),    # hide_cache
-        (7.4, -2.5, 0.0),    # smelter
-        (-11.0, 4.0, 0.0),   # tree_node
-        (-7.2, 4.0, 0.0),    # stone_node
-        (-3.6, 4.0, 0.0),    # copper_node
-        (0.0, 4.0, 0.0),     # tin_node
-        (4.0, 4.0, 0.0),     # territory_node
-        (8.4, 4.0, 0.0),     # wall_wood
-        (12.8, 4.0, 0.0),    # wall_bronze_stone
+def build_clutter_grass_tuft(mats: dict) -> bpy.types.Object:
+    parts = []
+    specs = [
+        ((0.0, 0.0, 0.0), (0.12, 0.0, 0.0), 0.10, 0.44),
+        ((0.05, 0.02, 0.0), (0.18, 0.0, 1.1), 0.09, 0.38),
+        ((-0.05, -0.02, 0.0), (0.15, 0.0, 2.2), 0.09, 0.40),
+        ((0.02, -0.06, 0.0), (0.20, 0.0, 3.3), 0.08, 0.34),
+        ((-0.04, 0.05, 0.0), (0.16, 0.0, 4.4), 0.09, 0.36),
+        ((0.0, 0.03, 0.0), (0.10, 0.0, 5.4), 0.10, 0.46),
     ]
-    for obj, pos in zip(objects, positions):
-        obj.location = pos
+    for idx, (loc, rot, w, h) in enumerate(specs):
+        parts.append(create_mesh_part(f"blade_{idx}", bm_curved_blade(w, h, 0.10), mats["clutter_grass"], loc, rot))
+    return join_parts(parts, "clutter_grass_tuft", origin_at_z0=True)
 
-    # Studio floor
-    floor_mat = make_textured_material("StudioFloor", "grass.png", (0.75, 0.80, 0.75, 1.0), roughness=0.9)
-    floor = create_mesh_part("StudioFloor", bm_box(42.0, 24.0, 0.2, -0.1), floor_mat, (0.8, 1.0, 0.0))
-    floor.hide_render = False
 
-    # World sky lighting
+def build_clutter_bush(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("stem", bm_cylinder(0.08, 0.04, 0.35, 6, 0.175), mats["wood_bark"]))
+    clusters = [
+        ((0.0, 0.0, 0.42), 0.44, (1.15, 1.10, 0.85), 51),
+        ((0.30, 0.18, 0.32), 0.32, (1.05, 1.0, 0.85), 52),
+        ((-0.28, 0.16, 0.34), 0.34, (1.0, 1.1, 0.82), 53),
+        ((0.05, -0.28, 0.30), 0.30, (1.1, 1.0, 0.80), 54),
+        ((0.0, 0.05, 0.64), 0.28, (0.95, 0.95, 0.90), 55),
+    ]
+    for idx, (loc, rad, sc, sd) in enumerate(clusters):
+        parts.append(create_mesh_part(f"shrub_{idx}", bm_icosphere(rad, 1, sc, 0.18, sd), mats["foliage"], loc))
+    return join_parts(parts, "clutter_bush", origin_at_z0=True)
+
+
+def build_clutter_pebbles(mats: dict) -> bpy.types.Object:
+    parts = []
+    pebbles = [
+        ((0.0, 0.0, 0.11), 0.20, (1.25, 0.95, 0.62), 61),
+        ((0.26, 0.12, 0.07), 0.13, (1.10, 1.20, 0.58), 62),
+        ((-0.22, 0.16, 0.08), 0.14, (0.95, 1.15, 0.65), 63),
+        ((0.08, -0.22, 0.06), 0.11, (1.20, 0.90, 0.55), 64),
+    ]
+    for idx, (loc, rad, sc, sd) in enumerate(pebbles):
+        parts.append(create_mesh_part(f"pebble_{idx}", bm_icosphere(rad, 1, sc, 0.22, sd), mats["stone"], loc))
+    return join_parts(parts, "clutter_pebbles", origin_at_z0=True)
+
+
+# ==============================================================================
+# MAIN & STUDIO RENDERS
+# ==============================================================================
+
+def setup_studio_environment() -> None:
     world = bpy.data.worlds.new("StudioWorld")
     bpy.context.scene.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs["Color"].default_value = (0.35, 0.48, 0.65, 1.0)
+        bg.inputs["Color"].default_value = (0.38, 0.52, 0.70, 1.0)
         bg.inputs["Strength"].default_value = 0.75
 
-    # Key Sun + Fill Light
     sun_data = bpy.data.lights.new("KeySun", type="SUN")
-    sun_data.energy = 3.2
+    sun_data.energy = 3.4
+    sun_data.color = (1.0, 0.94, 0.84)
     sun_obj = bpy.data.objects.new("KeySun", sun_data)
     bpy.context.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (-0.65, 0.25, 0.55)
+    sun_obj.rotation_euler = (-0.62, 0.28, 0.52)
 
     fill_data = bpy.data.lights.new("FillArea", type="AREA")
-    fill_data.energy = 700.0
+    fill_data.energy = 750.0
     fill_data.size = 16.0
     fill_obj = bpy.data.objects.new("FillArea", fill_data)
     bpy.context.collection.objects.link(fill_obj)
     fill_obj.location = (-5.0, -14.0, 10.0)
     fill_obj.rotation_euler = (-0.9, 0.0, 0.3)
 
-    # Camera at -Y looking toward +Y so -X is left and +X is right, framing all 13 assets
-    cam_data = bpy.data.cameras.new("ShowcaseCam")
-    cam_data.lens = 28.0
-    cam_obj = bpy.data.objects.new("ShowcaseCam", cam_data)
+
+def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -> None:
+    # Hide everything except studio floor, lights, player_character + 5 FP tools
+    focus_names = ["player_character", "fp_stone_axe", "fp_bronze_pickaxe", "fp_spear", "fp_bronze_spear", "fp_bow"]
+    for name, obj in objs_by_name.items():
+        obj.hide_render = name not in focus_names
+
+    # Place player facing camera (-Y), plus 5 tools turned 70 deg so side silhouettes are clearly visible
+    objs_by_name["player_character"].location = (-1.65, 0.0, 0.0)
+    objs_by_name["player_character"].rotation_euler = (0.0, 0.0, math.pi + 0.35)
+    objs_by_name["fp_stone_axe"].location = (-0.70, 0.0, 0.60)
+    objs_by_name["fp_stone_axe"].rotation_euler = (0.0, 0.0, -1.25)
+    objs_by_name["fp_bronze_pickaxe"].location = (0.05, 0.0, 0.60)
+    objs_by_name["fp_bronze_pickaxe"].rotation_euler = (0.0, 0.0, -1.25)
+    objs_by_name["fp_spear"].location = (0.75, 0.0, 0.45)
+    objs_by_name["fp_spear"].rotation_euler = (1.15, 0.0, -1.10)
+    objs_by_name["fp_bronze_spear"].location = (1.35, 0.0, 0.45)
+    objs_by_name["fp_bronze_spear"].rotation_euler = (1.15, 0.0, -1.10)
+    objs_by_name["fp_bow"].location = (2.10, 0.0, 0.88)
+    objs_by_name["fp_bow"].rotation_euler = (0.0, 0.0, -1.20)
+
+    cam_data = bpy.data.cameras.new("CloseupCam")
+    cam_data.lens = 42.0
+    cam_obj = bpy.data.objects.new("CloseupCam", cam_data)
     bpy.context.collection.objects.link(cam_obj)
-    cam_obj.location = (0.9, -22.0, 9.6)
-    direction = Vector((0.9, 1.2, 1.4)) - cam_obj.location
+    cam_obj.location = (0.15, -6.2, 1.55)
+    direction = Vector((0.15, 0.0, 0.90)) - cam_obj.location
     cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     bpy.context.scene.camera = cam_obj
 
@@ -410,8 +634,57 @@ def build_showcase(objects: list[bpy.types.Object]) -> None:
     scene.cycles.samples = 24
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
-    scene.render.filepath = str(PREVIEW_PATH)
+    scene.render.filepath = str(CLOSEUP_PATH)
+    CLOSEUP_PATH.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.render.render(write_still=True)
 
+    # Restore visibility and rotations for full showcase
+    for obj in objs_by_name.values():
+        obj.hide_render = False
+        obj.rotation_euler = (0.0, 0.0, 0.0)
+
+
+def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
+    floor_mat = make_textured_material("StudioFloor", "grass.png", (0.85, 0.88, 0.85, 1.0), roughness=0.92)
+    create_mesh_part("StudioFloor", bm_box(46.0, 26.0, 0.2, -0.1), floor_mat, (0.8, 1.2, 0.0))
+    setup_studio_environment()
+
+    render_closeup_player_and_tools(objs_by_name)
+
+    positions = {
+        "player_character": (-11.0, -3.5, 0.0),
+        "fp_stone_axe": (-8.5, -3.5, 0.6),
+        "fp_bronze_pickaxe": (-6.3, -3.5, 0.6),
+        "fp_spear": (-3.8, -3.5, 0.7),
+        "fp_bronze_spear": (-1.4, -3.5, 0.7),
+        "fp_bow": (1.0, -3.5, 0.7),
+        "clutter_grass_tuft": (3.2, -3.5, 0.0),
+        "clutter_bush": (5.2, -3.5, 0.0),
+        "clutter_pebbles": (7.2, -3.5, 0.0),
+        "hide_cache": (9.8, -3.5, 0.0),
+        "smelter": (13.0, -3.5, 0.0),
+        "tree_node": (-11.5, 4.2, 0.0),
+        "stone_node": (-7.6, 4.2, 0.0),
+        "copper_node": (-3.8, 4.2, 0.0),
+        "tin_node": (0.0, 4.2, 0.0),
+        "territory_node": (4.2, 4.2, 0.0),
+        "wall_wood": (8.6, 4.2, 0.0),
+        "wall_bronze_stone": (13.0, 4.2, 0.0),
+    }
+    for name, pos in positions.items():
+        objs_by_name[name].location = pos
+    objs_by_name["player_character"].rotation_euler = (0.0, 0.0, math.pi)
+
+    cam_data = bpy.data.cameras.new("ShowcaseCam")
+    cam_data.lens = 28.0
+    cam_obj = bpy.data.objects.new("ShowcaseCam", cam_data)
+    bpy.context.collection.objects.link(cam_obj)
+    cam_obj.location = (0.8, -23.0, 10.0)
+    direction = Vector((0.8, 1.0, 1.4)) - cam_obj.location
+    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.camera = cam_obj
+
+    bpy.context.scene.render.filepath = str(PREVIEW_PATH)
     BLEND_PATH.parent.mkdir(parents=True, exist_ok=True)
     PREVIEW_PATH.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))
@@ -426,22 +699,28 @@ def main() -> None:
         "stone": make_textured_material("MatStone", "stone.png", roughness=0.88),
         "stone_brick": make_textured_material("MatStoneBrick", "stone_brick.png", roughness=0.84),
         "copper": make_textured_material("MatCopper", "copper_ore.png", metallic=0.35, roughness=0.62),
-        "copper_crystal": make_textured_material("MatCopperCrystal", None, (0.88, 0.44, 0.16, 1.0), metallic=0.75, roughness=0.35),
+        "copper_crystal": make_textured_material("MatCopperCrystal", None, (0.88, 0.44, 0.16, 1.0), metallic=0.78, roughness=0.32),
         "tin": make_textured_material("MatTin", "tin_ore.png", metallic=0.35, roughness=0.60),
         "tin_crystal": make_textured_material("MatTinCrystal", None, (0.78, 0.86, 0.94, 1.0), metallic=0.85, roughness=0.28),
-        "bronze": make_textured_material("MatBronze", "bronze_metal.png", metallic=0.80, roughness=0.35),
+        "bronze": make_textured_material("MatBronze", "bronze_metal.png", metallic=0.82, roughness=0.32),
         "hide": make_textured_material("MatHide", "hide_leather.png", roughness=0.78),
-        "foliage": make_textured_material("MatFoliage", "grass.png", (0.55, 0.82, 0.48, 1.0), roughness=0.86),
-        "skin": make_textured_material("MatSkin", None, (0.84, 0.64, 0.50, 1.0), roughness=0.75),
-        "team_neutral": make_textured_material("MatNodeCrystal", "node_neutral.png", metallic=0.1, roughness=0.25, emission_color=(0.85, 0.92, 1.0, 1.0), emission_strength=1.5),
+        "foliage": make_textured_material("MatFoliage", "foliage.png", roughness=0.86),
+        "clutter_grass": make_textured_material("MatClutterGrass", "grass.png", (1.05, 1.12, 0.90, 1.0), roughness=0.88),
+        "skin": make_textured_material("MatSkin", None, (0.48, 0.28, 0.18, 1.0), roughness=0.72),
+        "team_neutral": make_textured_material("MatNodeCrystal", "node_neutral.png", metallic=0.1, roughness=0.3, emission_color=(0.85, 0.92, 1.0, 1.0), emission_strength=1.2),
         "ember": make_textured_material("MatEmber", None, (1.0, 0.42, 0.08, 1.0), roughness=0.5, emission_color=(1.0, 0.38, 0.06, 1.0), emission_strength=4.0),
     }
 
     builders = [
         ("player_character.glb", lambda: build_player_character(mats)),
         ("fp_stone_axe.glb", lambda: build_fp_stone_axe(mats)),
+        ("fp_bronze_pickaxe.glb", lambda: build_fp_bronze_pickaxe(mats)),
         ("fp_spear.glb", lambda: build_fp_spear(mats)),
+        ("fp_bronze_spear.glb", lambda: build_fp_bronze_spear(mats)),
         ("fp_bow.glb", lambda: build_fp_bow(mats)),
+        ("clutter_grass_tuft.glb", lambda: build_clutter_grass_tuft(mats)),
+        ("clutter_bush.glb", lambda: build_clutter_bush(mats)),
+        ("clutter_pebbles.glb", lambda: build_clutter_pebbles(mats)),
         ("hide_cache.glb", lambda: build_hide_cache(mats)),
         ("smelter.glb", lambda: build_smelter(mats)),
         ("tree_node.glb", lambda: build_tree_node(mats)),
@@ -453,15 +732,15 @@ def main() -> None:
         ("wall_bronze_stone.glb", lambda: build_wall_bronze_stone(mats)),
     ]
 
-    built_objects = []
+    objs_by_name = {}
     for filename, fn in builders:
         obj = fn()
         export_glb(obj, filename)
-        built_objects.append(obj)
+        objs_by_name[Path(filename).stem] = obj
         print(f"Exported {filename}")
 
-    build_showcase(built_objects)
-    print(f"Saved blend file to {BLEND_PATH} and rendered preview to {PREVIEW_PATH}")
+    build_showcase(objs_by_name)
+    print(f"Saved blend file to {BLEND_PATH} and rendered closeup + showcase previews")
 
 
 if __name__ == "__main__":

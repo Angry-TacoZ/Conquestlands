@@ -1,8 +1,8 @@
-"""Generate stylized 512x512 seamless textures for Conquestlands.
+"""Generate crisp 512x512 seamless PBR albedo + tangent-space normal maps for Conquestlands.
 
-Writes identical baseline PNGs to both:
-- game/assets/textures/ (used directly by Blender & Godot)
-- art/textures_src/     (paint-over starting files for Krita)
+Outputs:
+- game/assets/textures/<name>.png and <name>_normal.png
+- art/textures_src/<name>.png (for Krita paint-over workflows)
 """
 
 from pathlib import Path
@@ -16,13 +16,11 @@ OUT_GAME = ROOT / "game" / "assets" / "textures"
 OUT_SRC = ROOT / "art" / "textures_src"
 
 
-def tileable_fbm(seed: int, octaves=(4, 8, 16, 32), weights=(0.45, 0.3, 0.15, 0.1)) -> np.ndarray:
-    """Create a seamless 2D [0, 1] value noise field via periodic bilinear upsampling."""
+def tileable_fbm(seed: int, octaves=(4, 8, 16, 32, 64), weights=(0.35, 0.25, 0.20, 0.12, 0.08)) -> np.ndarray:
     rng = np.random.default_rng(seed)
     acc = np.zeros((SIZE, SIZE), dtype=np.float32)
     for freq, weight in zip(octaves, weights):
         grid = rng.random((freq, freq), dtype=np.float32)
-        # Tile 3x3 and bilinearly resize then crop center so edges wrap seamlessly
         tiled = np.tile(grid, (3, 3))
         img = Image.fromarray((tiled * 255.0).astype(np.uint8), mode="L")
         up = img.resize((SIZE * 3, SIZE * 3), resample=Image.Resampling.BICUBIC)
@@ -45,136 +43,259 @@ def mix_rgb(n: np.ndarray, c_dark: tuple, c_mid: tuple, c_light: tuple) -> np.nd
     return np.clip(rgb, 0, 255).astype(np.uint8)
 
 
-def save_tex(name: str, rgb: np.ndarray) -> None:
+def height_to_normal(height: np.ndarray, strength: float = 3.2) -> np.ndarray:
+    """Periodic Sobel-like height-to-tangent-normal conversion (seamless at edges)."""
+    h = height.astype(np.float32)
+    dx = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) * strength
+    dy = (np.roll(h, -1, axis=0) - np.roll(h, 1, axis=0)) * strength
+    nx = -dx
+    ny = -dy
+    nz = np.ones_like(h)
+    norm = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-6
+    r = ((nx / norm) * 0.5 + 0.5) * 255.0
+    g = ((ny / norm) * 0.5 + 0.5) * 255.0
+    b = ((nz / norm) * 0.5 + 0.5) * 255.0
+    return np.clip(np.stack([r, g, b], axis=-1), 0, 255).astype(np.uint8)
+
+
+def save_tex(name: str, rgb: np.ndarray, height: np.ndarray | None = None, normal_strength: float = 3.2) -> None:
     OUT_GAME.mkdir(parents=True, exist_ok=True)
     OUT_SRC.mkdir(parents=True, exist_ok=True)
     img = Image.fromarray(rgb, mode="RGB")
     img.save(OUT_GAME / f"{name}.png")
     img.save(OUT_SRC / f"{name}.png")
+    if height is not None:
+        nrm = height_to_normal(height, normal_strength)
+        Image.fromarray(nrm, mode="RGB").save(OUT_GAME / f"{name}_normal.png")
 
 
-def make_grass() -> np.ndarray:
-    n1 = tileable_fbm(101, (4, 10, 24, 48), (0.4, 0.3, 0.2, 0.1))
-    n2 = tileable_fbm(102, (16, 32, 64), (0.5, 0.3, 0.2))
-    blend = 0.7 * n1 + 0.3 * n2
-    rgb = mix_rgb(blend, (58, 92, 42), (94, 138, 61), (138, 174, 84))
-    # Subtle warm wildflower/dry blade flecks
-    fleck = (n2 > 0.84) & (n1 > 0.55)
-    rgb[fleck] = np.clip(rgb[fleck].astype(np.int16) + np.array([28, 22, -8]), 0, 255).astype(np.uint8)
-    return rgb
+def make_grass() -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(101)
+    n_macro = tileable_fbm(101, (4, 8, 16), (0.5, 0.3, 0.2))
+    n_micro = tileable_fbm(102, (32, 64, 128), (0.4, 0.35, 0.25))
+    height = 0.45 * n_macro + 0.55 * n_micro
+    rgb = mix_rgb(0.65 * n_macro + 0.35 * n_micro, (46, 68, 30), (74, 102, 44), (104, 128, 56))
+
+    # Draw ~2800 crisp tileable grass blade strokes on both albedo and height
+    img = Image.fromarray(rgb, mode="RGB")
+    h_img = Image.fromarray((height * 255).astype(np.uint8), mode="L")
+    draw_c = ImageDraw.Draw(img)
+    draw_h = ImageDraw.Draw(h_img)
+    for _ in range(2800):
+        x = int(rng.integers(0, SIZE))
+        y = int(rng.integers(0, SIZE))
+        length = int(rng.integers(6, 15))
+        tilt = int(rng.integers(-4, 5))
+        shade = rng.random()
+        if shade < 0.35:
+            col = (52, 78, 33)
+        elif shade < 0.78:
+            col = (88, 118, 50)
+        elif shade < 0.94:
+            col = (116, 140, 64)
+        else:
+            col = (138, 134, 72) # warm dry grass blade
+        h_val = int(145 + shade * 100)
+        for ox in (-SIZE, 0, SIZE):
+            for oy in (-SIZE, 0, SIZE):
+                if -20 <= x + ox <= SIZE + 20 and -20 <= y + oy <= SIZE + 20:
+                    draw_c.line([x + ox, y + oy, x + ox + tilt, y + oy - length], fill=col, width=1)
+                    draw_h.line([x + ox, y + oy, x + ox + tilt, y + oy - length], fill=h_val, width=1)
+
+    return np.asarray(img, dtype=np.uint8), np.asarray(h_img, dtype=np.float32) / 255.0
 
 
-def make_stone() -> np.ndarray:
-    n = tileable_fbm(201, (4, 8, 20, 40), (0.42, 0.32, 0.16, 0.10))
-    cracks = np.abs(tileable_fbm(202, (6, 14, 28), (0.5, 0.3, 0.2)) - 0.5) * 2.0
-    val = np.clip(n * 0.75 + cracks * 0.25, 0.0, 1.0)
-    rgb = mix_rgb(val, (76, 80, 86), (126, 130, 135), (176, 178, 180))
-    return rgb
+def make_dirt_path() -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(155)
+    n1 = tileable_fbm(151, (6, 14, 32, 64), (0.35, 0.30, 0.20, 0.15))
+    n2 = tileable_fbm(152, (24, 64, 128), (0.4, 0.35, 0.25))
+    height = 0.55 * n1 + 0.45 * n2
+    rgb = mix_rgb(height, (78, 58, 40), (114, 88, 62), (144, 116, 84))
+
+    img = Image.fromarray(rgb, mode="RGB")
+    h_img = Image.fromarray((height * 255).astype(np.uint8), mode="L")
+    draw_c = ImageDraw.Draw(img)
+    draw_h = ImageDraw.Draw(h_img)
+    for _ in range(450):
+        x = int(rng.integers(0, SIZE))
+        y = int(rng.integers(0, SIZE))
+        r = int(rng.integers(2, 6))
+        tone = int(rng.integers(95, 165))
+        col = (tone, int(tone * 0.88), int(tone * 0.74))
+        for ox in (-SIZE, 0, SIZE):
+            for oy in (-SIZE, 0, SIZE):
+                if -10 <= x + ox <= SIZE + 10 and -10 <= y + oy <= SIZE + 10:
+                    draw_c.ellipse([x + ox - r, y + oy - r, x + ox + r, y + oy + r], fill=col)
+                    draw_h.ellipse([x + ox - r, y + oy - r, x + ox + r, y + oy + r], fill=215)
+    return np.asarray(img, dtype=np.uint8), np.asarray(h_img, dtype=np.float32) / 255.0
 
 
-def make_ore(base_dark, base_mid, base_light, vein_a, vein_b, seed: int) -> np.ndarray:
-    stone = mix_rgb(tileable_fbm(seed, (4, 8, 20, 40)), base_dark, base_mid, base_light)
+def make_foliage() -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(180)
+    n = tileable_fbm(181, (8, 20, 48), (0.45, 0.35, 0.20))
+    rgb = mix_rgb(n, (28, 52, 24), (48, 84, 36), (76, 116, 48))
+    img = Image.fromarray(rgb, mode="RGB")
+    h_img = Image.fromarray((n * 255).astype(np.uint8), mode="L")
+    draw_c = ImageDraw.Draw(img)
+    draw_h = ImageDraw.Draw(h_img)
+    for _ in range(2200):
+        x = int(rng.integers(0, SIZE))
+        y = int(rng.integers(0, SIZE))
+        dx = int(rng.integers(-6, 7))
+        dy = int(rng.integers(5, 13))
+        shade = rng.random()
+        col = (34, 64, 26) if shade < 0.4 else ((62, 102, 42) if shade < 0.85 else (86, 128, 54))
+        for ox in (-SIZE, 0, SIZE):
+            for oy in (-SIZE, 0, SIZE):
+                if -16 <= x + ox <= SIZE + 16 and -16 <= y + oy <= SIZE + 16:
+                    draw_c.line([x + ox, y + oy, x + ox + dx, y + oy + dy], fill=col, width=2)
+                    draw_h.line([x + ox, y + oy, x + ox + dx, y + oy + dy], fill=int(130 + shade * 110), width=2)
+    return np.asarray(img, dtype=np.uint8), np.asarray(h_img, dtype=np.float32) / 255.0
+
+
+def make_stone() -> tuple[np.ndarray, np.ndarray]:
+    n = tileable_fbm(201, (6, 14, 32, 64), (0.40, 0.30, 0.18, 0.12))
+    strata = np.abs(tileable_fbm(202, (8, 20, 48), (0.5, 0.3, 0.2)) - 0.5) * 2.0
+    height = np.clip(n * 0.65 + strata * 0.35, 0.0, 1.0)
+    rgb = mix_rgb(height, (68, 72, 78), (118, 122, 126), (166, 168, 170))
+    # Subtle warm mineral / moss variation
+    moss = tileable_fbm(203, (6, 16), (0.6, 0.4)) > 0.78
+    rgb[moss] = np.clip(rgb[moss].astype(np.int16) + np.array([-8, 8, -10]), 0, 255).astype(np.uint8)
+    return rgb, height
+
+
+def make_ore(base_dark, base_mid, base_light, vein_a, vein_b, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    n = tileable_fbm(seed, (6, 14, 32, 64))
+    strata = np.abs(tileable_fbm(seed + 5, (8, 20, 48), (0.5, 0.3, 0.2)) - 0.5) * 2.0
+    base_h = np.clip(n * 0.68 + strata * 0.32, 0.0, 1.0)
+    stone = mix_rgb(base_h, base_dark, base_mid, base_light)
     vein_mask = tileable_fbm(seed + 10, (6, 12, 24), (0.5, 0.3, 0.2))
-    spark = tileable_fbm(seed + 20, (12, 24, 48), (0.5, 0.3, 0.2))
-    ore_a = vein_mask > 0.68
-    ore_b = (vein_mask > 0.60) & (vein_mask <= 0.68) & (spark > 0.52)
+    spark = tileable_fbm(seed + 20, (16, 32, 64), (0.5, 0.3, 0.2))
+    ore_a = vein_mask > 0.67
+    ore_b = (vein_mask > 0.59) & (vein_mask <= 0.67) & (spark > 0.50)
     stone[ore_a] = vein_a
     stone[ore_b] = vein_b
-    return stone
+    height = np.where(ore_a, np.clip(base_h + 0.28, 0.0, 1.0), base_h)
+    return stone, height
 
 
-def make_wood_bark() -> np.ndarray:
-    # Stretch vertically for vertical bark ridges
-    n = tileable_fbm(301, (8, 16, 32, 64), (0.4, 0.3, 0.2, 0.1))
-    x = np.linspace(0, 12 * np.pi, SIZE, endpoint=False)[None, :]
-    stripes = (np.sin(x + n * 4.5) * 0.5 + 0.5)
-    val = np.clip(stripes * 0.55 + n * 0.45, 0.0, 1.0)
-    return mix_rgb(val, (62, 41, 26), (104, 71, 46), (140, 102, 68))
+def make_wood_bark() -> tuple[np.ndarray, np.ndarray]:
+    n = tileable_fbm(301, (8, 20, 48, 96), (0.35, 0.30, 0.20, 0.15))
+    x = np.linspace(0, 16 * np.pi, SIZE, endpoint=False)[None, :]
+    ridges = np.sin(x + n * 5.0) * 0.5 + 0.5
+    height = np.clip(ridges * 0.62 + n * 0.38, 0.0, 1.0)
+    return mix_rgb(height, (52, 34, 21), (92, 62, 39), (132, 92, 58)), height
 
 
-def make_wood_plank() -> np.ndarray:
-    n = tileable_fbm(305, (4, 12, 32), (0.5, 0.3, 0.2))
-    rgb = mix_rgb(n, (98, 67, 40), (146, 104, 62), (182, 138, 88))
+def make_wood_plank() -> tuple[np.ndarray, np.ndarray]:
+    # Stretch noise vertically along planks so grain runs along Y
+    rng = np.random.default_rng(305)
+    n_base = tileable_fbm(305, (6, 16, 40), (0.5, 0.3, 0.2))
+    x = np.linspace(0, 28 * np.pi, SIZE, endpoint=False)[None, :]
+    grain = (np.sin(x + n_base * 6.0) * 0.5 + 0.5) * 0.45 + n_base * 0.55
+    rgb = mix_rgb(grain, (92, 62, 36), (138, 96, 56), (176, 132, 82))
+
     img = Image.fromarray(rgb, mode="RGB")
-    draw = ImageDraw.Draw(img)
-    # 4 vertical timber planks with seam grooves and subtle wood knots
+    h_img = Image.fromarray((grain * 210 + 30).astype(np.uint8), mode="L")
+    draw_c = ImageDraw.Draw(img)
+    draw_h = ImageDraw.Draw(h_img)
+
     plank_w = SIZE // 4
     for i in range(4):
         x0 = i * plank_w
-        draw.rectangle([x0, 0, x0 + 5, SIZE], fill=(56, 37, 22))
-        draw.line([x0 + 6, 0, x0 + 6, SIZE], fill=(192, 152, 102), width=2)
-    # Horizontal lash band across top/bottom thirds
-    for y in (128, 384):
-        draw.rectangle([0, y - 4, SIZE, y + 4], fill=(64, 46, 30))
-    return np.asarray(img, dtype=np.uint8)
+        draw_c.rectangle([x0, 0, x0 + 4, SIZE], fill=(56, 38, 22))
+        draw_c.line([x0 + 5, 0, x0 + 5, SIZE], fill=(180, 140, 88), width=1)
+        draw_h.rectangle([x0, 0, x0 + 4, SIZE], fill=40)
+
+    return np.asarray(img, dtype=np.uint8), np.asarray(h_img, dtype=np.float32) / 255.0
 
 
-def make_bronze_metal() -> np.ndarray:
-    n = tileable_fbm(401, (6, 14, 30, 56), (0.35, 0.3, 0.2, 0.15))
-    hammered = np.abs(tileable_fbm(402, (12, 24), (0.6, 0.4)) - 0.5) * 2.0
-    val = np.clip(n * 0.65 + hammered * 0.35, 0.0, 1.0)
-    return mix_rgb(val, (118, 74, 34), (192, 132, 64), (238, 188, 112))
+def make_bronze_metal() -> tuple[np.ndarray, np.ndarray]:
+    n = tileable_fbm(401, (8, 20, 48, 96), (0.35, 0.30, 0.20, 0.15))
+    hammered = np.abs(tileable_fbm(402, (16, 32), (0.6, 0.4)) - 0.5) * 2.0
+    height = np.clip(n * 0.55 + hammered * 0.45, 0.0, 1.0)
+    rgb = mix_rgb(height, (112, 68, 28), (188, 128, 58), (242, 192, 114))
+    return rgb, height
 
 
-def make_hide_leather() -> np.ndarray:
-    n = tileable_fbm(501, (5, 12, 28, 52), (0.4, 0.3, 0.2, 0.1))
-    rgb = mix_rgb(n, (98, 58, 34), (148, 95, 56), (186, 128, 80))
+def make_hide_leather() -> tuple[np.ndarray, np.ndarray]:
+    n = tileable_fbm(501, (8, 24, 64), (0.35, 0.35, 0.30))
+    pebble = tileable_fbm(502, (32, 64), (0.55, 0.45))
+    height = np.clip(0.55 * n + 0.45 * pebble, 0.0, 1.0)
+    rgb = mix_rgb(height, (88, 50, 28), (138, 86, 48), (178, 118, 70))
     img = Image.fromarray(rgb, mode="RGB")
-    draw = ImageDraw.Draw(img)
-    # Decorative stitch border
-    for pos in range(16, SIZE - 16, 24):
-        draw.line([pos, 18, pos + 12, 18], fill=(224, 198, 156), width=3)
-        draw.line([pos, SIZE - 18, pos + 12, SIZE - 18], fill=(224, 198, 156), width=3)
-    return np.asarray(img, dtype=np.uint8)
+    h_img = Image.fromarray((height * 220).astype(np.uint8), mode="L")
+    draw_c = ImageDraw.Draw(img)
+    draw_h = ImageDraw.Draw(h_img)
+    for pos in range(16, SIZE - 16, 22):
+        for y in (18, SIZE - 18):
+            draw_c.line([pos, y, pos + 11, y], fill=(228, 202, 158), width=3)
+            draw_h.line([pos, y, pos + 11, y], fill=245, width=3)
+    return np.asarray(img, dtype=np.uint8), np.asarray(h_img, dtype=np.float32) / 255.0
 
 
-def make_stone_brick() -> np.ndarray:
-    n = tileable_fbm(601, (6, 14, 28), (0.5, 0.3, 0.2))
-    rgb = mix_rgb(n, (82, 86, 92), (128, 132, 138), (168, 170, 174))
+def make_stone_brick() -> tuple[np.ndarray, np.ndarray]:
+    n = tileable_fbm(601, (8, 20, 48), (0.45, 0.35, 0.20))
+    rgb = mix_rgb(n, (76, 80, 86), (122, 126, 132), (164, 166, 170))
     img = Image.fromarray(rgb, mode="RGB")
-    draw = ImageDraw.Draw(img)
-    rows = 4
-    cols = 4
-    rh = SIZE // rows
-    cw = SIZE // cols
+    h_img = Image.fromarray((n * 160 + 80).astype(np.uint8), mode="L")
+    draw_c = ImageDraw.Draw(img)
+    draw_h = ImageDraw.Draw(h_img)
+    rows, cols = 4, 4
+    rh, cw = SIZE // rows, SIZE // cols
     for r in range(rows):
         y = r * rh
-        draw.rectangle([0, y, SIZE, y + 6], fill=(54, 56, 62))
+        draw_c.rectangle([0, y, SIZE, y + 7], fill=(44, 46, 52))
+        draw_c.line([0, y + 8, SIZE, y + 8], fill=(172, 174, 178), width=2)
+        draw_h.rectangle([0, y, SIZE, y + 7], fill=20)
         offset = (cw // 2) if (r % 2 == 1) else 0
         for c in range(cols + 1):
             x = (c * cw + offset) % SIZE
-            draw.rectangle([x, y, x + 6, y + rh], fill=(54, 56, 62))
-    # Bronze trim band along top edge
-    draw.rectangle([0, 0, SIZE, 28], fill=(184, 124, 56))
-    draw.rectangle([0, 28, SIZE, 34], fill=(102, 66, 28))
-    return np.asarray(img, dtype=np.uint8)
+            draw_c.rectangle([x, y, x + 7, y + rh], fill=(44, 46, 52))
+            draw_h.rectangle([x, y, x + 7, y + rh], fill=20)
+    # Riveted bronze trim band
+    draw_c.rectangle([0, 0, SIZE, 28], fill=(184, 124, 56))
+    draw_c.rectangle([0, 28, SIZE, 34], fill=(96, 60, 24))
+    draw_h.rectangle([0, 0, SIZE, 28], fill=235)
+    for rx in range(20, SIZE, 48):
+        draw_c.ellipse([rx - 4, 10, rx + 4, 18], fill=(238, 188, 114))
+        draw_h.ellipse([rx - 4, 10, rx + 4, 18], fill=255)
+    return np.asarray(img, dtype=np.uint8), np.asarray(h_img, dtype=np.float32) / 255.0
 
 
 def make_banner(c_dark, c_mid, c_light, seed: int) -> np.ndarray:
-    n = tileable_fbm(seed, (4, 10, 24), (0.5, 0.3, 0.2))
+    n = tileable_fbm(seed, (4, 12, 28), (0.5, 0.3, 0.2))
     rgb = mix_rgb(n, c_dark, c_mid, c_light)
-    img = Image.fromarray(rgb, mode="RGB").filter(ImageFilter.GaussianBlur(radius=0.8))
+    img = Image.fromarray(rgb, mode="RGB").filter(ImageFilter.GaussianBlur(radius=0.6))
     return np.asarray(img, dtype=np.uint8)
 
 
 def main() -> None:
-    textures = {
-        "grass": make_grass(),
-        "stone": make_stone(),
-        "wood_bark": make_wood_bark(),
-        "wood_plank": make_wood_plank(),
-        "copper_ore": make_ore((66, 68, 72), (110, 112, 118), (150, 152, 156), (214, 108, 46), (76, 168, 138), 701),
-        "tin_ore": make_ore((52, 58, 66), (88, 96, 108), (126, 134, 146), (196, 212, 228), (144, 166, 192), 702),
-        "bronze_metal": make_bronze_metal(),
-        "hide_leather": make_hide_leather(),
-        "stone_brick": make_stone_brick(),
+    pbr_textures = {
+        "grass": (make_grass(), 2.8),
+        "dirt_path": (make_dirt_path(), 3.2),
+        "foliage": (make_foliage(), 2.6),
+        "stone": (make_stone(), 3.8),
+        "wood_bark": (make_wood_bark(), 3.8),
+        "wood_plank": (make_wood_plank(), 3.4),
+        "copper_ore": (make_ore((62, 64, 70), (104, 108, 114), (146, 148, 152), (218, 108, 44), (72, 172, 142), 701), 4.0),
+        "tin_ore": (make_ore((48, 54, 62), (82, 90, 102), (122, 130, 142), (202, 218, 234), (146, 170, 198), 702), 4.0),
+        "bronze_metal": (make_bronze_metal(), 2.6),
+        "hide_leather": (make_hide_leather(), 3.0),
+        "stone_brick": (make_stone_brick(), 4.2),
+    }
+    for name, ((rgb, height), strength) in pbr_textures.items():
+        save_tex(name, rgb, height, strength)
+
+    banners = {
         "team_red": make_banner((138, 28, 28), (206, 52, 46), (242, 108, 86), 801),
         "team_blue": make_banner((28, 66, 144), (50, 118, 214), (108, 178, 246), 802),
         "node_neutral": make_banner((118, 122, 130), (186, 190, 198), (234, 236, 240), 803),
     }
-    for name, arr in textures.items():
-        save_tex(name, arr)
-    print(f"Generated {len(textures)} textures in {OUT_GAME} and {OUT_SRC}")
+    for name, rgb in banners.items():
+        save_tex(name, rgb, None)
+
+    print(f"Generated {len(pbr_textures)} PBR albedo+normal pairs and {len(banners)} banner textures")
 
 
 if __name__ == "__main__":

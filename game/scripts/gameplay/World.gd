@@ -58,6 +58,7 @@ func _ready() -> void:
 	_build_environment_and_terrain()
 	_spawn_territory_nodes()
 	_spawn_resource_nodes()
+	_spawn_ground_clutter()
 	_spawn_players()
 
 	if not NetworkManager.autotest_mp:
@@ -77,29 +78,47 @@ func is_ui_blocking_input() -> bool:
 
 
 func _build_environment_and_terrain() -> void:
-	# Procedural sky + world environment
+	# Golden afternoon procedural sky + ACES filmic tonemapping + subtle fog & glow
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.28, 0.52, 0.82)
-	sky_mat.sky_horizon_color = Color(0.68, 0.78, 0.88)
-	sky_mat.ground_bottom_color = Color(0.18, 0.24, 0.16)
+	sky_mat.sky_top_color = Color(0.16, 0.40, 0.76)
+	sky_mat.sky_horizon_color = Color(0.62, 0.76, 0.88)
+	sky_mat.ground_bottom_color = Color(0.16, 0.22, 0.14)
+	sky_mat.ground_horizon_color = Color(0.36, 0.44, 0.34)
+	sky_mat.sun_angle_max = 18.0
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.45
+	env.ambient_light_sky_contribution = 0.65
+	env.ambient_light_energy = 0.34
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.92
+	env.tonemap_white = 6.0
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.58, 0.70, 0.82)
+	env.fog_density = 0.0018
+	env.fog_sky_affect = 0.15
+	env.glow_enabled = true
+	env.glow_intensity = 0.32
+	env.glow_strength = 0.75
+	env.glow_bloom = 0.12
+	env.glow_hdr_threshold = 1.15
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48.0, 34.0, 0.0)
+	sun.rotation_degrees = Vector3(-36.0, 38.0, 0.0)
+	sun.light_color = Color(1.0, 0.90, 0.74)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
+	sun.shadow_blur = 1.4
+	sun.directional_shadow_max_distance = 135.0
 	add_child(sun)
 
-	# Ground collider + grass textured floor
+	# Ground collider + PBR grass textured floor
 	var ground_body := StaticBody3D.new()
 	ground_body.collision_layer = 1
 	ground_body.collision_mask = 0
@@ -107,34 +126,77 @@ func _build_environment_and_terrain() -> void:
 
 	var ground_col := CollisionShape3D.new()
 	var box_col := BoxShape3D.new()
-	box_col.size = Vector3(170.0, 1.0, 170.0)
+	box_col.size = Vector3(176.0, 1.0, 176.0)
 	ground_col.shape = box_col
 	ground_col.position = Vector3(0, -0.5, 0)
 	ground_body.add_child(ground_col)
 
 	var ground_mesh := MeshInstance3D.new()
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(170.0, 170.0)
+	plane.size = Vector2(176.0, 176.0)
 	ground_mesh.mesh = plane
 	var g_mat := StandardMaterial3D.new()
 	var grass_tex := load("res://assets/textures/grass.png") as Texture2D
+	var grass_nrm := load("res://assets/textures/grass_normal.png") as Texture2D
 	if grass_tex:
 		g_mat.albedo_texture = grass_tex
-		g_mat.uv1_scale = Vector3(26.0, 26.0, 1.0)
+		g_mat.uv1_scale = Vector3(32.0, 32.0, 1.0)
 	else:
-		g_mat.albedo_color = Color(0.32, 0.52, 0.25)
+		g_mat.albedo_color = Color(0.28, 0.42, 0.20)
+	if grass_nrm:
+		g_mat.normal_enabled = true
+		g_mat.normal_texture = grass_nrm
+		g_mat.normal_scale = 0.85
 	g_mat.roughness = 0.92
 	ground_mesh.material_override = g_mat
 	ground_body.add_child(ground_mesh)
 
-	# Arena perimeter stone border walls
-	var wall_mat := StandardMaterial3D.new()
-	var stone_tex := load("res://assets/textures/stone.png") as Texture2D
-	if stone_tex:
-		wall_mat.albedo_texture = stone_tex
-		wall_mat.uv1_scale = Vector3(24.0, 2.0, 1.0)
+	# Distant outer valley floor beyond the arena cliff rim
+	var outer_floor := MeshInstance3D.new()
+	var outer_plane := PlaneMesh.new()
+	outer_plane.size = Vector2(520.0, 520.0)
+	outer_floor.mesh = outer_plane
+	outer_floor.position = Vector3(0.0, -0.25, 0.0)
+	var outer_mat := StandardMaterial3D.new()
+	if grass_tex:
+		outer_mat.albedo_texture = grass_tex
+		outer_mat.uv1_scale = Vector3(88.0, 88.0, 1.0)
+	outer_mat.albedo_color = Color(0.76, 0.80, 0.72)
+	outer_mat.roughness = 0.95
+	outer_floor.material_override = outer_mat
+	add_child(outer_floor)
+
+	# Packed dirt frontier trails linking camps and territory nodes
+	var path_mat := StandardMaterial3D.new()
+	var dirt_tex := load("res://assets/textures/dirt_path.png") as Texture2D
+	var dirt_nrm := load("res://assets/textures/dirt_path_normal.png") as Texture2D
+	if dirt_tex:
+		path_mat.albedo_texture = dirt_tex
+		path_mat.uv1_triplanar = true
+		path_mat.uv1_world_triplanar = true
+		path_mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
 	else:
-		wall_mat.albedo_color = Color(0.45, 0.46, 0.48)
+		path_mat.albedo_color = Color(0.45, 0.34, 0.24)
+	if dirt_nrm:
+		path_mat.normal_enabled = true
+		path_mat.normal_texture = dirt_nrm
+		path_mat.normal_scale = 0.75
+	path_mat.roughness = 0.95
+
+	var trail_specs := [
+		[Vector3(0.0, 0.02, 0.0), Vector2(132.0, 4.2)],
+		[Vector3(0.0, 0.025, 0.0), Vector2(4.2, 88.0)],
+	]
+	for spec in trail_specs:
+		var t_mesh := MeshInstance3D.new()
+		var t_plane := PlaneMesh.new()
+		t_plane.size = spec[1]
+		t_mesh.mesh = t_plane
+		t_mesh.position = spec[0]
+		t_mesh.material_override = path_mat
+		add_child(t_mesh)
+
+	# Invisible arena perimeter collision walls + natural cliff boulder outcrops
 	var border_specs := [
 		[Vector3(0, 3.0, -GameConfig.ARENA_HALF_EXTENT), Vector3(160.0, 6.0, 3.0)],
 		[Vector3(0, 3.0, GameConfig.ARENA_HALF_EXTENT), Vector3(160.0, 6.0, 3.0)],
@@ -150,27 +212,217 @@ func _build_environment_and_terrain() -> void:
 		b_box.size = spec[1]
 		b_col.shape = b_box
 		b_body.add_child(b_col)
-		var b_mesh := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = spec[1]
-		b_mesh.mesh = bm
-		b_mesh.material_override = wall_mat
-		b_body.add_child(b_mesh)
 		add_child(b_body)
 
-	# Team Base Camp spawn pads (Crimson West, Cobalt East)
+	var cliff_scene := load("res://assets/models/stone_node.glb") as PackedScene
+	var outer_tree_scene := load("res://assets/models/tree_node.glb") as PackedScene
+	if cliff_scene:
+		var cliff_rng := RandomNumberGenerator.new()
+		cliff_rng.seed = 4090
+		var edge := GameConfig.ARENA_HALF_EXTENT + 0.6
+		for side in range(4):
+			var pos_along: float = -edge
+			while pos_along <= edge:
+				var pos := Vector3.ZERO
+				if side == 0:
+					pos = Vector3(pos_along, -0.3, -edge)
+				elif side == 1:
+					pos = Vector3(pos_along, -0.3, edge)
+				elif side == 2:
+					pos = Vector3(-edge, -0.3, pos_along)
+				else:
+					pos = Vector3(edge, -0.3, pos_along)
+				var cliff := cliff_scene.instantiate()
+				cliff.position = pos
+				cliff.rotation.y = cliff_rng.randf_range(0.0, TAU)
+				var sx := cliff_rng.randf_range(2.6, 3.8)
+				var sy := cliff_rng.randf_range(2.4, 4.2)
+				cliff.scale = Vector3(sx, sy, sx)
+				add_child(cliff)
+				if outer_tree_scene and cliff_rng.randf() < 0.32:
+					var out_dir := pos.normalized()
+					var ot := outer_tree_scene.instantiate()
+					ot.position = pos + out_dir * cliff_rng.randf_range(3.5, 6.5)
+					ot.position.y = 0.0
+					ot.rotation.y = cliff_rng.randf_range(0.0, TAU)
+					var ts := cliff_rng.randf_range(1.0, 1.45)
+					ot.scale = Vector3(ts, ts, ts)
+					add_child(ot)
+				pos_along += cliff_rng.randf_range(4.2, 5.8)
+
+	# Team Base Camp stone-brick platforms + warm camp braziers
+	var camp_mat := StandardMaterial3D.new()
+	var brick_tex := load("res://assets/textures/stone_brick.png") as Texture2D
+	var brick_nrm := load("res://assets/textures/stone_brick_normal.png") as Texture2D
+	if brick_tex:
+		camp_mat.albedo_texture = brick_tex
+		camp_mat.uv1_triplanar = true
+		camp_mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	if brick_nrm:
+		camp_mat.normal_enabled = true
+		camp_mat.normal_texture = brick_nrm
+	camp_mat.roughness = 0.88
+
 	for t in [GameConfig.TEAM_RED, GameConfig.TEAM_BLUE]:
+		var camp_x := -66.0 if t == GameConfig.TEAM_RED else 66.0
 		var pad := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
-		cyl.top_radius = 6.5
-		cyl.bottom_radius = 7.0
-		cyl.height = 0.16
+		cyl.top_radius = 6.2
+		cyl.bottom_radius = 6.8
+		cyl.height = 0.22
 		pad.mesh = cyl
-		pad.position = Vector3(-66.0 if t == GameConfig.TEAM_RED else 66.0, 0.08, 0.0)
-		var pmat := StandardMaterial3D.new()
-		pmat.albedo_color = GameConfig.get_team_color(t).darkened(0.25)
-		pad.material_override = pmat
+		pad.position = Vector3(camp_x, 0.11, 0.0)
+		pad.material_override = camp_mat
 		add_child(pad)
+
+		var trim := MeshInstance3D.new()
+		var ring := TorusMesh.new()
+		ring.inner_radius = 5.95
+		ring.outer_radius = 6.25
+		ring.rings = 32
+		ring.ring_segments = 6
+		trim.mesh = ring
+		trim.position = Vector3(camp_x, 0.22, 0.0)
+		var trim_mat := StandardMaterial3D.new()
+		trim_mat.albedo_color = GameConfig.get_team_color(t)
+		trim_mat.emission_enabled = true
+		trim_mat.emission = GameConfig.get_team_color(t)
+		trim_mat.emission_energy_multiplier = 0.9
+		trim.material_override = trim_mat
+		add_child(trim)
+
+		for bz in [-5.2, 5.2]:
+			var bx := camp_x + (3.2 if t == GameConfig.TEAM_RED else -3.2)
+			var brazier := MeshInstance3D.new()
+			var b_cyl := CylinderMesh.new()
+			b_cyl.top_radius = 0.48
+			b_cyl.bottom_radius = 0.36
+			b_cyl.height = 0.95
+			brazier.mesh = b_cyl
+			brazier.position = Vector3(bx, 0.48, bz)
+			brazier.material_override = camp_mat
+			add_child(brazier)
+
+			var ember := MeshInstance3D.new()
+			var e_sph := SphereMesh.new()
+			e_sph.radius = 0.28
+			ember.mesh = e_sph
+			ember.position = Vector3(bx, 1.02, bz)
+			var e_mat := StandardMaterial3D.new()
+			e_mat.albedo_color = Color(1.0, 0.45, 0.10)
+			e_mat.emission_enabled = true
+			e_mat.emission = Color(1.0, 0.42, 0.08)
+			e_mat.emission_energy_multiplier = 2.4
+			ember.material_override = e_mat
+			add_child(ember)
+
+			var light := OmniLight3D.new()
+			light.position = Vector3(bx, 1.55, bz)
+			light.light_color = Color(1.0, 0.65, 0.32)
+			light.light_energy = 1.6
+			light.omni_range = 11.0
+			add_child(light)
+
+
+func _extract_first_mesh(glb_path: String) -> Mesh:
+	if not ResourceLoader.exists(glb_path):
+		return null
+	var packed := load(glb_path) as PackedScene
+	if packed == null:
+		return null
+	var inst := packed.instantiate()
+	var found_mesh := _find_mesh_recursive(inst)
+	inst.free()
+	return found_mesh
+
+
+func _find_mesh_recursive(node: Node) -> Mesh:
+	if node is MeshInstance3D and node.mesh != null:
+		return node.mesh
+	for c in node.get_children():
+		var m := _find_mesh_recursive(c)
+		if m != null:
+			return m
+	return null
+
+
+func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
+	if absf(pos.x) > GameConfig.ARENA_HALF_EXTENT - 4.0 or absf(pos.z) > GameConfig.ARENA_HALF_EXTENT - 4.0:
+		return true
+	# Exclude team spawn camps
+	if Vector2(pos.x + 66.0, pos.z).length() < 8.5 or Vector2(pos.x - 66.0, pos.z).length() < 8.5:
+		return true
+	# Exclude territory node inner pedestals
+	for def in GameConfig.NODE_DEFINITIONS:
+		var np: Vector3 = def["pos"]
+		if Vector2(pos.x - np.x, pos.z - np.z).length() < 4.5:
+			return true
+	# Exclude dirt trails for grass & bushes (pebbles allowed sparsely near trail edges)
+	if not allow_on_path:
+		if absf(pos.z) < 2.8 and absf(pos.x) < 67.0:
+			return true
+		if absf(pos.x) < 2.8 and absf(pos.z) < 45.0:
+			return true
+	return false
+
+
+func _spawn_ground_clutter() -> void:
+	var clutter_specs := [
+		["GrassClutter", "res://assets/models/clutter_grass_tuft.glb", 1400, 0.90, 1.50, false],
+		["BushClutter", "res://assets/models/clutter_bush.glb", 140, 0.80, 1.40, false],
+		["PebbleClutter", "res://assets/models/clutter_pebbles.glb", 190, 0.85, 1.50, true],
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261217
+
+	for spec in clutter_specs:
+		var node_name: String = spec[0]
+		var model_path: String = spec[1]
+		var target_count: int = int(spec[2])
+		var min_sc: float = float(spec[3])
+		var max_sc: float = float(spec[4])
+		var allow_path: bool = bool(spec[5])
+
+		var mesh := _extract_first_mesh(model_path)
+		if mesh == null:
+			continue
+
+		var transforms: Array[Transform3D] = []
+		var attempts: int = 0
+		while transforms.size() < target_count and attempts < target_count * 4:
+			attempts += 1
+			var px := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.5, GameConfig.ARENA_HALF_EXTENT - 4.5)
+			var pz := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.5, GameConfig.ARENA_HALF_EXTENT - 4.5)
+			var pos := Vector3(px, 0.0, pz)
+			if _is_clutter_excluded(pos, allow_path):
+				continue
+			if node_name == "BushClutter":
+				var near_res := false
+				for uid in resource_nodes:
+					var rn: ResourceNode = resource_nodes[uid]
+					if Vector2(pos.x - rn.global_position.x, pos.z - rn.global_position.z).length() < 3.0:
+						near_res = true
+						break
+				if near_res:
+					continue
+			var sc := rng.randf_range(min_sc, max_sc)
+			var yaw := rng.randf_range(0.0, TAU)
+			var scale_vec := Vector3(sc * 1.35, sc * 0.95, sc * 1.35) if node_name == "GrassClutter" else Vector3(sc, sc, sc)
+			var basis := Basis(Vector3.UP, yaw).scaled(scale_vec)
+			transforms.append(Transform3D(basis, pos))
+
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = transforms.size()
+		for i in range(transforms.size()):
+			mm.set_instance_transform(i, transforms[i])
+
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = node_name
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node_name == "GrassClutter" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mmi)
 
 
 func _spawn_territory_nodes() -> void:

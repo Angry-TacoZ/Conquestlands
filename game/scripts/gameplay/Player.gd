@@ -32,6 +32,7 @@ var build_yaw: float = 0.0
 var _pitch: float = 0.0
 var _attack_cooldown: float = 0.0
 var _swing_anim: float = 0.0
+var _bob_phase: float = 0.0
 var _step_accum: float = 0.0
 var _net_send_accum: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
@@ -42,7 +43,9 @@ var _head: Node3D
 var _camera: Camera3D
 var _vm_pivot: Node3D
 var _vm_axe: Node3D
+var _vm_bronze_pickaxe: Node3D
 var _vm_spear: Node3D
+var _vm_bronze_spear: Node3D
 var _vm_bow: Node3D
 var _tp_root: Node3D
 var _nameplate: Label3D
@@ -114,12 +117,14 @@ func _build_rig() -> void:
 	_head.add_child(_camera)
 
 	_vm_pivot = Node3D.new()
-	_vm_pivot.position = Vector3(0.30, -0.26, -0.45)
+	_vm_pivot.position = Vector3(0.32, -0.28, -0.48)
 	_camera.add_child(_vm_pivot)
 
-	_vm_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.0, -0.15, -0.05), Vector3(0.0, 0.15, 0.0))
-	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.05, -0.08, 0.25), Vector3(0.05, 0.05, 0.0))
-	_vm_bow = _load_viewmodel("res://assets/models/fp_bow.glb", Vector3(-0.08, -0.04, -0.10), Vector3(0.0, 0.08, 0.0))
+	_vm_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
+	_vm_bronze_pickaxe = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
+	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
+	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
+	_vm_bow = _load_viewmodel("res://assets/models/fp_bow.glb", Vector3(-0.08, -0.04, -0.08), Vector3(0.0, 0.08, 0.0))
 
 	# Third-person body (Layer 2)
 	_tp_root = Node3D.new()
@@ -132,16 +137,24 @@ func _build_rig() -> void:
 			_tp_root.add_child(inst)
 	var team_badge := MeshInstance3D.new()
 	var box := BoxMesh.new()
-	box.size = Vector3(0.52, 0.16, 0.30)
+	box.size = Vector3(0.28, 0.075, 0.28)
 	team_badge.mesh = box
-	team_badge.position = Vector3(0, 1.38, 0)
+	team_badge.position = Vector3(0, 1.60, -0.012)
 	var badge_mat := StandardMaterial3D.new()
 	badge_mat.albedo_color = GameConfig.get_team_color(team)
 	badge_mat.emission_enabled = true
 	badge_mat.emission = badge_mat.albedo_color
-	badge_mat.emission_energy_multiplier = 0.7
+	badge_mat.emission_energy_multiplier = 0.85
 	team_badge.material_override = badge_mat
 	_tp_root.add_child(team_badge)
+
+	var cape_sash := MeshInstance3D.new()
+	var sash_box := BoxMesh.new()
+	sash_box.size = Vector3(0.30, 0.28, 0.04)
+	cape_sash.mesh = sash_box
+	cape_sash.position = Vector3(0, 1.04, 0.27)
+	cape_sash.material_override = badge_mat
+	_tp_root.add_child(cape_sash)
 
 	_nameplate = Label3D.new()
 	_nameplate.position = Vector3(0, 2.05, 0)
@@ -199,8 +212,12 @@ func _update_local_or_remote_setup() -> void:
 func _refresh_viewmodel_visibility() -> void:
 	if not _vm_pivot:
 		return
-	_vm_axe.visible = (active_slot == 0) and not is_dead
-	_vm_spear.visible = (active_slot == 1) and (spear_tier_id != "") and not is_dead
+	var is_bronze_tool := (tool_tier_id == "bronze_tools")
+	var is_bronze_spear := (spear_tier_id == "bronze_spear")
+	_vm_axe.visible = (active_slot == 0) and not is_bronze_tool and not is_dead
+	_vm_bronze_pickaxe.visible = (active_slot == 0) and is_bronze_tool and not is_dead
+	_vm_spear.visible = (active_slot == 1) and (spear_tier_id != "") and not is_bronze_spear and not is_dead
+	_vm_bronze_spear.visible = (active_slot == 1) and is_bronze_spear and not is_dead
 	_vm_bow.visible = (active_slot == 2) and has_bow and not is_dead
 
 
@@ -339,13 +356,6 @@ func _physics_process(delta: float) -> void:
 	if _attack_cooldown > 0.0:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 
-	if _swing_anim > 0.0:
-		_swing_anim = maxf(0.0, _swing_anim - delta * 5.5)
-		if _vm_pivot:
-			var swing_angle := sin(_swing_anim * PI) * 0.75
-			_vm_pivot.rotation.x = -swing_angle
-			_vm_pivot.position.z = -0.45 - sin(_swing_anim * PI) * 0.14
-
 	if is_local_player():
 		_process_local_movement(delta)
 		_update_build_ghost()
@@ -354,6 +364,21 @@ func _physics_process(delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, _target_yaw, minf(1.0, delta * 14.0))
 		if _head:
 			_head.rotation.x = lerpf(_head.rotation.x, _target_pitch, minf(1.0, delta * 14.0))
+
+	if _vm_pivot and is_local_player():
+		var horiz := Vector2(velocity.x, velocity.z).length()
+		var move_ratio := clampf(horiz / SPRINT_SPEED, 0.0, 1.0)
+		_bob_phase += delta * (1.8 + move_ratio * 8.5)
+		var bob_x := cos(_bob_phase) * (0.004 + move_ratio * 0.016)
+		var bob_y := absf(sin(_bob_phase)) * (0.003 + move_ratio * 0.018)
+		var swing_z := 0.0
+		var swing_x_rot := 0.0
+		if _swing_anim > 0.0:
+			_swing_anim = maxf(0.0, _swing_anim - delta * 5.5)
+			swing_x_rot = -sin(_swing_anim * PI) * 0.75
+			swing_z = -sin(_swing_anim * PI) * 0.14
+		_vm_pivot.position = Vector3(0.32 + bob_x, -0.28 - bob_y, -0.48 + swing_z)
+		_vm_pivot.rotation.x = swing_x_rot
 
 
 func _process_local_movement(delta: float) -> void:
