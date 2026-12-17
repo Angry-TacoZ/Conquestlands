@@ -1,4 +1,5 @@
 game/.godot/
+build/
 *.tmp
 *.bak
 __pycache__/
