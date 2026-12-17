@@ -1,0 +1,543 @@
+extends Control
+
+var _world: World = null
+
+var _score_red_lbl: Label
+var _score_blue_lbl: Label
+var _timer_lbl: Label
+var _node_pills: Dictionary = {}
+
+var _hp_bar: ProgressBar
+var _stam_bar: ProgressBar
+var _armor_lbl: Label
+var _tp_lbl: Label
+var _inv_lbl: Label
+var _hotbar_lbl: Label
+var _prompt_lbl: Label
+var _toast_lbl: Label
+var _toast_timer: float = 0.0
+var _feed_lbl: Label
+var _feed_lines: Array[String] = []
+
+var _tech_panel: PanelContainer
+var _tech_grid: HBoxContainer
+var _craft_panel: PanelContainer
+var _craft_list: VBoxContainer
+var _smelt_status_lbl: Label
+var _smelt_btn: Button
+var _end_panel: PanelContainer
+var _end_title_lbl: Label
+var _end_scores_lbl: Label
+
+
+func _ready() -> void:
+	_build_hud()
+
+
+func bind_world(w: World) -> void:
+	_world = w
+	refresh_match_bar(w.scores, w.time_remaining, w.territory_nodes)
+	if w.local_player:
+		refresh_player(w.local_player)
+		refresh_hotbar(w.local_player)
+
+
+func is_modal_open() -> bool:
+	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_end_panel != null and _end_panel.visible)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _world and _world.match_over:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.is_action_pressed("toggle_tech_tree"):
+			_toggle_modal(_tech_panel)
+			if _tech_panel.visible:
+				_rebuild_tech_tree()
+		elif event.is_action_pressed("toggle_crafting"):
+			_toggle_modal(_craft_panel)
+			if _craft_panel.visible:
+				_rebuild_crafting()
+		elif event.is_action_pressed("ui_cancel"):
+			if is_modal_open():
+				_tech_panel.visible = false
+				_craft_panel.visible = false
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			else:
+				if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				else:
+					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _toggle_modal(target: PanelContainer) -> void:
+	var was_open := target.visible
+	_tech_panel.visible = false
+	_craft_panel.visible = false
+	target.visible = not was_open
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED
+
+
+func _build_hud() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	# Center Crosshair
+	var cross := ColorRect.new()
+	cross.color = Color(1, 1, 1, 0.85)
+	cross.size = Vector2(6, 6)
+	cross.set_anchors_preset(Control.PRESET_CENTER)
+	cross.position -= Vector2(3, 3)
+	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cross)
+
+	# Top Match Bar
+	var top_bar := PanelContainer.new()
+	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top_bar.offset_left = 180
+	top_bar.offset_right = -180
+	top_bar.offset_top = 10
+	top_bar.offset_bottom = 62
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(top_bar)
+
+	var top_hb := HBoxContainer.new()
+	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_hb.add_theme_constant_override("separation", 16)
+	top_bar.add_child(top_hb)
+
+	_score_red_lbl = Label.new()
+	_score_red_lbl.text = "CRIMSON: 0 / 300"
+	_score_red_lbl.add_theme_font_size_override("font_size", 18)
+	_score_red_lbl.add_theme_color_override("font_color", Color(0.95, 0.4, 0.38))
+	top_hb.add_child(_score_red_lbl)
+
+	var pills_row := HBoxContainer.new()
+	pills_row.add_theme_constant_override("separation", 6)
+	top_hb.add_child(pills_row)
+	for def in GameConfig.NODE_DEFINITIONS:
+		var pill := ColorRect.new()
+		pill.custom_minimum_size = Vector2(22, 22)
+		pill.color = GameConfig.get_team_color(GameConfig.TEAM_NONE)
+		pills_row.add_child(pill)
+		_node_pills[def["id"]] = pill
+
+	_timer_lbl = Label.new()
+	_timer_lbl.text = "10:00"
+	_timer_lbl.add_theme_font_size_override("font_size", 20)
+	top_hb.add_child(_timer_lbl)
+
+	_score_blue_lbl = Label.new()
+	_score_blue_lbl.text = "COBALT: 0 / 300"
+	_score_blue_lbl.add_theme_font_size_override("font_size", 18)
+	_score_blue_lbl.add_theme_color_override("font_color", Color(0.4, 0.72, 0.98))
+	top_hb.add_child(_score_blue_lbl)
+
+	# Top-Right Event Feed
+	var feed_box := PanelContainer.new()
+	feed_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	feed_box.offset_left = -330
+	feed_box.offset_right = -14
+	feed_box.offset_top = 74
+	feed_box.offset_bottom = 200
+	feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(feed_box)
+
+	_feed_lbl = Label.new()
+	_feed_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feed_lbl.add_theme_font_size_override("font_size", 13)
+	_feed_lbl.text = "Match started! Claim nodes with [E]."
+	feed_box.add_child(_feed_lbl)
+
+	# Bottom-Left Player Stats + Inventory
+	var stats_box := PanelContainer.new()
+	stats_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stats_box.offset_left = 14
+	stats_box.offset_right = 370
+	stats_box.offset_top = -170
+	stats_box.offset_bottom = -14
+	stats_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stats_box)
+
+	var svb := VBoxContainer.new()
+	svb.add_theme_constant_override("separation", 4)
+	stats_box.add_child(svb)
+
+	_hp_bar = ProgressBar.new()
+	_hp_bar.max_value = 100
+	_hp_bar.value = 100
+	_hp_bar.custom_minimum_size = Vector2(0, 20)
+	svb.add_child(_hp_bar)
+
+	_stam_bar = ProgressBar.new()
+	_stam_bar.max_value = 100
+	_stam_bar.value = 100
+	_stam_bar.custom_minimum_size = Vector2(0, 14)
+	svb.add_child(_stam_bar)
+
+	var meta_row := HBoxContainer.new()
+	svb.add_child(meta_row)
+	_armor_lbl = Label.new()
+	_armor_lbl.text = "Armor: None"
+	_armor_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_row.add_child(_armor_lbl)
+	_tp_lbl = Label.new()
+	_tp_lbl.text = "TP: 2"
+	_tp_lbl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
+	meta_row.add_child(_tp_lbl)
+
+	_inv_lbl = Label.new()
+	_inv_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inv_lbl.add_theme_font_size_override("font_size", 13)
+	_inv_lbl.text = "Wood: 0 | Stone: 0 | Hide: 0 | Copper: 0 | Tin: 0 | Bronze: 0 | Arrows: 0"
+	svb.add_child(_inv_lbl)
+
+	# Bottom-Center Prompt + Hotbar
+	_prompt_lbl = Label.new()
+	_prompt_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt_lbl.offset_left = -280
+	_prompt_lbl.offset_right = 280
+	_prompt_lbl.offset_top = -125
+	_prompt_lbl.offset_bottom = -95
+	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt_lbl.add_theme_font_size_override("font_size", 16)
+	_prompt_lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.55))
+	add_child(_prompt_lbl)
+
+	var hotbar_box := PanelContainer.new()
+	hotbar_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar_box.offset_left = -310
+	hotbar_box.offset_right = 310
+	hotbar_box.offset_top = -76
+	hotbar_box.offset_bottom = -14
+	hotbar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hotbar_box)
+
+	_hotbar_lbl = Label.new()
+	_hotbar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hotbar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hotbar_lbl.add_theme_font_size_override("font_size", 14)
+	hotbar_box.add_child(_hotbar_lbl)
+
+	# Center-Top Toast
+	_toast_lbl = Label.new()
+	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast_lbl.offset_left = -260
+	_toast_lbl.offset_right = 260
+	_toast_lbl.offset_top = 80
+	_toast_lbl.offset_bottom = 112
+	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.add_theme_font_size_override("font_size", 17)
+	_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	add_child(_toast_lbl)
+
+	# --- TECH TREE MODAL (T) ---
+	_tech_panel = _make_modal("TECH TREE [T] — 5 Eras (Primitive to Gunpowder)", Vector2(1140, 560))
+	var tech_scroll := ScrollContainer.new()
+	tech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tech_panel.get_child(0).add_child(tech_scroll)
+	_tech_grid = HBoxContainer.new()
+	_tech_grid.add_theme_constant_override("separation", 10)
+	tech_scroll.add_child(_tech_grid)
+
+	# --- CRAFTING & SMELTING MODAL (C) ---
+	_craft_panel = _make_modal("CRAFTING & BRONZE SMELTING [C]", Vector2(680, 520))
+	var craft_root: VBoxContainer = _craft_panel.get_child(0)
+
+	var smelt_box := HBoxContainer.new()
+	craft_root.add_child(smelt_box)
+	_smelt_status_lbl = Label.new()
+	_smelt_status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_smelt_status_lbl.text = "Stone Smelter: 2 Copper + 1 Tin -> 2 Bronze"
+	smelt_box.add_child(_smelt_status_lbl)
+	_smelt_btn = Button.new()
+	_smelt_btn.text = "Smelt Bronze"
+	_smelt_btn.pressed.connect(func():
+		if _world and _world.local_player:
+			_world.local_player.request_smelt_bronze.rpc_id(1)
+	)
+	smelt_box.add_child(_smelt_btn)
+
+	var sep := HSeparator.new()
+	craft_root.add_child(sep)
+
+	var c_scroll := ScrollContainer.new()
+	c_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	craft_root.add_child(c_scroll)
+	_craft_list = VBoxContainer.new()
+	_craft_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_craft_list.add_theme_constant_override("separation", 8)
+	c_scroll.add_child(_craft_list)
+
+	# --- MATCH END OVERLAY ---
+	_end_panel = _make_modal("MATCH COMPLETE", Vector2(460, 260))
+	var end_vb: VBoxContainer = _end_panel.get_child(0)
+	_end_title_lbl = Label.new()
+	_end_title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_title_lbl.add_theme_font_size_override("font_size", 26)
+	end_vb.add_child(_end_title_lbl)
+	_end_scores_lbl = Label.new()
+	_end_scores_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_scores_lbl.add_theme_font_size_override("font_size", 18)
+	end_vb.add_child(_end_scores_lbl)
+	var back_btn := Button.new()
+	back_btn.text = "Return to Main Menu"
+	back_btn.custom_minimum_size = Vector2(0, 40)
+	back_btn.pressed.connect(func():
+		NetworkManager.leave_game()
+		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	)
+	end_vb.add_child(back_btn)
+
+
+func _make_modal(title_txt: String, modal_size: Vector2) -> PanelContainer:
+	var p := PanelContainer.new()
+	p.visible = false
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.custom_minimum_size = modal_size
+	p.offset_left = -modal_size.x * 0.5
+	p.offset_right = modal_size.x * 0.5
+	p.offset_top = -modal_size.y * 0.5
+	p.offset_bottom = modal_size.y * 0.5
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.10, 0.11, 0.14, 0.95)
+	sb.border_color = Color(0.75, 0.58, 0.28, 1.0)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	sb.set_content_margin_all(16)
+	p.add_theme_stylebox_override("panel", sb)
+	add_child(p)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	p.add_child(vb)
+
+	var hdr := HBoxContainer.new()
+	vb.add_child(hdr)
+	var lbl := Label.new()
+	lbl.text = title_txt
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.add_theme_font_size_override("font_size", 19)
+	lbl.add_theme_color_override("font_color", Color(0.92, 0.76, 0.42))
+	hdr.add_child(lbl)
+	var close_btn := Button.new()
+	close_btn.text = "Close [Esc]"
+	close_btn.pressed.connect(func():
+		p.visible = false
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+	hdr.add_child(close_btn)
+	return p
+
+
+func _process(delta: float) -> void:
+	if _toast_timer > 0.0:
+		_toast_timer -= delta
+		if _toast_timer <= 0.0:
+			_toast_lbl.text = ""
+
+	if _world and _world.local_player:
+		var p := _world.local_player
+		_stam_bar.value = p.stamina
+		_update_context_prompt(p)
+
+
+func _update_context_prompt(p: Player) -> void:
+	if p.is_dead:
+		_prompt_lbl.text = "ELIMINATED — Respawning in %.1fs..." % maxf(0.0, p.respawn_timer)
+		return
+	var tn := _world.get_nearest_territory_node(p.global_position, 4.4)
+	if tn:
+		var res_label: String = GameConfig.RESOURCE_LABELS.get(tn.required_resource, tn.required_resource)
+		if tn.owner_team == p.team:
+			_prompt_lbl.text = "%s [ALLIED] — Build defenses inside 14m ring!" % tn.node_name
+		elif tn.owner_team == GameConfig.TEAM_NONE:
+			_prompt_lbl.text = "[E] Claim %s (%d %s)" % [tn.node_name, tn.base_cost, res_label]
+		else:
+			_prompt_lbl.text = "[E] STEAL %s (%d %s — 2x Enemy Cost!)" % [tn.node_name, tn.base_cost * 2, res_label]
+		return
+
+	var b_id := p.get_active_build_structure_id()
+	if b_id != "":
+		var stats := TechTree.get_structure_stats(b_id)
+		_prompt_lbl.text = "BUILD: %s | [LMB] Place | [R] Rotate | [4/B] Toggle Wall" % stats.get("name", b_id)
+		return
+
+	_prompt_lbl.text = "[T] Tech Tree  |  [C] Craft & Smelt  |  [1-5] Hotbar"
+
+
+func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary) -> void:
+	var cap: int = _world.point_cap if _world else GameConfig.DEFAULT_POINT_CAP
+	_score_red_lbl.text = "CRIMSON: %d / %d" % [int(scores.get(GameConfig.TEAM_RED, 0)), cap]
+	_score_blue_lbl.text = "COBALT: %d / %d" % [int(scores.get(GameConfig.TEAM_BLUE, 0)), cap]
+	var secs := int(ceil(maxf(0.0, time_left)))
+	_timer_lbl.text = "%02d:%02d" % [secs / 60, secs % 60]
+	for nid in t_nodes:
+		if _node_pills.has(nid):
+			_node_pills[nid].color = GameConfig.get_team_color(t_nodes[nid].owner_team)
+
+
+func refresh_player(p: Player) -> void:
+	_hp_bar.value = p.hp
+	_tp_lbl.text = "TP: %d" % p.tech_points
+	var armor_names := {
+		"none": "None (0%)",
+		"hide_armor": "Hide (20%)",
+		"reinforced_leather": "Leather+ (35%)",
+		"bronze_armor": "Bronze (50%)",
+	}
+	_armor_lbl.text = "Armor: %s" % armor_names.get(p.equipped_armor, p.equipped_armor)
+	var inv := p.inventory
+	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Bronze:%d  Arrows:%d" % [
+		int(inv.get("wood", 0)),
+		int(inv.get("stone", 0)),
+		int(inv.get("hide", 0)),
+		int(inv.get("copper", 0)),
+		int(inv.get("tin", 0)),
+		int(inv.get("bronze", 0)),
+		int(inv.get("arrows", 0)),
+	]
+	refresh_hotbar(p)
+	if _tech_panel.visible:
+		_rebuild_tech_tree()
+	if _craft_panel.visible:
+		_rebuild_crafting()
+
+
+func refresh_hotbar(p: Player) -> void:
+	var labels := [
+		"1:" + ("BronzePick" if p.tool_tier_id == "bronze_tools" else "StoneAxe"),
+		"2:" + ("BronzeSpear" if p.spear_tier_id == "bronze_spear" else ("StoneSpear" if p.spear_tier_id == "spear" else "Spear(Locked)")),
+		"3:" + ("Bow" if p.has_bow else "Bow(Locked)"),
+		"4:" + ("BronzeWall" if p.wall_variant == "reinforced_wall" else "Palisade"),
+		"5:" + ("Smelter" if p.unlocked_techs.has("bronze_smelter") else "Smelter(Locked)"),
+	]
+	for i in range(labels.size()):
+		if i == p.active_slot:
+			labels[i] = "[" + labels[i] + "]"
+	_hotbar_lbl.text = "   ".join(labels)
+
+
+func show_toast(msg: String) -> void:
+	_toast_lbl.text = msg
+	_toast_timer = 2.8
+
+
+func add_event(msg: String) -> void:
+	_feed_lines.append(msg)
+	if _feed_lines.size() > 5:
+		_feed_lines.pop_front()
+	_feed_lbl.text = "\n".join(_feed_lines)
+
+
+func _rebuild_tech_tree() -> void:
+	for c in _tech_grid.get_children():
+		c.queue_free()
+	if not _world or not _world.local_player:
+		return
+	var p := _world.local_player
+
+	for era in TechTree.ERAS:
+		var col_panel := PanelContainer.new()
+		col_panel.custom_minimum_size = Vector2(215, 0)
+		var col_vb := VBoxContainer.new()
+		col_vb.add_theme_constant_override("separation", 6)
+		col_panel.add_child(col_vb)
+		_tech_grid.add_child(col_panel)
+
+		var era_lbl := Label.new()
+		era_lbl.text = "%s\n%s" % [era["name"], era["subtitle"]]
+		era_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		era_lbl.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45) if era["implemented"] else Color(0.6, 0.65, 0.72))
+		col_vb.add_child(era_lbl)
+
+		for tech in TechTree.get_techs_for_era(int(era["id"])):
+			var tid: String = tech["id"]
+			var unlocked := p.unlocked_techs.has(tid)
+			var check := TechTree.can_unlock(tid, p.unlocked_techs, p.tech_points)
+
+			var card := PanelContainer.new()
+			var cvb := VBoxContainer.new()
+			card.add_child(cvb)
+			col_vb.add_child(card)
+
+			var t_lbl := Label.new()
+			t_lbl.text = "%s (%d TP)" % [tech["name"], int(tech["cost_tp"])]
+			t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cvb.add_child(t_lbl)
+
+			var d_lbl := Label.new()
+			d_lbl.text = tech["desc"]
+			d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			d_lbl.add_theme_font_size_override("font_size", 11)
+			d_lbl.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
+			cvb.add_child(d_lbl)
+
+			var btn := Button.new()
+			if not tech["implemented"]:
+				btn.text = "Planned"
+				btn.disabled = true
+			elif unlocked:
+				btn.text = "Unlocked"
+				btn.disabled = true
+			else:
+				btn.text = "Unlock" if check["ok"] else check["reason"]
+				btn.disabled = not check["ok"]
+				btn.pressed.connect(func(): p.request_unlock_tech.rpc_id(1, tid))
+			cvb.add_child(btn)
+
+
+func _rebuild_crafting() -> void:
+	for c in _craft_list.get_children():
+		c.queue_free()
+	if not _world or not _world.local_player:
+		return
+	var p := _world.local_player
+
+	var near_smelter := _world.has_allied_smelter_nearby(p.team, p.global_position)
+	_smelt_status_lbl.text = "Stone Smelter (2 Copper + 1 Tin -> 2 Bronze) — " + ("READY" if near_smelter else "Stand within 6m of allied Smelter")
+	_smelt_btn.disabled = not (near_smelter and TechTree.can_afford(p.inventory, {"copper": 2, "tin": 1}))
+
+	for rid in TechTree.RECIPES:
+		var r: Dictionary = TechTree.RECIPES[rid]
+		var row := HBoxContainer.new()
+		_craft_list.add_child(row)
+
+		var cost_parts: Array[String] = []
+		for k in r["cost"]:
+			cost_parts.append("%d %s" % [int(r["cost"][k]), GameConfig.RESOURCE_LABELS.get(k, k)])
+		var info := Label.new()
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info.text = "%s — Cost: %s\n%s" % [r["name"], ", ".join(cost_parts), r["desc"]]
+		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_child(info)
+
+		var tech_ok := p.unlocked_techs.has(r["tech"])
+		var afford := TechTree.can_afford(p.inventory, r["cost"])
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(140, 36)
+		if not tech_ok:
+			btn.text = "Locked [T]"
+			btn.disabled = true
+		elif not afford:
+			btn.text = "Need Res"
+			btn.disabled = true
+		else:
+			btn.text = "Craft"
+			btn.pressed.connect(func(): p.request_craft_item.rpc_id(1, rid))
+		row.add_child(btn)
+
+
+func show_match_over(win_team: int, final_scores: Dictionary) -> void:
+	_tech_panel.visible = false
+	_craft_panel.visible = false
+	_end_panel.visible = true
+	if win_team == GameConfig.TEAM_NONE:
+		_end_title_lbl.text = "DRAW!"
+	else:
+		_end_title_lbl.text = "%s VICTORY!" % GameConfig.get_team_name(win_team).to_upper()
+		_end_title_lbl.add_theme_color_override("font_color", GameConfig.get_team_color(win_team).lightened(0.2))
+	_end_scores_lbl.text = "Crimson: %d pts   |   Cobalt: %d pts" % [
+		int(final_scores.get(GameConfig.TEAM_RED, 0)),
+		int(final_scores.get(GameConfig.TEAM_BLUE, 0)),
+	]

@@ -1,0 +1,36 @@
+# Conquestlands — Engineering & Tool Guide
+
+## Exact Tool Paths
+- **Godot 4.8 Console:** `C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe`
+- **Godot 4.8 GUI:** `C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64.exe`
+- **Blender 5.2.3 LTS:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`
+- **Krita 5.3.5:** `C:\Program Files\Krita (x64)\bin\krita.exe`
+- **Python 3.15:** `python` (with `Pillow` and `numpy`)
+
+## Architecture & Authority Rules
+- **Server-authoritative ENet listen-server:** Peer `1` (the Host) owns all game state mutations: harvesting yield, node claiming/stealing, structure placement & perimeter checks, damage/armor mitigation, tech unlocks, crafting, bronze smelting, scoring ticks, and match win state.
+- Clients send intent RPCs (`request_*`) and their own movement transforms (`sync_transform`), never mutating shared state directly.
+- **Territory Capture & Always-Vulnerable Rule:**
+  - 5 strategic `TerritoryNode` instances on the map.
+  - Neutral claim cost = `base_cost`.
+  - Enemy-owned steal cost = `base_cost * 2`. Nodes remain claimable at all times; defense structures inside the 14m perimeter are what protect them.
+  - Each held node awards `+1` point/sec to its owning team. First to `point_cap` wins, or highest score when timer expires.
+- **Tech Tree:** Data-driven 5-era structure in `game/scripts/autoload/TechTree.gd`. Ages 1 & 2 are playable; Ages 3–5 are defined roadmap tiers (`implemented = false`).
+
+## Verification Commands
+```powershell
+# 1. Regenerate textures
+python tools/generate_textures.py
+
+# 2. Regenerate Blender .glb models & showcase render
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/generate_blender_assets.py
+
+# 3. Import Godot project resources
+& "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --import
+
+# 4. Run headless gameplay unit tests
+& "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game res://tests/test_runner.tscn
+
+# 5. Run 2-process ENet multiplayer loopback verification
+powershell -ExecutionPolicy Bypass -File tools/test_multiplayer_loopback.ps1
+```

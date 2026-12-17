@@ -1,0 +1,6 @@
+game/.godot/
+*.tmp
+*.bak
+__pycache__/
+*.blend1
+.DS_Store

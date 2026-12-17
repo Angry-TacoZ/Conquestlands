@@ -1,0 +1,622 @@
+extends Node3D
+class_name World
+
+const RESOURCE_SCENE := preload("res://scenes/resource_node.tscn")
+const TERRITORY_SCENE := preload("res://scenes/territory_node.tscn")
+const STRUCTURE_SCENE := preload("res://scenes/structure.tscn")
+const PLAYER_SCENE := preload("res://scenes/player.tscn")
+const HUD_SCENE := preload("res://scenes/hud.tscn")
+
+var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
+var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
+var structures: Dictionary = {} # struct_uid -> Structure
+var players: Dictionary = {} # peer_id -> Player
+
+var scores := {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
+var point_cap: int = GameConfig.DEFAULT_POINT_CAP
+var time_remaining: float = GameConfig.DEFAULT_MATCH_DURATION_SEC
+var match_over: bool = false
+var winner_team: int = GameConfig.TEAM_NONE
+
+var _score_accum: float = 0.0
+var _tp_grant_accum: float = 0.0
+var _struct_counter: int = 0
+var _nodes_root: Node3D
+var _resources_root: Node3D
+var _structures_root: Node3D
+var _players_root: Node3D
+var _projectiles_root: Node3D
+
+var hud: Control = null
+var local_player: Player = null
+
+
+func _ready() -> void:
+	point_cap = int(NetworkManager.match_settings.get("point_cap", GameConfig.DEFAULT_POINT_CAP))
+	time_remaining = float(NetworkManager.match_settings.get("match_duration_sec", GameConfig.DEFAULT_MATCH_DURATION_SEC))
+
+	_nodes_root = Node3D.new()
+	_nodes_root.name = "TerritoryNodes"
+	add_child(_nodes_root)
+
+	_resources_root = Node3D.new()
+	_resources_root.name = "ResourceNodes"
+	add_child(_resources_root)
+
+	_structures_root = Node3D.new()
+	_structures_root.name = "Structures"
+	add_child(_structures_root)
+
+	_players_root = Node3D.new()
+	_players_root.name = "Players"
+	add_child(_players_root)
+
+	_projectiles_root = Node3D.new()
+	_projectiles_root.name = "Projectiles"
+	add_child(_projectiles_root)
+
+	_build_environment_and_terrain()
+	_spawn_territory_nodes()
+	_spawn_resource_nodes()
+	_spawn_players()
+
+	if not NetworkManager.autotest_mp:
+		hud = HUD_SCENE.instantiate()
+		add_child(hud)
+		hud.bind_world(self)
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func is_ui_blocking_input() -> bool:
+	if match_over:
+		return true
+	if hud and hud.is_modal_open():
+		return true
+	return false
+
+
+func _build_environment_and_terrain() -> void:
+	# Procedural sky + world environment
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.28, 0.52, 0.82)
+	sky_mat.sky_horizon_color = Color(0.68, 0.78, 0.88)
+	sky_mat.ground_bottom_color = Color(0.18, 0.24, 0.16)
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.45
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-48.0, 34.0, 0.0)
+	sun.light_energy = 1.15
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	# Ground collider + grass textured floor
+	var ground_body := StaticBody3D.new()
+	ground_body.collision_layer = 1
+	ground_body.collision_mask = 0
+	add_child(ground_body)
+
+	var ground_col := CollisionShape3D.new()
+	var box_col := BoxShape3D.new()
+	box_col.size = Vector3(170.0, 1.0, 170.0)
+	ground_col.shape = box_col
+	ground_col.position = Vector3(0, -0.5, 0)
+	ground_body.add_child(ground_col)
+
+	var ground_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(170.0, 170.0)
+	ground_mesh.mesh = plane
+	var g_mat := StandardMaterial3D.new()
+	var grass_tex := load("res://assets/textures/grass.png") as Texture2D
+	if grass_tex:
+		g_mat.albedo_texture = grass_tex
+		g_mat.uv1_scale = Vector3(26.0, 26.0, 1.0)
+	else:
+		g_mat.albedo_color = Color(0.32, 0.52, 0.25)
+	g_mat.roughness = 0.92
+	ground_mesh.material_override = g_mat
+	ground_body.add_child(ground_mesh)
+
+	# Arena perimeter stone border walls
+	var wall_mat := StandardMaterial3D.new()
+	var stone_tex := load("res://assets/textures/stone.png") as Texture2D
+	if stone_tex:
+		wall_mat.albedo_texture = stone_tex
+		wall_mat.uv1_scale = Vector3(24.0, 2.0, 1.0)
+	else:
+		wall_mat.albedo_color = Color(0.45, 0.46, 0.48)
+	var border_specs := [
+		[Vector3(0, 3.0, -GameConfig.ARENA_HALF_EXTENT), Vector3(160.0, 6.0, 3.0)],
+		[Vector3(0, 3.0, GameConfig.ARENA_HALF_EXTENT), Vector3(160.0, 6.0, 3.0)],
+		[Vector3(-GameConfig.ARENA_HALF_EXTENT, 3.0, 0), Vector3(3.0, 6.0, 160.0)],
+		[Vector3(GameConfig.ARENA_HALF_EXTENT, 3.0, 0), Vector3(3.0, 6.0, 160.0)],
+	]
+	for spec in border_specs:
+		var b_body := StaticBody3D.new()
+		b_body.collision_layer = 1
+		b_body.position = spec[0]
+		var b_col := CollisionShape3D.new()
+		var b_box := BoxShape3D.new()
+		b_box.size = spec[1]
+		b_col.shape = b_box
+		b_body.add_child(b_col)
+		var b_mesh := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = spec[1]
+		b_mesh.mesh = bm
+		b_mesh.material_override = wall_mat
+		b_body.add_child(b_mesh)
+		add_child(b_body)
+
+	# Team Base Camp spawn pads (Crimson West, Cobalt East)
+	for t in [GameConfig.TEAM_RED, GameConfig.TEAM_BLUE]:
+		var pad := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 6.5
+		cyl.bottom_radius = 7.0
+		cyl.height = 0.16
+		pad.mesh = cyl
+		pad.position = Vector3(-66.0 if t == GameConfig.TEAM_RED else 66.0, 0.08, 0.0)
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = GameConfig.get_team_color(t).darkened(0.25)
+		pad.material_override = pmat
+		add_child(pad)
+
+
+func _spawn_territory_nodes() -> void:
+	for def in GameConfig.NODE_DEFINITIONS:
+		var node: TerritoryNode = TERRITORY_SCENE.instantiate()
+		_nodes_root.add_child(node)
+		node.setup(def)
+		territory_nodes[node.node_id] = node
+
+
+func _spawn_resource_nodes() -> void:
+	# Symmetric resource distribution across West & East halves so 1v1 and 2v2 are fair
+	var half_defs: Array[Array] = [
+		# Wood (Trees)
+		["wood", Vector3(-52.0, 0.0, -18.0)],
+		["wood", Vector3(-52.0, 0.0, 18.0)],
+		["wood", Vector3(-34.0, 0.0, -32.0)],
+		["wood", Vector3(-34.0, 0.0, 32.0)],
+		["wood", Vector3(-18.0, 0.0, -56.0)],
+		["wood", Vector3(-18.0, 0.0, 56.0)],
+		["wood", Vector3(-24.0, 0.0, -18.0)],
+		["wood", Vector3(-24.0, 0.0, 18.0)],
+		# Stone Boulders
+		["stone", Vector3(-54.0, 0.0, -8.0)],
+		["stone", Vector3(-54.0, 0.0, 8.0)],
+		["stone", Vector3(-24.0, 0.0, 36.0)],
+		["stone", Vector3(-24.0, 0.0, -36.0)],
+		["stone", Vector3(-14.0, 0.0, -14.0)],
+		["stone", Vector3(-14.0, 0.0, 14.0)],
+		# Animal Hide Caches
+		["hide", Vector3(-48.0, 0.0, -28.0)],
+		["hide", Vector3(-48.0, 0.0, 28.0)],
+		["hide", Vector3(-16.0, 0.0, -30.0)],
+		["hide", Vector3(-16.0, 0.0, 30.0)],
+		# Age 2 Copper & Tin Veins (richer closer to center/contested lanes)
+		["copper", Vector3(-30.0, 0.0, -12.0)],
+		["copper", Vector3(-30.0, 0.0, 12.0)],
+		["copper", Vector3(-10.0, 0.0, -26.0)],
+		["tin", Vector3(-30.0, 0.0, -48.0)],
+		["tin", Vector3(-30.0, 0.0, 48.0)],
+		["tin", Vector3(-10.0, 0.0, 26.0)],
+	]
+
+	var idx: int = 0
+	for item in half_defs:
+		var r_type: String = item[0]
+		var pos_w: Vector3 = item[1]
+		var pos_e := Vector3(-pos_w.x, pos_w.y, -pos_w.z)
+		for pos in [pos_w, pos_e]:
+			idx += 1
+			var uid := "res_%03d" % idx
+			var rn: ResourceNode = RESOURCE_SCENE.instantiate()
+			_resources_root.add_child(rn)
+			rn.setup(uid, r_type, pos, float(idx) * 0.7)
+			resource_nodes[uid] = rn
+
+
+func _spawn_players() -> void:
+	var roster := NetworkManager.players
+	if roster.is_empty():
+		# Fallback solo spawn if world.tscn is launched directly in editor
+		roster = {1: {"name": "Survivor", "team": GameConfig.TEAM_RED}}
+
+	var team_counts := {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
+	var sorted_ids := roster.keys()
+	sorted_ids.sort()
+	for pid in sorted_ids:
+		var info: Dictionary = roster[pid]
+		var p_team: int = int(info.get("team", GameConfig.TEAM_RED))
+		var t_idx: int = int(team_counts.get(p_team, 0))
+		team_counts[p_team] = t_idx + 1
+		var spawn_pos := GameConfig.get_spawn_position(p_team, t_idx)
+
+		var p: Player = PLAYER_SCENE.instantiate()
+		p.name = "Player_%d" % pid
+		_players_root.add_child(p)
+		p.configure(int(pid), str(info.get("name", "Player")), p_team, spawn_pos, self)
+		if p_team == GameConfig.TEAM_BLUE:
+			p.rotation.y = PI * 0.5
+		else:
+			p.rotation.y = -PI * 0.5
+		players[int(pid)] = p
+		if p.is_local_player():
+			local_player = p
+
+
+func _process(delta: float) -> void:
+	if match_over:
+		return
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		return
+
+	# Respawn timers
+	for pid in players:
+		var p: Player = players[pid]
+		if p.is_dead:
+			p.respawn_timer -= delta
+			if p.respawn_timer <= 0.0:
+				_respawn_player(p)
+
+	# 1-second scoring tick: +1 point/sec per owned TerritoryNode
+	_score_accum += delta
+	if _score_accum >= 1.0:
+		_score_accum -= 1.0
+		step_scoring_tick(1.0)
+		_broadcast_match_state()
+
+	# Passive Tech Point grant every 45 seconds so players naturally climb Eras
+	_tp_grant_accum += delta
+	if _tp_grant_accum >= 45.0:
+		_tp_grant_accum -= 45.0
+		for pid in players:
+			var p: Player = players[pid]
+			p.tech_points += 1
+			p.push_player_state()
+			p.notify_toast.rpc_id(pid, "+1 Tech Point earned!")
+
+
+func step_scoring_tick(elapsed_sec: float) -> Dictionary:
+	if match_over:
+		return {"match_over": true, "winner": winner_team}
+
+	time_remaining = maxf(0.0, time_remaining - elapsed_sec)
+	for nid in territory_nodes:
+		var tn: TerritoryNode = territory_nodes[nid]
+		if tn.owner_team == GameConfig.TEAM_RED or tn.owner_team == GameConfig.TEAM_BLUE:
+			scores[tn.owner_team] = int(scores.get(tn.owner_team, 0)) + 1
+
+	return evaluate_match_state()
+
+
+func evaluate_match_state() -> Dictionary:
+	if int(scores[GameConfig.TEAM_RED]) >= point_cap:
+		match_over = true
+		winner_team = GameConfig.TEAM_RED
+	elif int(scores[GameConfig.TEAM_BLUE]) >= point_cap:
+		match_over = true
+		winner_team = GameConfig.TEAM_BLUE
+	elif time_remaining <= 0.0:
+		match_over = true
+		var r := int(scores[GameConfig.TEAM_RED])
+		var b := int(scores[GameConfig.TEAM_BLUE])
+		if r > b:
+			winner_team = GameConfig.TEAM_RED
+		elif b > r:
+			winner_team = GameConfig.TEAM_BLUE
+		else:
+			winner_team = GameConfig.TEAM_NONE
+
+	if match_over and multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		sync_match_over.rpc(winner_team, scores)
+	return {"match_over": match_over, "winner": winner_team}
+
+
+# ==============================================================================
+# SERVER GAMEPLAY HANDLERS (ALSO CALLABLE IN UNIT TESTS)
+# ==============================================================================
+
+func get_nearest_territory_node(pos: Vector3, max_dist: float = 4.2) -> TerritoryNode:
+	var best: TerritoryNode = null
+	var best_d := max_dist
+	for nid in territory_nodes:
+		var tn: TerritoryNode = territory_nodes[nid]
+		var d := Vector2(pos.x - tn.global_position.x, pos.z - tn.global_position.z).length()
+		if d <= best_d:
+			best_d = d
+			best = tn
+	return best
+
+
+func has_allied_smelter_nearby(team: int, pos: Vector3) -> bool:
+	for sid in structures:
+		var s: Structure = structures[sid]
+		if s.struct_type == "smelter" and s.owner_team == team:
+			if s.global_position.distance_to(pos) <= GameConfig.SMELTER_INTERACT_RADIUS:
+				return true
+	return false
+
+
+func validate_structure_placement(team: int, inv: Dictionary, unlocked: Array, struct_id: String, pos: Vector3) -> Dictionary:
+	var stats := TechTree.get_structure_stats(struct_id)
+	if stats.is_empty():
+		return {"valid": false, "reason": "Unknown structure."}
+	var req_tech := str(stats.get("tech", ""))
+	if req_tech != "" and not unlocked.has(req_tech):
+		return {"valid": false, "reason": "Tech locked (%s)." % req_tech}
+
+	var linked_node_id := ""
+	for nid in territory_nodes:
+		var tn: TerritoryNode = territory_nodes[nid]
+		if tn.is_point_in_build_perimeter(pos):
+			if tn.owner_team != team:
+				return {"valid": false, "reason": "Claim %s before building in its perimeter!" % tn.node_name}
+			linked_node_id = nid
+			break
+
+	if linked_node_id == "":
+		return {"valid": false, "reason": "Must build inside an allied node's 14m perimeter (outside core)!"}
+
+	var cost: Dictionary = stats.get("cost", {})
+	if not TechTree.can_afford(inv, cost):
+		return {"valid": false, "reason": "Insufficient resources to build %s." % stats["name"]}
+
+	return {"valid": true, "linked_node_id": linked_node_id, "reason": ""}
+
+
+func try_place_structure(team: int, inv: Dictionary, unlocked: Array, struct_id: String, pos: Vector3, yaw: float) -> Dictionary:
+	var check := validate_structure_placement(team, inv, unlocked, struct_id, pos)
+	if not check["valid"]:
+		return {"ok": false, "reason": check["reason"]}
+	var stats := TechTree.get_structure_stats(struct_id)
+	TechTree.deduct_cost(inv, stats["cost"])
+	_struct_counter += 1
+	var uid := "struct_%04d" % _struct_counter
+	var s := _spawn_structure_local(uid, struct_id, team, pos, yaw, check["linked_node_id"])
+	return {"ok": true, "uid": uid, "structure": s}
+
+
+func _spawn_structure_local(uid: String, struct_id: String, team: int, pos: Vector3, yaw: float, node_id: String) -> Structure:
+	var s: Structure = STRUCTURE_SCENE.instantiate()
+	_structures_root.add_child(s)
+	s.setup(uid, struct_id, team, pos, yaw, node_id)
+	structures[uid] = s
+	return s
+
+
+func try_smelt_bronze(team: int, inv: Dictionary, pos: Vector3) -> Dictionary:
+	if not has_allied_smelter_nearby(team, pos):
+		return {"ok": false, "reason": "Stand within 6m of an allied Stone Smelter."}
+	var cost := {"copper": 2, "tin": 1}
+	if not TechTree.can_afford(inv, cost):
+		return {"ok": false, "reason": "Need 2 Copper + 1 Tin to smelt 2 Bronze."}
+	TechTree.deduct_cost(inv, cost)
+	inv["bronze"] = int(inv.get("bronze", 0)) + 2
+	return {"ok": true, "reason": "Smelted +2 Bronze Ingots!"}
+
+
+func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, weapon_id: String) -> void:
+	var stats := TechTree.get_weapon_stats(weapon_id)
+	var range_m: float = float(stats["range"])
+	var dmg: int = int(stats["damage"])
+	var harvest_mult: int = int(stats["harvest_mult"])
+	var struct_dmg: int = maxi(4, int(round(dmg * float(stats.get("structure_mult", 1.0)))))
+
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * range_m, 31)
+	query.exclude = [attacker.get_rid()]
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return
+
+	var col = hit["collider"]
+	if col is ResourceNode:
+		var res: Dictionary = col.apply_harvest(20 * harvest_mult, 2 if attacker.tool_tier_id == "bronze_tools" else 1)
+		var amt: int = int(res.get("amount", 0))
+		if amt > 0:
+			var r_type: String = str(res["resource"])
+			attacker.inventory[r_type] = int(attacker.inventory.get(r_type, 0)) + amt
+			attacker.push_player_state()
+			attacker.notify_toast.rpc_id(attacker.peer_id, "+%d %s" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type)])
+		if multiplayer.has_multiplayer_peer():
+			sync_resource_node.rpc(col.node_uid, col.depleted, col.hp)
+	elif col is Player:
+		if col.team != attacker.team and not col.is_dead:
+			apply_damage_to_player(col.peer_id, dmg, attacker.peer_id)
+	elif col is Structure:
+		if col.owner_team != attacker.team:
+			apply_damage_to_structure(col.struct_uid, struct_dmg)
+
+
+func server_handle_fire_bow(shooter: Player, origin: Vector3, dir: Vector3) -> void:
+	if not shooter.has_bow or int(shooter.inventory.get("arrows", 0)) <= 0:
+		return
+	shooter.inventory["arrows"] = int(shooter.inventory["arrows"]) - 1
+	shooter.push_player_state()
+	var dmg: int = int(TechTree.get_weapon_stats("light_bow")["damage"])
+	if multiplayer.has_multiplayer_peer():
+		spawn_arrow_visual.rpc(origin, dir, shooter.peer_id, shooter.team, dmg)
+	else:
+		spawn_arrow_visual(origin, dir, shooter.peer_id, shooter.team, dmg)
+
+
+@rpc("authority", "call_local", "reliable")
+func spawn_arrow_visual(origin: Vector3, dir: Vector3, shooter_pid: int, shooter_team: int, dmg: int) -> void:
+	var arrow := ArrowProjectile.new()
+	_projectiles_root.add_child(arrow)
+	var is_auth := (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
+	arrow.setup(origin, dir, shooter_pid, shooter_team, dmg, is_auth)
+	if is_auth:
+		arrow.on_hit_player_cb = apply_damage_to_player
+		arrow.on_hit_structure_cb = apply_damage_to_structure
+
+
+func server_handle_interact(p: Player) -> void:
+	var tn := get_nearest_territory_node(p.global_position, 4.4)
+	if not tn:
+		p.notify_toast.rpc_id(p.peer_id, "Move closer to a Territory Obelisk to claim.")
+		return
+	var res := tn.try_claim(p.team, p.inventory)
+	if not res["ok"]:
+		p.notify_toast.rpc_id(p.peer_id, res["reason"])
+		return
+	p.tech_points += 1
+	p.push_player_state()
+	var was_steal := int(res["prev_team"]) != GameConfig.TEAM_NONE
+	var msg := "%s %s %s!" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name]
+	if multiplayer.has_multiplayer_peer():
+		sync_territory_owner.rpc(tn.node_id, p.team, msg)
+	else:
+		sync_territory_owner(tn.node_id, p.team, msg)
+
+
+func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, yaw: float) -> void:
+	var res := try_place_structure(p.team, p.inventory, p.unlocked_techs, struct_id, pos, yaw)
+	if not res["ok"]:
+		p.notify_toast.rpc_id(p.peer_id, res["reason"])
+		return
+	p.push_player_state()
+	var s: Structure = res["structure"]
+	if multiplayer.has_multiplayer_peer():
+		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, pos, yaw, s.linked_node_id)
+
+
+func server_handle_smelt_bronze(p: Player) -> void:
+	var res := try_smelt_bronze(p.team, p.inventory, p.global_position)
+	p.notify_toast.rpc_id(p.peer_id, res["reason"])
+	if res["ok"]:
+		p.push_player_state()
+
+
+func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: int) -> void:
+	if not players.has(target_peer):
+		return
+	var target: Player = players[target_peer]
+	if target.is_dead:
+		return
+	var reduction := TechTree.get_armor_reduction(target.equipped_armor)
+	var final_dmg := maxi(1, int(round(float(raw_damage) * (1.0 - reduction))))
+	target.hp = maxi(0, target.hp - final_dmg)
+	if target.hp == 0:
+		target.is_dead = true
+		target.respawn_timer = GameConfig.RESPAWN_TIME_SEC
+		if players.has(attacker_peer):
+			var att: Player = players[attacker_peer]
+			att.tech_points += 1
+			att.push_player_state()
+			var feed := "%s eliminated %s (+1 TP)" % [att.player_name, target.player_name]
+			if multiplayer.has_multiplayer_peer():
+				push_event_feed.rpc(feed)
+			else:
+				push_event_feed(feed)
+	target.push_player_state()
+
+
+func apply_damage_to_structure(struct_uid: String, damage: int) -> bool:
+	if not structures.has(struct_uid):
+		return false
+	var s: Structure = structures[struct_uid]
+	var destroyed := s.apply_damage(damage)
+	if destroyed:
+		structures.erase(struct_uid)
+		s.queue_free()
+	if multiplayer.has_multiplayer_peer():
+		sync_structure_hp.rpc(struct_uid, s.hp if not destroyed else 0, destroyed)
+	return destroyed
+
+
+func _respawn_player(p: Player) -> void:
+	p.is_dead = false
+	p.hp = p.max_hp
+	p.stamina = 100.0
+	var spawn := GameConfig.get_spawn_position(p.team, p.peer_id)
+	p.global_position = spawn
+	if multiplayer.has_multiplayer_peer():
+		p.apply_respawn_teleport.rpc_id(p.peer_id, spawn)
+	p.push_player_state()
+
+
+func _broadcast_match_state() -> void:
+	var node_owners := {}
+	for nid in territory_nodes:
+		node_owners[nid] = territory_nodes[nid].owner_team
+	if multiplayer.has_multiplayer_peer():
+		sync_match_hud.rpc(scores, time_remaining, node_owners)
+
+
+# ==============================================================================
+# STATE SYNC RPCS TO CLIENTS
+# ==============================================================================
+
+@rpc("authority", "call_local", "reliable")
+func sync_resource_node(uid: String, is_depleted: bool, new_hp: int) -> void:
+	if resource_nodes.has(uid):
+		resource_nodes[uid].set_depleted_state(is_depleted, new_hp)
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_territory_owner(node_id: String, new_team: int, feed_msg: String) -> void:
+	if territory_nodes.has(node_id):
+		territory_nodes[node_id].set_owner_team(new_team)
+	if hud:
+		hud.add_event(feed_msg)
+		hud.refresh_match_bar(scores, time_remaining, territory_nodes)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_spawn_structure(uid: String, struct_id: String, team: int, pos: Vector3, yaw: float, node_id: String) -> void:
+	if not structures.has(uid):
+		_spawn_structure_local(uid, struct_id, team, pos, yaw, node_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func sync_structure_hp(uid: String, new_hp: int, destroyed: bool) -> void:
+	if not structures.has(uid):
+		return
+	var s: Structure = structures[uid]
+	if destroyed:
+		structures.erase(uid)
+		s.queue_free()
+	else:
+		s.set_hp_value(new_hp)
+
+
+@rpc("authority", "call_local", "unreliable")
+func sync_match_hud(new_scores: Dictionary, new_time: float, node_owners: Dictionary) -> void:
+	scores = new_scores.duplicate(true)
+	time_remaining = new_time
+	for nid in node_owners:
+		if territory_nodes.has(nid):
+			var t := int(node_owners[nid])
+			if territory_nodes[nid].owner_team != t:
+				territory_nodes[nid].set_owner_team(t)
+	if hud:
+		hud.refresh_match_bar(scores, time_remaining, territory_nodes)
+
+
+@rpc("authority", "call_local", "reliable")
+func push_event_feed(msg: String) -> void:
+	if hud:
+		hud.add_event(msg)
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_match_over(win_team: int, final_scores: Dictionary) -> void:
+	match_over = true
+	winner_team = win_team
+	scores = final_scores.duplicate(true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if hud:
+		hud.show_match_over(winner_team, scores)

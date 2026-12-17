@@ -1,0 +1,202 @@
+extends Node
+
+var _failures: Array[String] = []
+var _passed: int = 0
+
+
+func _ready() -> void:
+	call_deferred("_run_all")
+
+
+func _assert_true(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+		print("[PASS] ", label)
+	else:
+		_failures.append(label)
+		printerr("[FAIL] ", label)
+
+
+func _assert_eq(actual, expected, label: String) -> void:
+	if actual == expected:
+		_passed += 1
+		print("[PASS] ", label)
+	else:
+		var msg := "%s (expected=%s, actual=%s)" % [label, str(expected), str(actual)]
+		_failures.append(msg)
+		printerr("[FAIL] ", msg)
+
+
+func _run_all() -> void:
+	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
+	_test_tech_tree()
+	_test_glb_models()
+	await _test_world_territory_building_combat_scoring()
+
+	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
+	if _failures.is_empty():
+		get_tree().quit(0)
+	else:
+		for f in _failures:
+			printerr("FAILURE: ", f)
+		get_tree().quit(1)
+
+
+func _test_tech_tree() -> void:
+	_assert_eq(TechTree.ERAS.size(), 5, "TechTree defines all 5 Eras (Primitive -> Gunpowder)")
+	var era_names := TechTree.ERAS.map(func(e): return e["name"])
+	_assert_true(era_names[0].contains("Primitive") and era_names[4].contains("Gunpowder"), "Era 1 is Primitive and Era 5 is Gunpowder")
+
+	var unlocked := TechTree.get_starter_techs()
+	_assert_true(unlocked.has("stone_tools") and unlocked.has("wood_palisade"), "Starter techs unlocked by default")
+
+	# Reject missing prereq (bronze_spear requires bronze_smelter + spear)
+	var bad_prereq := TechTree.can_unlock("bronze_spear", unlocked, 5)
+	_assert_true(not bad_prereq["ok"], "Bronze Spear rejected without prerequisites")
+
+	# Reject insufficient TP
+	var bad_tp := TechTree.can_unlock("bronze_smelter", unlocked, 0)
+	_assert_true(not bad_tp["ok"], "Bronze Smelter rejected with 0 TP")
+
+	# Reject future Age 3 tech
+	var bad_age3 := TechTree.can_unlock("iron_smelting", ["stone_tools", "bronze_smelter"], 10)
+	_assert_true(not bad_age3["ok"], "Age 3 Iron Age tech marked planned/locked in v1")
+
+	# Valid Era 1 -> Era 2 chain
+	_assert_true(TechTree.can_unlock("spear", unlocked, 2)["ok"], "Spear unlock allowed with 2 TP")
+	unlocked.append("spear")
+	_assert_true(TechTree.can_unlock("bronze_smelter", unlocked, 1)["ok"], "Bronze Smelter unlock allowed with 1 TP")
+	unlocked.append("bronze_smelter")
+	_assert_true(TechTree.can_unlock("bronze_spear", unlocked, 1)["ok"], "Bronze Spear unlock allowed once prereqs met")
+
+
+func _test_glb_models() -> void:
+	var expected_models: Array[String] = [
+		"player_character.glb",
+		"fp_stone_axe.glb",
+		"fp_spear.glb",
+		"fp_bow.glb",
+		"hide_cache.glb",
+		"smelter.glb",
+		"tree_node.glb",
+		"stone_node.glb",
+		"copper_node.glb",
+		"tin_node.glb",
+		"territory_node.glb",
+		"wall_wood.glb",
+		"wall_bronze_stone.glb",
+	]
+	for m: String in expected_models:
+		var path: String = "res://assets/models/" + m
+		var ok := ResourceLoader.exists(path)
+		_assert_true(ok, "GLB exists: " + m)
+		if ok:
+			var packed := load(path) as PackedScene
+			var inst := packed.instantiate() if packed else null
+			var has_mesh := _contains_mesh(inst)
+			_assert_true(inst != null and has_mesh, "GLB instantiates with MeshInstance3D: " + m)
+			if inst:
+				inst.queue_free()
+
+
+func _contains_mesh(n: Node) -> bool:
+	if n == null:
+		return false
+	if n is MeshInstance3D and n.mesh != null and n.mesh.get_surface_count() > 0:
+		return true
+	for c in n.get_children():
+		if _contains_mesh(c):
+			return true
+	return false
+
+
+func _test_world_territory_building_combat_scoring() -> void:
+	var world_scene := load("res://scenes/world.tscn") as PackedScene
+	var world: World = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+
+	_assert_eq(world.territory_nodes.size(), 5, "World initializes exactly 5 strategic TerritoryNodes")
+
+	# 1. Territory Node claim & 2x steal rule
+	var citadel: TerritoryNode = world.territory_nodes["citadel"] # 12 stone base
+	var red_inv := GameConfig.create_empty_inventory()
+	red_inv["stone"] = 11
+	var fail_claim := citadel.try_claim(GameConfig.TEAM_RED, red_inv)
+	_assert_true(not fail_claim["ok"], "Neutral node claim rejected with < base_cost (11 < 12)")
+
+	red_inv["stone"] = 12
+	var ok_claim := citadel.try_claim(GameConfig.TEAM_RED, red_inv)
+	_assert_true(ok_claim["ok"] and citadel.owner_team == GameConfig.TEAM_RED, "Neutral node claim succeeds at base_cost (12)")
+	_assert_eq(int(red_inv["stone"]), 0, "Neutral claim deducts exact base_cost")
+
+	var blue_inv := GameConfig.create_empty_inventory()
+	blue_inv["stone"] = 12
+	var fail_steal := citadel.try_claim(GameConfig.TEAM_BLUE, blue_inv)
+	_assert_true(not fail_steal["ok"], "Enemy steal rejected with only 1x base_cost (12 < 24)")
+
+	blue_inv["stone"] = 25
+	var ok_steal := citadel.try_claim(GameConfig.TEAM_BLUE, blue_inv)
+	_assert_true(ok_steal["ok"] and citadel.owner_team == GameConfig.TEAM_BLUE, "Enemy steal succeeds at 2x base_cost (24) and flips ownership")
+	_assert_eq(int(blue_inv["stone"]), 1, "Enemy steal deducts 2x base_cost (24)")
+
+	# 2. Perimeter building enforcement
+	var unlocked := ["stone_tools", "wood_palisade", "bronze_smelter", "reinforced_wall"]
+	blue_inv["wood"] = 20
+	blue_inv["stone"] = 20
+
+	var outside_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(25.0, 0.0, 0.0), 0.0)
+	_assert_true(not outside_res["ok"], "Building rejected outside 14m perimeter")
+
+	var enemy_node_res := world.try_place_structure(GameConfig.TEAM_RED, red_inv, unlocked, "wood_palisade", Vector3(6.0, 0.0, 0.0), 0.0)
+	_assert_true(not enemy_node_res["ok"], "Building rejected inside enemy-owned node perimeter")
+
+	var valid_wall := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(7.0, 0.0, 0.0), 0.0)
+	_assert_true(valid_wall["ok"], "Building succeeds inside allied 14m perimeter")
+	_assert_eq(int(blue_inv["wood"]), 14, "Building deducts 6 wood")
+
+	# 3. Smelting & Combat/Siege
+	var smelter_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "smelter", Vector3(-6.0, 0.0, 0.0), 0.0)
+	_assert_true(smelter_res["ok"], "Smelter placed inside allied 14m perimeter")
+
+	blue_inv["copper"] = 2
+	blue_inv["tin"] = 1
+	var smelt_far := world.try_smelt_bronze(GameConfig.TEAM_BLUE, blue_inv, Vector3(40.0, 0.0, 0.0))
+	_assert_true(not smelt_far["ok"], "Smelting rejected when far from allied Smelter")
+
+	var smelt_near := world.try_smelt_bronze(GameConfig.TEAM_BLUE, blue_inv, Vector3(-5.0, 0.0, 0.0))
+	_assert_true(smelt_near["ok"] and int(blue_inv["bronze"]) == 2, "Smelting 2 Copper + 1 Tin -> 2 Bronze succeeds near Smelter")
+
+	var wall_uid: String = valid_wall["uid"]
+	_assert_true(not world.apply_damage_to_structure(wall_uid, 100), "Wood Palisade survives 100 damage (180 max HP)")
+	_assert_true(world.apply_damage_to_structure(wall_uid, 100), "Wood Palisade destroyed when HP hits 0")
+
+	var target_p: Player = world.players[1]
+	target_p.equipped_armor = "bronze_armor" # 50% reduction
+	target_p.hp = 100
+	world.apply_damage_to_player(1, 40, 1)
+	_assert_eq(target_p.hp, 80, "Bronze Armor reduces 40 raw damage to 20 (50% mitigation)")
+
+	# 4. Scoring & Win Condition (Point Cap + Timer Expiry)
+	world.point_cap = 3
+	world.scores = {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
+	world.match_over = false
+	world.winner_team = GameConfig.TEAM_NONE
+	# Blue currently owns citadel (1 node -> +1 pt/sec)
+	world.step_scoring_tick(1.0)
+	_assert_eq(int(world.scores[GameConfig.TEAM_BLUE]), 1, "1 owned node awards +1 point per second")
+	world.step_scoring_tick(1.0)
+	world.step_scoring_tick(1.0)
+	_assert_true(world.match_over and world.winner_team == GameConfig.TEAM_BLUE, "Reaching point_cap ends match with owning team as winner")
+
+	# Timer expiry win check
+	world.point_cap = 500
+	world.match_over = false
+	world.winner_team = GameConfig.TEAM_NONE
+	world.scores = {GameConfig.TEAM_RED: 45, GameConfig.TEAM_BLUE: 30}
+	world.time_remaining = 0.5
+	world.step_scoring_tick(1.0)
+	_assert_true(world.match_over and world.winner_team == GameConfig.TEAM_RED, "Timer expiry awards win to higher-scoring team")
+
+	world.queue_free()
+	await get_tree().process_frame

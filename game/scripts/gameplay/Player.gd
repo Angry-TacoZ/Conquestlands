@@ -1,0 +1,600 @@
+extends CharacterBody3D
+class_name Player
+
+const MOVE_SPEED: float = 6.8
+const SPRINT_SPEED: float = 10.2
+const JUMP_VELOCITY: float = 5.2
+const GRAVITY: float = 14.5
+const MOUSE_SENSITIVITY: float = 0.0022
+
+var peer_id: int = 1
+var player_name: String = "Survivor"
+var team: int = GameConfig.TEAM_RED
+
+var hp: int = 100
+var max_hp: int = 100
+var stamina: float = 100.0
+var is_dead: bool = false
+var respawn_timer: float = 0.0
+
+var inventory: Dictionary = {}
+var tech_points: int = GameConfig.STARTING_TECH_POINTS
+var unlocked_techs: Array[String] = []
+var equipped_armor: String = "none"
+var tool_tier_id: String = "stone_tools"
+var spear_tier_id: String = ""
+var has_bow: bool = false
+
+var active_slot: int = 0 # 0:Tool, 1:Spear, 2:Bow, 3:Wall, 4:Smelter
+var wall_variant: String = "wood_palisade"
+var build_yaw: float = 0.0
+
+var _pitch: float = 0.0
+var _attack_cooldown: float = 0.0
+var _swing_anim: float = 0.0
+var _net_send_accum: float = 0.0
+var _target_pos: Vector3 = Vector3.ZERO
+var _target_yaw: float = 0.0
+var _target_pitch: float = 0.0
+
+var _head: Node3D
+var _camera: Camera3D
+var _vm_pivot: Node3D
+var _vm_axe: Node3D
+var _vm_spear: Node3D
+var _vm_bow: Node3D
+var _tp_root: Node3D
+var _nameplate: Label3D
+var _ghost_root: Node3D
+var _ghost_mesh: Node3D
+var _ghost_mat: StandardMaterial3D
+var _ghost_type: String = ""
+
+var world_ref: Node = null
+
+
+func _ready() -> void:
+	collision_layer = 2 # Layer 2
+	collision_mask = 31 # Layers 1..5
+	if inventory.is_empty():
+		inventory = GameConfig.create_empty_inventory()
+	if unlocked_techs.is_empty():
+		unlocked_techs = TechTree.get_starter_techs()
+	_build_rig()
+	_update_local_or_remote_setup()
+
+
+func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world: Node) -> void:
+	peer_id = p_id
+	player_name = p_name
+	team = p_team
+	world_ref = world
+	global_position = spawn_pos
+	_target_pos = spawn_pos
+	inventory = GameConfig.create_empty_inventory()
+	tech_points = GameConfig.STARTING_TECH_POINTS
+	unlocked_techs = TechTree.get_starter_techs()
+	equipped_armor = "none"
+	tool_tier_id = "stone_tools"
+	spear_tier_id = ""
+	has_bow = false
+	hp = max_hp
+	stamina = 100.0
+	is_dead = false
+	if is_inside_tree():
+		_update_local_or_remote_setup()
+
+
+func is_local_player() -> bool:
+	if not multiplayer.has_multiplayer_peer():
+		return peer_id == 1
+	return peer_id == multiplayer.get_unique_id()
+
+
+func _build_rig() -> void:
+	var col := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.42
+	cap.height = 1.78
+	col.shape = cap
+	col.position = Vector3(0, 0.89, 0)
+	add_child(col)
+
+	_head = Node3D.new()
+	_head.position = Vector3(0, 1.58, 0)
+	add_child(_head)
+
+	_camera = Camera3D.new()
+	_camera.fov = 75.0
+	_camera.near = 0.06
+	_camera.far = 260.0
+	# See Layer 1 (world/props) and Layer 3 (first-person viewmodels), hide Layer 2 (own 3rd-person body)
+	_camera.cull_mask = 5
+	_head.add_child(_camera)
+
+	_vm_pivot = Node3D.new()
+	_vm_pivot.position = Vector3(0.30, -0.26, -0.45)
+	_camera.add_child(_vm_pivot)
+
+	_vm_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.0, -0.15, -0.05), Vector3(0.0, 0.15, 0.0))
+	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.05, -0.08, 0.25), Vector3(0.05, 0.05, 0.0))
+	_vm_bow = _load_viewmodel("res://assets/models/fp_bow.glb", Vector3(-0.08, -0.04, -0.10), Vector3(0.0, 0.08, 0.0))
+
+	# Third-person body (Layer 2)
+	_tp_root = Node3D.new()
+	add_child(_tp_root)
+	var tp_path := "res://assets/models/player_character.glb"
+	if ResourceLoader.exists(tp_path):
+		var packed := load(tp_path) as PackedScene
+		if packed:
+			var inst := packed.instantiate()
+			_tp_root.add_child(inst)
+	var team_badge := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(0.52, 0.16, 0.30)
+	team_badge.mesh = box
+	team_badge.position = Vector3(0, 1.38, 0)
+	var badge_mat := StandardMaterial3D.new()
+	badge_mat.albedo_color = GameConfig.get_team_color(team)
+	badge_mat.emission_enabled = true
+	badge_mat.emission = badge_mat.albedo_color
+	badge_mat.emission_energy_multiplier = 0.7
+	team_badge.material_override = badge_mat
+	_tp_root.add_child(team_badge)
+
+	_nameplate = Label3D.new()
+	_nameplate.position = Vector3(0, 2.05, 0)
+	_nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_nameplate.font_size = 36
+	_nameplate.outline_size = 6
+	_tp_root.add_child(_nameplate)
+
+	_set_layer_recursive(_tp_root, 2)
+
+	# Build ghost preview in world space
+	_ghost_root = Node3D.new()
+	_ghost_root.visible = false
+	_ghost_mat = StandardMaterial3D.new()
+	_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_mat.albedo_color = Color(0.2, 0.9, 0.35, 0.45)
+	_ghost_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	add_child(_ghost_root)
+	_ghost_root.top_level = true
+
+
+func _load_viewmodel(path: String, offset: Vector3, rot: Vector3) -> Node3D:
+	var holder := Node3D.new()
+	holder.position = offset
+	holder.rotation = rot
+	if ResourceLoader.exists(path):
+		var packed := load(path) as PackedScene
+		if packed:
+			var inst := packed.instantiate()
+			holder.add_child(inst)
+	_set_layer_recursive(holder, 4) # Layer 3
+	_vm_pivot.add_child(holder)
+	return holder
+
+
+func _set_layer_recursive(node: Node, mask: int) -> void:
+	if node is VisualInstance3D:
+		node.layers = mask
+	for child in node.get_children():
+		_set_layer_recursive(child, mask)
+
+
+func _update_local_or_remote_setup() -> void:
+	var local := is_local_player()
+	if _camera:
+		_camera.current = local and not NetworkManager.autotest_mp
+	if _vm_pivot:
+		_vm_pivot.visible = local
+	if _nameplate:
+		_nameplate.text = player_name
+		_nameplate.modulate = GameConfig.get_team_color(team).lightened(0.2)
+	_refresh_viewmodel_visibility()
+
+
+func _refresh_viewmodel_visibility() -> void:
+	if not _vm_pivot:
+		return
+	_vm_axe.visible = (active_slot == 0) and not is_dead
+	_vm_spear.visible = (active_slot == 1) and (spear_tier_id != "") and not is_dead
+	_vm_bow.visible = (active_slot == 2) and has_bow and not is_dead
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_local_player() or is_dead or NetworkManager.autotest_mp:
+		return
+	if world_ref and world_ref.is_ui_blocking_input():
+		return
+
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		rotate_y(-event.relative.x * MOUSE_SENSITIVITY)
+		_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY, -1.38, 1.38)
+		_head.rotation.x = _pitch
+		return
+
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.is_action_pressed("slot_1"):
+			_select_slot(0)
+		elif event.is_action_pressed("slot_2"):
+			_select_slot(1)
+		elif event.is_action_pressed("slot_3"):
+			_select_slot(2)
+		elif event.is_action_pressed("slot_4"):
+			if active_slot == 3 and unlocked_techs.has("reinforced_wall"):
+				wall_variant = "reinforced_wall" if wall_variant == "wood_palisade" else "wood_palisade"
+			_select_slot(3)
+		elif event.is_action_pressed("slot_5"):
+			_select_slot(4)
+		elif event.is_action_pressed("toggle_build"):
+			if active_slot == 3 and unlocked_techs.has("reinforced_wall"):
+				wall_variant = "reinforced_wall" if wall_variant == "wood_palisade" else "wood_palisade"
+			else:
+				_select_slot(3)
+		elif event.is_action_pressed("rotate_build"):
+			build_yaw = wrapf(build_yaw + PI * 0.25, 0.0, TAU)
+		elif event.is_action_pressed("interact"):
+			request_interact.rpc_id(1)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			return
+		_perform_primary_action()
+
+
+func _select_slot(slot: int) -> void:
+	active_slot = clampi(slot, 0, 4)
+	_refresh_viewmodel_visibility()
+	if world_ref and world_ref.hud:
+		world_ref.hud.refresh_hotbar(self)
+
+
+func get_active_build_structure_id() -> String:
+	if active_slot == 3:
+		return wall_variant
+	if active_slot == 4:
+		return "smelter"
+	return ""
+
+
+func _perform_primary_action() -> void:
+	if _attack_cooldown > 0.0 or is_dead:
+		return
+	var build_id := get_active_build_structure_id()
+	if build_id != "":
+		var placement := _compute_build_placement(build_id)
+		if placement["valid"]:
+			request_place_structure.rpc_id(1, build_id, placement["pos"], build_yaw)
+			_attack_cooldown = 0.25
+		elif world_ref and world_ref.hud:
+			world_ref.hud.show_toast(placement["reason"])
+		return
+
+	if active_slot == 2:
+		if not has_bow:
+			if world_ref and world_ref.hud:
+				world_ref.hud.show_toast("Unlock & craft Light Bow first (T -> C).")
+			return
+		if int(inventory.get("arrows", 0)) <= 0:
+			if world_ref and world_ref.hud:
+				world_ref.hud.show_toast("Out of arrows! Craft Arrows in [C].")
+			return
+		_attack_cooldown = float(TechTree.get_weapon_stats("light_bow")["cooldown"])
+		_swing_anim = 1.0
+		var origin := _camera.global_position + (-_camera.global_transform.basis.z * 0.6)
+		var dir := -_camera.global_transform.basis.z
+		request_fire_bow.rpc_id(1, origin, dir)
+		return
+
+	var weapon_id := tool_tier_id
+	if active_slot == 1:
+		if spear_tier_id == "":
+			if world_ref and world_ref.hud:
+				world_ref.hud.show_toast("Craft a Stone or Bronze Spear first (T -> C).")
+			return
+		weapon_id = spear_tier_id
+
+	var stats := TechTree.get_weapon_stats(weapon_id)
+	_attack_cooldown = float(stats["cooldown"])
+	_swing_anim = 1.0
+	var cam_pos := _camera.global_position
+	var cam_dir := -_camera.global_transform.basis.z
+	request_melee_or_harvest.rpc_id(1, cam_pos, cam_dir, weapon_id)
+
+
+func _compute_build_placement(struct_id: String) -> Dictionary:
+	var cam_pos := _camera.global_position
+	var cam_dir := -_camera.global_transform.basis.z
+	var space := get_world_3d().direct_space_state
+	var ray_end := cam_pos + cam_dir * 9.5
+	var query := PhysicsRayQueryParameters3D.create(cam_pos, ray_end, 1 | 16)
+	query.exclude = [get_rid()]
+	var hit := space.intersect_ray(query)
+	var pos: Vector3
+	if not hit.is_empty():
+		pos = hit["position"]
+		pos.y = 0.0
+	else:
+		var flat_dir := Vector3(cam_dir.x, 0.0, cam_dir.z).normalized()
+		if flat_dir.length_squared() < 0.01:
+			flat_dir = -global_transform.basis.z
+		pos = global_position + flat_dir * 5.0
+		pos.y = 0.0
+
+	if world_ref:
+		var check: Dictionary = world_ref.validate_structure_placement(team, inventory, unlocked_techs, struct_id, pos)
+		check["pos"] = pos
+		return check
+	return {"valid": false, "pos": pos, "reason": "No world."}
+
+
+func _physics_process(delta: float) -> void:
+	if _attack_cooldown > 0.0:
+		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+
+	if _swing_anim > 0.0:
+		_swing_anim = maxf(0.0, _swing_anim - delta * 5.5)
+		if _vm_pivot:
+			var swing_angle := sin(_swing_anim * PI) * 0.75
+			_vm_pivot.rotation.x = -swing_angle
+			_vm_pivot.position.z = -0.45 - sin(_swing_anim * PI) * 0.14
+
+	if is_local_player():
+		_process_local_movement(delta)
+		_update_build_ghost()
+	else:
+		global_position = global_position.lerp(_target_pos, minf(1.0, delta * 14.0))
+		rotation.y = lerp_angle(rotation.y, _target_yaw, minf(1.0, delta * 14.0))
+		if _head:
+			_head.rotation.x = lerpf(_head.rotation.x, _target_pitch, minf(1.0, delta * 14.0))
+
+
+func _process_local_movement(delta: float) -> void:
+	if is_dead:
+		velocity = Vector3.ZERO
+		return
+	var ui_blocked: bool = world_ref != null and bool(world_ref.is_ui_blocking_input())
+	var input_dir := Vector2.ZERO
+	if not ui_blocked and not NetworkManager.autotest_mp:
+		input_dir = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+
+	var wish_dir := (global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
+	var sprinting: bool = Input.is_action_pressed("sprint") and wish_dir.length_squared() > 0.1 and stamina > 4.0 and not ui_blocked
+	var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
+	if sprinting:
+		stamina = maxf(0.0, stamina - 22.0 * delta)
+	else:
+		stamina = minf(100.0, stamina + 16.0 * delta)
+
+	velocity.x = wish_dir.x * speed
+	velocity.z = wish_dir.z * speed
+	if not is_on_floor():
+		velocity.y -= GRAVITY * delta
+	elif not ui_blocked and not NetworkManager.autotest_mp and Input.is_action_just_pressed("jump"):
+		velocity.y = JUMP_VELOCITY
+
+	move_and_slide()
+	global_position.x = clampf(global_position.x, -GameConfig.ARENA_HALF_EXTENT + 1.5, GameConfig.ARENA_HALF_EXTENT - 1.5)
+	global_position.z = clampf(global_position.z, -GameConfig.ARENA_HALF_EXTENT + 1.5, GameConfig.ARENA_HALF_EXTENT - 1.5)
+
+	if multiplayer.has_multiplayer_peer():
+		_net_send_accum += delta
+		if _net_send_accum >= 0.05:
+			_net_send_accum = 0.0
+			sync_transform.rpc(global_position, rotation.y, _pitch)
+
+
+func _update_build_ghost() -> void:
+	if not _ghost_root:
+		return
+	var build_id := get_active_build_structure_id()
+	if build_id == "" or is_dead or (world_ref and world_ref.is_ui_blocking_input()):
+		_ghost_root.visible = false
+		return
+
+	if _ghost_type != build_id:
+		_ghost_type = build_id
+		if _ghost_mesh:
+			_ghost_mesh.queue_free()
+		var stats := TechTree.get_structure_stats(build_id)
+		var model_path: String = str(stats.get("model", ""))
+		if ResourceLoader.exists(model_path):
+			var packed := load(model_path) as PackedScene
+			if packed:
+				_ghost_mesh = packed.instantiate()
+				_ghost_root.add_child(_ghost_mesh)
+				_apply_ghost_material(_ghost_mesh)
+
+	var placement := _compute_build_placement(build_id)
+	_ghost_root.visible = true
+	_ghost_root.global_position = placement["pos"]
+	_ghost_root.rotation.y = build_yaw
+	if placement["valid"]:
+		_ghost_mat.albedo_color = Color(0.22, 0.92, 0.42, 0.45)
+	else:
+		_ghost_mat.albedo_color = Color(0.95, 0.25, 0.22, 0.45)
+
+
+func _apply_ghost_material(node: Node) -> void:
+	if node is MeshInstance3D:
+		node.material_override = _ghost_mat
+		node.layers = 4
+	for child in node.get_children():
+		_apply_ghost_material(child)
+
+
+# ==============================================================================
+# AUTHORITATIVE RPCS
+# ==============================================================================
+
+func _sender_matches_owner() -> bool:
+	if not multiplayer.has_multiplayer_peer():
+		return true
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	return sender == peer_id
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func sync_transform(pos: Vector3, yaw: float, pitch_val: float) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != peer_id:
+		return
+	_target_pos = pos
+	_target_yaw = yaw
+	_target_pitch = pitch_val
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_melee_or_harvest(cam_pos: Vector3, cam_dir: Vector3, weapon_id: String) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if world_ref:
+		world_ref.server_handle_melee(self, cam_pos, cam_dir, weapon_id)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_fire_bow(origin: Vector3, dir: Vector3) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if world_ref:
+		world_ref.server_handle_fire_bow(self, origin, dir)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_interact() -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if world_ref:
+		world_ref.server_handle_interact(self)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_place_structure(struct_id: String, pos: Vector3, yaw: float) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if world_ref:
+		world_ref.server_handle_place_structure(self, struct_id, pos, yaw)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_unlock_tech(tech_id: String) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner():
+		return
+	var res := TechTree.can_unlock(tech_id, unlocked_techs, tech_points)
+	if not res["ok"]:
+		notify_toast.rpc_id(peer_id, res["reason"])
+		return
+	var cost: int = int(TechTree.TECHS[tech_id]["cost_tp"])
+	tech_points -= cost
+	unlocked_techs.append(tech_id)
+	push_player_state()
+	notify_toast.rpc_id(peer_id, "Unlocked: %s" % TechTree.TECHS[tech_id]["name"])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_craft_item(item_id: String) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	var recipe := TechTree.get_crafting_recipe(item_id)
+	if recipe.is_empty():
+		return
+	var req_tech := str(recipe.get("tech", ""))
+	if req_tech != "" and not unlocked_techs.has(req_tech):
+		notify_toast.rpc_id(peer_id, "Unlock tech first in [T].")
+		return
+	var cost: Dictionary = recipe.get("cost", {})
+	if not TechTree.can_afford(inventory, cost):
+		notify_toast.rpc_id(peer_id, "Not enough resources.")
+		return
+	TechTree.deduct_cost(inventory, cost)
+
+	match item_id:
+		"spear":
+			if spear_tier_id == "":
+				spear_tier_id = "spear"
+		"bronze_spear":
+			spear_tier_id = "bronze_spear"
+		"bronze_tools":
+			tool_tier_id = "bronze_tools"
+		"light_bow":
+			has_bow = true
+			inventory["arrows"] = int(inventory.get("arrows", 0)) + 8
+		"arrows":
+			inventory["arrows"] = int(inventory.get("arrows", 0)) + int(recipe.get("grant_arrows", 6))
+		"hide_armor", "reinforced_leather", "bronze_armor":
+			equipped_armor = item_id
+
+	push_player_state()
+	notify_toast.rpc_id(peer_id, "Crafted: %s" % recipe["name"])
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_smelt_bronze() -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if world_ref:
+		world_ref.server_handle_smelt_bronze(self)
+
+
+func push_player_state() -> void:
+	if not multiplayer.has_multiplayer_peer():
+		return
+	sync_player_state.rpc_id(
+		peer_id,
+		hp,
+		is_dead,
+		inventory,
+		tech_points,
+		unlocked_techs,
+		equipped_armor,
+		tool_tier_id,
+		spear_tier_id,
+		has_bow
+	)
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_player_state(
+	p_hp: int,
+	p_dead: bool,
+	p_inv: Dictionary,
+	p_tp: int,
+	p_techs: Array,
+	p_armor: String,
+	p_tool: String,
+	p_spear: String,
+	p_bow: bool
+) -> void:
+	hp = p_hp
+	is_dead = p_dead
+	inventory = p_inv.duplicate(true)
+	tech_points = p_tp
+	unlocked_techs.clear()
+	for t in p_techs:
+		unlocked_techs.append(str(t))
+	equipped_armor = p_armor
+	tool_tier_id = p_tool
+	spear_tier_id = p_spear
+	has_bow = p_bow
+	_refresh_viewmodel_visibility()
+	if _tp_root:
+		_tp_root.visible = not is_dead
+	if world_ref and world_ref.hud and is_local_player():
+		world_ref.hud.refresh_player(self)
+
+
+@rpc("authority", "call_local", "reliable")
+func apply_respawn_teleport(pos: Vector3) -> void:
+	global_position = pos
+	_target_pos = pos
+	velocity = Vector3.ZERO
+
+
+@rpc("authority", "call_local", "reliable")
+func notify_toast(msg: String) -> void:
+	if world_ref and world_ref.hud and is_local_player():
+		world_ref.hud.show_toast(msg)

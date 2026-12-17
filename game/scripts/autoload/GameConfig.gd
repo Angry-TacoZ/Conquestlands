@@ -1,0 +1,110 @@
+extends Node
+
+const DEFAULT_PORT: int = 7777
+const MAX_PLAYERS: int = 4
+
+const NODE_PERIMETER_RADIUS: float = 14.0
+const NODE_CORE_EXCLUSION_RADIUS: float = 2.6
+const ARENA_HALF_EXTENT: float = 78.0
+
+const TEAM_NONE: int = 0
+const TEAM_RED: int = 1
+const TEAM_BLUE: int = 2
+
+const TEAM_NAMES := {
+	TEAM_NONE: "Neutral",
+	TEAM_RED: "Crimson",
+	TEAM_BLUE: "Cobalt",
+}
+
+const TEAM_COLORS := {
+	TEAM_NONE: Color(0.75, 0.78, 0.84, 1.0),
+	TEAM_RED: Color(0.88, 0.25, 0.22, 1.0),
+	TEAM_BLUE: Color(0.22, 0.52, 0.92, 1.0),
+}
+
+const DEFAULT_POINT_CAP: int = 300
+const DEFAULT_MATCH_DURATION_SEC: float = 600.0
+const RESPAWN_TIME_SEC: float = 5.0
+const SMELTER_INTERACT_RADIUS: float = 6.0
+
+const RESOURCE_LABELS := {
+	"wood": "Wood",
+	"stone": "Stone",
+	"hide": "Hide",
+	"copper": "Copper",
+	"tin": "Tin",
+	"bronze": "Bronze",
+	"arrows": "Arrows",
+}
+
+const NODE_DEFINITIONS: Array[Dictionary] = [
+	{
+		"id": "citadel",
+		"name": "Central Citadel",
+		"pos": Vector3(0.0, 0.0, 0.0),
+		"resource": "stone",
+		"base_cost": 12,
+	},
+	{
+		"id": "timber_ridge",
+		"name": "Timber Ridge",
+		"pos": Vector3(0.0, 0.0, -44.0),
+		"resource": "wood",
+		"base_cost": 12,
+	},
+	{
+		"id": "quarry_basin",
+		"name": "Quarry Basin",
+		"pos": Vector3(0.0, 0.0, 44.0),
+		"resource": "stone",
+		"base_cost": 10,
+	},
+	{
+		"id": "west_outpost",
+		"name": "West Outpost",
+		"pos": Vector3(-42.0, 0.0, 0.0),
+		"resource": "wood",
+		"base_cost": 8,
+	},
+	{
+		"id": "east_outpost",
+		"name": "East Outpost",
+		"pos": Vector3(42.0, 0.0, 0.0),
+		"resource": "wood",
+		"base_cost": 8,
+	},
+]
+
+const STARTING_INVENTORY := {
+	"wood": 0,
+	"stone": 0,
+	"hide": 0,
+	"copper": 0,
+	"tin": 0,
+	"bronze": 0,
+	"arrows": 0,
+}
+
+const STARTING_TECH_POINTS: int = 2
+
+
+static func create_empty_inventory() -> Dictionary:
+	return STARTING_INVENTORY.duplicate(true)
+
+
+static func get_team_name(team: int) -> String:
+	return TEAM_NAMES.get(team, "Neutral")
+
+
+static func get_team_color(team: int) -> Color:
+	return TEAM_COLORS.get(team, Color.WHITE)
+
+
+static func get_spawn_position(team: int, index_in_team: int = 0) -> Vector3:
+	var z_offset: float = -4.0 if (index_in_team % 2 == 0) else 4.0
+	if team == TEAM_RED:
+		return Vector3(-66.0, 0.2, z_offset)
+	elif team == TEAM_BLUE:
+		return Vector3(66.0, 0.2, z_offset)
+	return Vector3(0.0, 0.2, z_offset)
