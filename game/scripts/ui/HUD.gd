@@ -29,6 +29,10 @@ var _end_panel: PanelContainer
 var _end_title_lbl: Label
 var _end_scores_lbl: Label
 var _pause_panel: PanelContainer
+var _sfx_slider: HSlider
+var _sfx_pct_lbl: Label
+var _mus_slider: HSlider
+var _mus_pct_lbl: Label
 
 
 func _ready() -> void:
@@ -66,6 +70,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pause_panel.visible = false
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			else:
+				_sync_pause_audio_sliders()
 				_pause_panel.visible = true
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -292,38 +297,53 @@ func _build_hud() -> void:
 	end_vb.add_child(back_btn)
 
 	# --- PAUSE MODAL (Esc) ---
-	_pause_panel = _make_modal("PAUSED", Vector2(380, 290))
+	_pause_panel = _make_modal("PAUSED", Vector2(400, 300))
 	var pause_vb: VBoxContainer = _pause_panel.get_child(0)
 
 	var sfx_row := HBoxContainer.new()
+	sfx_row.add_theme_constant_override("separation", 8)
 	pause_vb.add_child(sfx_row)
 	var sfx_lbl := Label.new()
 	sfx_lbl.text = "SFX Volume"
-	sfx_lbl.custom_minimum_size = Vector2(115, 0)
+	sfx_lbl.custom_minimum_size = Vector2(105, 0)
 	sfx_row.add_child(sfx_lbl)
-	var sfx_slider := HSlider.new()
-	sfx_slider.min_value = 0.0
-	sfx_slider.max_value = 1.0
-	sfx_slider.step = 0.05
-	sfx_slider.value = AudioManager.sfx_volume
-	sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sfx_slider.value_changed.connect(func(val: float): AudioManager.set_sfx_volume(val))
-	sfx_row.add_child(sfx_slider)
+	_sfx_slider = HSlider.new()
+	_sfx_slider.min_value = 0.0
+	_sfx_slider.max_value = 1.0
+	_sfx_slider.step = 0.05
+	_sfx_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sfx_slider.value_changed.connect(func(val: float):
+		AudioManager.set_sfx_volume(val)
+		if _sfx_pct_lbl:
+			_sfx_pct_lbl.text = "%d%%" % int(round(val * 100.0))
+	)
+	sfx_row.add_child(_sfx_slider)
+	_sfx_pct_lbl = Label.new()
+	_sfx_pct_lbl.custom_minimum_size = Vector2(44, 0)
+	sfx_row.add_child(_sfx_pct_lbl)
 
 	var mus_row := HBoxContainer.new()
+	mus_row.add_theme_constant_override("separation", 8)
 	pause_vb.add_child(mus_row)
 	var mus_lbl := Label.new()
 	mus_lbl.text = "Music Volume"
-	mus_lbl.custom_minimum_size = Vector2(115, 0)
+	mus_lbl.custom_minimum_size = Vector2(105, 0)
 	mus_row.add_child(mus_lbl)
-	var mus_slider := HSlider.new()
-	mus_slider.min_value = 0.0
-	mus_slider.max_value = 1.0
-	mus_slider.step = 0.05
-	mus_slider.value = AudioManager.music_volume
-	mus_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mus_slider.value_changed.connect(func(val: float): AudioManager.set_music_volume(val))
-	mus_row.add_child(mus_slider)
+	_mus_slider = HSlider.new()
+	_mus_slider.min_value = 0.0
+	_mus_slider.max_value = 1.0
+	_mus_slider.step = 0.05
+	_mus_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mus_slider.value_changed.connect(func(val: float):
+		AudioManager.set_music_volume(val)
+		if _mus_pct_lbl:
+			_mus_pct_lbl.text = "%d%%" % int(round(val * 100.0))
+	)
+	mus_row.add_child(_mus_slider)
+	_mus_pct_lbl = Label.new()
+	_mus_pct_lbl.custom_minimum_size = Vector2(44, 0)
+	mus_row.add_child(_mus_pct_lbl)
+	_sync_pause_audio_sliders()
 
 	var resume_btn := Button.new()
 	resume_btn.text = "Resume"
@@ -342,6 +362,17 @@ func _build_hud() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
 	pause_vb.add_child(quit_menu_btn)
+
+
+func _sync_pause_audio_sliders() -> void:
+	if _sfx_slider:
+		_sfx_slider.set_value_no_signal(AudioManager.sfx_volume)
+	if _sfx_pct_lbl:
+		_sfx_pct_lbl.text = "%d%%" % int(round(AudioManager.sfx_volume * 100.0))
+	if _mus_slider:
+		_mus_slider.set_value_no_signal(AudioManager.music_volume)
+	if _mus_pct_lbl:
+		_mus_pct_lbl.text = "%d%%" % int(round(AudioManager.music_volume * 100.0))
 
 
 func _make_modal(title_txt: String, modal_size: Vector2) -> PanelContainer:

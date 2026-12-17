@@ -20,6 +20,10 @@ var _start_btn: Button
 var _leave_btn: Button
 var _solo_team_opt: OptionButton
 var _solo_btn: Button
+var _music_slider: HSlider
+var _music_pct_lbl: Label
+var _sfx_slider: HSlider
+var _sfx_pct_lbl: Label
 
 
 func _ready() -> void:
@@ -28,6 +32,8 @@ func _ready() -> void:
 	NetworkManager.lobby_updated.connect(_refresh_lobby)
 	NetworkManager.connection_failed.connect(_on_conn_failed)
 	NetworkManager.connection_succeeded.connect(_on_conn_ok)
+	AudioManager.volumes_changed.connect(_on_audio_volumes_changed)
+	_on_audio_volumes_changed(AudioManager.sfx_volume, AudioManager.music_volume)
 	_refresh_lobby()
 	if not NetworkManager.autotest_mp:
 		AudioManager.play_music("menu_theme")
@@ -205,6 +211,64 @@ func _build_ui() -> void:
 	_status_label.text = "Not connected. Host or Join a match."
 	lobby_panel.add_child(_status_label)
 
+	# Audio Mix bar (Music & SFX volume sliders)
+	var audio_panel := PanelContainer.new()
+	var audio_sb := StyleBoxFlat.new()
+	audio_sb.bg_color = Color(0.13, 0.14, 0.18, 1.0)
+	audio_sb.border_color = Color(0.32, 0.28, 0.22, 1.0)
+	audio_sb.set_border_width_all(2)
+	audio_sb.set_corner_radius_all(6)
+	audio_sb.set_content_margin_all(10)
+	audio_panel.add_theme_stylebox_override("panel", audio_sb)
+	root_vbox.add_child(audio_panel)
+
+	var audio_row := HBoxContainer.new()
+	audio_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	audio_row.add_theme_constant_override("separation", 16)
+	audio_panel.add_child(audio_row)
+
+	var audio_hdr := Label.new()
+	audio_hdr.text = "AUDIO MIX:"
+	audio_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	audio_row.add_child(audio_hdr)
+
+	var mus_lbl := Label.new()
+	mus_lbl.text = "Music"
+	audio_row.add_child(mus_lbl)
+
+	_music_slider = HSlider.new()
+	_music_slider.min_value = 0.0
+	_music_slider.max_value = 1.0
+	_music_slider.step = 0.05
+	_music_slider.custom_minimum_size = Vector2(160, 20)
+	_music_slider.value_changed.connect(func(val: float): AudioManager.set_music_volume(val))
+	audio_row.add_child(_music_slider)
+
+	_music_pct_lbl = Label.new()
+	_music_pct_lbl.custom_minimum_size = Vector2(44, 0)
+	audio_row.add_child(_music_pct_lbl)
+
+	var sfx_lbl := Label.new()
+	sfx_lbl.text = "SFX"
+	audio_row.add_child(sfx_lbl)
+
+	_sfx_slider = HSlider.new()
+	_sfx_slider.min_value = 0.0
+	_sfx_slider.max_value = 1.0
+	_sfx_slider.step = 0.05
+	_sfx_slider.custom_minimum_size = Vector2(160, 20)
+	_sfx_slider.value_changed.connect(func(val: float): AudioManager.set_sfx_volume(val))
+	audio_row.add_child(_sfx_slider)
+
+	_sfx_pct_lbl = Label.new()
+	_sfx_pct_lbl.custom_minimum_size = Vector2(44, 0)
+	audio_row.add_child(_sfx_pct_lbl)
+
+	var test_sfx_btn := Button.new()
+	test_sfx_btn.text = "Test SFX"
+	test_sfx_btn.pressed.connect(func(): AudioManager.play_sfx_2d("chop_wood", -2.0))
+	audio_row.add_child(test_sfx_btn)
+
 	# Bottom Rules / Controls footer
 	var footer := PanelContainer.new()
 	root_vbox.add_child(footer)
@@ -323,6 +387,17 @@ func _on_conn_ok() -> void:
 
 func _on_conn_failed(reason: String) -> void:
 	_status_label.text = reason
+
+
+func _on_audio_volumes_changed(sfx_vol: float, mus_vol: float) -> void:
+	if _sfx_slider:
+		_sfx_slider.set_value_no_signal(sfx_vol)
+	if _sfx_pct_lbl:
+		_sfx_pct_lbl.text = "%d%%" % int(round(sfx_vol * 100.0))
+	if _music_slider:
+		_music_slider.set_value_no_signal(mus_vol)
+	if _music_pct_lbl:
+		_music_pct_lbl.text = "%d%%" % int(round(mus_vol * 100.0))
 
 
 func _refresh_lobby() -> void:

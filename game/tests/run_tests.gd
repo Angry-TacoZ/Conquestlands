@@ -31,7 +31,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
-	_test_audio_manager()
+	await _test_audio_manager()
 	_test_solo_test_mode()
 	await _test_world_territory_building_combat_scoring()
 
@@ -52,16 +52,16 @@ func _test_audio_manager() -> void:
 
 	var orig_sfx := AudioManager.sfx_volume
 	var orig_mus := AudioManager.music_volume
-	AudioManager.set_sfx_volume(1.5)
+	AudioManager.set_sfx_volume(1.5, false)
 	_assert_eq(AudioManager.sfx_volume, 1.0, "set_sfx_volume clamps upper bound to 1.0")
-	AudioManager.set_sfx_volume(-0.4)
+	AudioManager.set_sfx_volume(-0.4, false)
 	_assert_eq(AudioManager.sfx_volume, 0.0, "set_sfx_volume clamps lower bound to 0.0")
-	AudioManager.set_music_volume(2.0)
+	AudioManager.set_music_volume(2.0, false)
 	_assert_eq(AudioManager.music_volume, 1.0, "set_music_volume clamps upper bound to 1.0")
-	AudioManager.set_music_volume(-1.0)
+	AudioManager.set_music_volume(-1.0, false)
 	_assert_eq(AudioManager.music_volume, 0.0, "set_music_volume clamps lower bound to 0.0")
-	AudioManager.set_sfx_volume(orig_sfx)
-	AudioManager.set_music_volume(orig_mus)
+	AudioManager.set_sfx_volume(orig_sfx, true)
+	AudioManager.set_music_volume(orig_mus, true)
 
 	AudioManager.play_sfx_2d("chop_wood")
 	AudioManager.play_sfx_3d("mine_ore", Vector3.ZERO)
@@ -87,6 +87,25 @@ func _test_audio_manager() -> void:
 	AudioManager.clear_combat_music()
 	_assert_true(not AudioManager.is_in_combat_music(), "clear_combat_music returns to out-of-combat state")
 	AudioManager.stop_music()
+
+	# MainMenu Audio Mix sliders test
+	var menu_scene := load("res://scenes/main_menu.tscn") as PackedScene
+	var menu: Control = menu_scene.instantiate()
+	get_tree().root.add_child(menu)
+	await get_tree().process_frame
+	var m_slider: HSlider = menu.get("_music_slider")
+	var s_slider: HSlider = menu.get("_sfx_slider")
+	_assert_true(m_slider != null and s_slider != null, "MainMenu exposes Music and SFX HSliders")
+	if m_slider and s_slider:
+		m_slider.value = 0.25
+		s_slider.value = 0.65
+		_assert_true(absf(AudioManager.music_volume - 0.25) < 0.01, "MainMenu Music slider updates AudioManager.music_volume")
+		_assert_true(absf(AudioManager.sfx_volume - 0.65) < 0.01, "MainMenu SFX slider updates AudioManager.sfx_volume")
+	AudioManager.set_sfx_volume(orig_sfx, true)
+	AudioManager.set_music_volume(orig_mus, true)
+	AudioManager.stop_music()
+	menu.queue_free()
+	await get_tree().process_frame
 
 
 func _test_solo_test_mode() -> void:

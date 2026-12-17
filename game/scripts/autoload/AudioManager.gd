@@ -1,5 +1,9 @@
 extends Node
 
+signal volumes_changed(sfx_vol: float, music_vol: float)
+
+const SETTINGS_PATH: String = "user://audio_settings.cfg"
+
 const SFX_IDS: Array[String] = [
 	"swing_whoosh",
 	"chop_wood",
@@ -31,6 +35,7 @@ var _combat_blend: float = 0.0
 
 
 func _ready() -> void:
+	_load_settings()
 	_load_sfx()
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "MusicPlayer"
@@ -78,13 +83,33 @@ func _apply_music_volumes() -> void:
 		_combat_player.volume_db = _to_db(music_volume * _combat_blend)
 
 
-func set_sfx_volume(v: float) -> void:
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
+		music_volume = clampf(float(cfg.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
+	cfg.save(SETTINGS_PATH)
+
+
+func set_sfx_volume(v: float, save: bool = true) -> void:
 	sfx_volume = clampf(v, 0.0, 1.0)
+	if save:
+		_save_settings()
+	volumes_changed.emit(sfx_volume, music_volume)
 
 
-func set_music_volume(v: float) -> void:
+func set_music_volume(v: float, save: bool = true) -> void:
 	music_volume = clampf(v, 0.0, 1.0)
 	_apply_music_volumes()
+	if save:
+		_save_settings()
+	volumes_changed.emit(sfx_volume, music_volume)
 
 
 func play_sfx_2d(sfx_id: String, volume_db: float = 0.0, pitch_jitter: float = 0.06) -> void:
