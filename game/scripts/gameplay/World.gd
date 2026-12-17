@@ -65,7 +65,7 @@ func _ready() -> void:
 		add_child(hud)
 		hud.bind_world(self)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		AudioManager.play_music("battle_theme")
+		AudioManager.play_music("explore_theme")
 
 
 func is_ui_blocking_input() -> bool:
@@ -449,7 +449,7 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			apply_damage_to_player(col.peer_id, dmg, attacker.peer_id)
 	elif col is Structure:
 		if col.owner_team != attacker.team:
-			apply_damage_to_structure(col.struct_uid, struct_dmg)
+			apply_damage_to_structure(col.struct_uid, struct_dmg, attacker.peer_id)
 
 
 func server_handle_fire_bow(shooter: Player, origin: Vector3, dir: Vector3) -> void:
@@ -488,6 +488,9 @@ func server_handle_interact(p: Player) -> void:
 	p.tech_points += 1
 	p.push_player_state()
 	var was_steal := int(res["prev_team"]) != GameConfig.TEAM_NONE
+	if was_steal:
+		_trigger_combat_for_peer(p.peer_id, 12.0)
+		_trigger_combat_for_team_near(int(res["prev_team"]), tn.global_position, 35.0, 12.0)
 	var msg := "%s %s %s!" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name]
 	if multiplayer.has_multiplayer_peer():
 		sync_territory_owner.rpc(tn.node_id, p.team, msg, was_steal)
@@ -525,6 +528,9 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 	var final_dmg := maxi(1, int(round(float(raw_damage) * (1.0 - reduction))))
 	target.hp = maxi(0, target.hp - final_dmg)
 	_emit_world_sfx("hit_flesh", target.global_position + Vector3(0, 1.1, 0), 0.0)
+	_trigger_combat_for_peer(target_peer, 12.0)
+	if attacker_peer > 0:
+		_trigger_combat_for_peer(attacker_peer, 12.0)
 	if target.hp == 0:
 		target.is_dead = true
 		target.respawn_timer = GameConfig.RESPAWN_TIME_SEC
@@ -540,11 +546,12 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 	target.push_player_state()
 
 
-func apply_damage_to_structure(struct_uid: String, damage: int) -> bool:
+func apply_damage_to_structure(struct_uid: String, damage: int, attacker_peer: int = 0) -> bool:
 	if not structures.has(struct_uid):
 		return false
 	var s: Structure = structures[struct_uid]
 	var s_pos := s.global_position + Vector3(0, 1.2, 0)
+	var def_team := s.owner_team
 	var destroyed := s.apply_damage(damage)
 	if destroyed:
 		structures.erase(struct_uid)
@@ -552,9 +559,33 @@ func apply_damage_to_structure(struct_uid: String, damage: int) -> bool:
 		_emit_world_sfx("structure_destroy", s_pos, 1.0)
 	else:
 		_emit_world_sfx("hit_structure", s_pos, -1.0)
+	if attacker_peer > 0:
+		_trigger_combat_for_peer(attacker_peer, 12.0)
+	_trigger_combat_for_team_near(def_team, s_pos, 28.0, 12.0)
 	if multiplayer.has_multiplayer_peer():
 		sync_structure_hp.rpc(struct_uid, s.hp if not destroyed else 0, destroyed)
 	return destroyed
+
+
+func _trigger_combat_for_peer(pid: int, duration_sec: float = 12.0) -> void:
+	if pid <= 0 or not players.has(pid):
+		return
+	if multiplayer.has_multiplayer_peer():
+		notify_combat_music.rpc_id(pid, duration_sec)
+	elif pid == 1:
+		notify_combat_music(duration_sec)
+
+
+func _trigger_combat_for_team_near(team_id: int, origin: Vector3, radius: float, duration_sec: float = 12.0) -> void:
+	for pid in players:
+		var p: Player = players[pid]
+		if p.team == team_id and not p.is_dead and p.global_position.distance_to(origin) <= radius:
+			_trigger_combat_for_peer(int(pid), duration_sec)
+
+
+@rpc("authority", "call_local", "reliable")
+func notify_combat_music(duration_sec: float = 12.0) -> void:
+	AudioManager.trigger_combat_music(duration_sec)
 
 
 func _respawn_player(p: Player) -> void:

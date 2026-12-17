@@ -285,6 +285,7 @@ func _perform_primary_action() -> void:
 			return
 		_attack_cooldown = float(TechTree.get_weapon_stats("light_bow")["cooldown"])
 		_swing_anim = 1.0
+		AudioManager.trigger_combat_music(12.0)
 		var origin := _camera.global_position + (-_camera.global_transform.basis.z * 0.6)
 		var dir := -_camera.global_transform.basis.z
 		request_fire_bow.rpc_id(1, origin, dir)
@@ -297,6 +298,7 @@ func _perform_primary_action() -> void:
 				world_ref.hud.show_toast("Craft a Stone or Bronze Spear first (T -> C).")
 			return
 		weapon_id = spear_tier_id
+		AudioManager.trigger_combat_music(12.0)
 
 	var stats := TechTree.get_weapon_stats(weapon_id)
 	_attack_cooldown = float(stats["cooldown"])

@@ -285,6 +285,7 @@ func _build_hud() -> void:
 	back_btn.text = "Return to Main Menu"
 	back_btn.custom_minimum_size = Vector2(0, 40)
 	back_btn.pressed.connect(func():
+		AudioManager.clear_combat_music()
 		NetworkManager.leave_game()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
@@ -336,6 +337,7 @@ func _build_hud() -> void:
 	quit_menu_btn.text = "Return to Main Menu"
 	quit_menu_btn.custom_minimum_size = Vector2(0, 38)
 	quit_menu_btn.pressed.connect(func():
+		AudioManager.clear_combat_music()
 		NetworkManager.leave_game()
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)

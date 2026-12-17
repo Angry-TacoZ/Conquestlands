@@ -62,7 +62,7 @@ func _physics_process(delta: float) -> void:
 			elif collider is Structure:
 				if collider.owner_team != shooter_team:
 					if on_hit_structure_cb.is_valid():
-						on_hit_structure_cb.call(collider.struct_uid, int(round(damage * 0.4)))
+						on_hit_structure_cb.call(collider.struct_uid, int(round(damage * 0.4)), shooter_peer_id)
 					queue_free()
 					return
 			else:

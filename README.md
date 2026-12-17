@@ -39,4 +39,4 @@ Either forward UDP port `7777` on the host's router, or have players join a shar
 ## Asset & Audio Pipeline
 - See [art/README.md](art/README.md) for editing Blender `.blend` models and Krita `.kra` textures.
 - **SFX:** `python tools/generate_sfx.py` generates 16 procedural 3D/2D `.wav` sound effects into `game/assets/audio/sfx/`.
-- **Music:** Drop Google Flow tracks (`menu_theme`, `battle_theme`, `victory_theme` as `.ogg`, `.mp3`, or `.wav`) into `game/assets/audio/music/` (see [game/assets/audio/music/README.txt](game/assets/audio/music/README.txt)) and run `powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1` to rebuild `build/windows/Conquestlands.exe`.
+- **Music:** `combat_theme.ogg` is installed and triggers dynamically when attacking or under attack. Drop additional Google Flow tracks (`menu_theme`, `explore_theme`, `victory_theme` as `.ogg`, `.mp3`, or `.wav`) into `game/assets/audio/music/` (see [game/assets/audio/music/README.txt](game/assets/audio/music/README.txt)) and run `powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1` to rebuild `build/windows/Conquestlands.exe`.

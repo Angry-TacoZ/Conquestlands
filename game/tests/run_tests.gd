@@ -65,9 +65,21 @@ func _test_audio_manager() -> void:
 
 	AudioManager.play_sfx_2d("chop_wood")
 	AudioManager.play_sfx_3d("mine_ore", Vector3.ZERO)
-	AudioManager.play_music("battle_theme")
+	AudioManager.play_music("explore_theme")
 	AudioManager.stop_music()
 	_assert_true(true, "AudioManager 2D/3D SFX and music calls execute cleanly")
+
+	var combat_path := "res://assets/audio/music/combat_theme.ogg"
+	_assert_true(ResourceLoader.exists(combat_path), "combat_theme.ogg exists")
+	var combat_stream := load(combat_path) as AudioStream
+	_assert_true(combat_stream != null, "combat_theme.ogg loads as AudioStream")
+
+	AudioManager.clear_combat_music()
+	_assert_true(not AudioManager.is_in_combat_music(), "Combat music initially inactive after clear")
+	AudioManager.trigger_combat_music(5.0)
+	_assert_true(AudioManager.is_in_combat_music(), "trigger_combat_music activates combat state")
+	AudioManager.clear_combat_music()
+	_assert_true(not AudioManager.is_in_combat_music(), "clear_combat_music deactivates combat state")
 
 
 func _test_solo_test_mode() -> void:
@@ -216,11 +228,14 @@ func _test_world_territory_building_combat_scoring() -> void:
 	_assert_true(not world.apply_damage_to_structure(wall_uid, 100), "Wood Palisade survives 100 damage (180 max HP)")
 	_assert_true(world.apply_damage_to_structure(wall_uid, 100), "Wood Palisade destroyed when HP hits 0")
 
+	AudioManager.clear_combat_music()
 	var target_p: Player = world.players[1]
 	target_p.equipped_armor = "bronze_armor" # 50% reduction
 	target_p.hp = 100
 	world.apply_damage_to_player(1, 40, 1)
 	_assert_eq(target_p.hp, 80, "Bronze Armor reduces 40 raw damage to 20 (50% mitigation)")
+	_assert_true(AudioManager.is_in_combat_music(), "Player damage activates dynamic combat music")
+	AudioManager.clear_combat_music()
 
 	# 4. Scoring & Win Condition (Point Cap + Timer Expiry)
 	world.point_cap = 3
