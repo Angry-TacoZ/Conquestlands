@@ -8,6 +8,7 @@ const TERRITORY_SCENE := preload("res://scenes/territory_node.tscn")
 const STRUCTURE_SCENE := preload("res://scenes/structure.tscn")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const HUD_SCENE := preload("res://scenes/hud.tscn")
+const WIND_SHADER := preload("res://assets/shaders/wind_foliage.gdshader")
 
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
@@ -232,16 +233,6 @@ func _build_environment_and_terrain() -> void:
 		add_child(b_body)
 
 	var cliff_scene := load("res://assets/models/stone_node.glb") as PackedScene
-	var outer_tree_scenes: Array[PackedScene] = []
-	for t_path: String in [
-		"res://assets/models/tree_node.glb",
-		"res://assets/models/tree_oak.glb",
-		"res://assets/models/tree_birch.glb",
-		"res://assets/models/tree_autumn.glb",
-	]:
-		var tp := load(t_path) as PackedScene
-		if tp:
-			outer_tree_scenes.append(tp)
 	if cliff_scene:
 		var cliff_rng := RandomNumberGenerator.new()
 		cliff_rng.seed = 4090
@@ -267,30 +258,52 @@ func _build_environment_and_terrain() -> void:
 				add_child(cliff)
 				pos_along += cliff_rng.randf_range(4.2, 5.8)
 
-		# Deep mixed-species backdrop forest beyond the arena cliffs (~144 trees)
-		if not outer_tree_scenes.is_empty():
-			var bg_rng := RandomNumberGenerator.new()
-			bg_rng.seed = 77331
-			for side in range(4):
-				for _i in range(36):
-					var along: float = bg_rng.randf_range(-edge - 24.0, edge + 24.0)
-					var depth: float = bg_rng.randf_range(3.8, 25.0)
-					var t_pos := Vector3.ZERO
-					if side == 0:
-						t_pos = Vector3(along, 0.0, -edge - depth)
-					elif side == 1:
-						t_pos = Vector3(along, 0.0, edge + depth)
-					elif side == 2:
-						t_pos = Vector3(-edge - depth, 0.0, along)
-					else:
-						t_pos = Vector3(edge + depth, 0.0, along)
-					var pick_idx: int = bg_rng.randi_range(0, outer_tree_scenes.size() - 1)
-					var ot := outer_tree_scenes[pick_idx].instantiate()
-					ot.position = t_pos
-					ot.rotation.y = bg_rng.randf_range(0.0, TAU)
-					var ts: float = bg_rng.randf_range(0.95, 1.55)
-					ot.scale = Vector3(ts, ts, ts)
-					add_child(ot)
+		# Deep mixed-species backdrop forest beyond the arena cliffs (~144 trees batched into 4 MultiMeshes)
+		var bg_variant_paths: Array[Array] = [
+			["pine", "res://assets/models/tree_node.glb"],
+			["oak", "res://assets/models/tree_oak.glb"],
+			["birch", "res://assets/models/tree_birch.glb"],
+			["autumn", "res://assets/models/tree_autumn.glb"],
+		]
+		var bg_transforms: Dictionary = {"pine": [], "oak": [], "birch": [], "autumn": []}
+		var bg_rng := RandomNumberGenerator.new()
+		bg_rng.seed = 77331
+		for side in range(4):
+			for _i in range(36):
+				var along: float = bg_rng.randf_range(-edge - 24.0, edge + 24.0)
+				var depth: float = bg_rng.randf_range(3.8, 25.0)
+				var t_pos := Vector3.ZERO
+				if side == 0:
+					t_pos = Vector3(along, 0.0, -edge - depth)
+				elif side == 1:
+					t_pos = Vector3(along, 0.0, edge + depth)
+				elif side == 2:
+					t_pos = Vector3(-edge - depth, 0.0, along)
+				else:
+					t_pos = Vector3(edge + depth, 0.0, along)
+				var pick_idx: int = bg_rng.randi_range(0, bg_variant_paths.size() - 1)
+				var v_key: String = str(bg_variant_paths[pick_idx][0])
+				var ts: float = bg_rng.randf_range(0.95, 1.55)
+				var basis := Basis(Vector3.UP, bg_rng.randf_range(0.0, TAU)).scaled(Vector3(ts, ts, ts))
+				bg_transforms[v_key].append(Transform3D(basis, t_pos))
+
+		for entry in bg_variant_paths:
+			var v_key: String = str(entry[0])
+			var t_mesh := _extract_first_mesh(str(entry[1]))
+			var t_list: Array = bg_transforms[v_key]
+			if t_mesh == null or t_list.is_empty():
+				continue
+			var bg_mm := MultiMesh.new()
+			bg_mm.transform_format = MultiMesh.TRANSFORM_3D
+			bg_mm.instance_count = t_list.size()
+			bg_mm.mesh = t_mesh
+			for i in range(t_list.size()):
+				bg_mm.set_instance_transform(i, t_list[i])
+			var bg_mmi := MultiMeshInstance3D.new()
+			bg_mmi.name = "BackdropTrees_" + v_key
+			bg_mmi.multimesh = bg_mm
+			bg_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(bg_mmi)
 
 	# Team Base Camp stone-brick platforms + warm camp braziers
 	var camp_mat := StandardMaterial3D.new()
@@ -408,32 +421,167 @@ func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
 	return false
 
 
+func _make_wind_material(
+	base_col: Color,
+	tip_col: Color,
+	height_m: float,
+	strength: float,
+	speed: float,
+	use_inst_col: bool,
+	gust_scale_val: float = 0.075,
+	flutter_val: float = 0.055,
+	gust_color_val: float = 0.40
+) -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	sm.shader = WIND_SHADER
+	sm.set_shader_parameter("base_color", base_col)
+	sm.set_shader_parameter("tip_color", tip_col)
+	sm.set_shader_parameter("gust_highlight_color", Color(0.70, 0.84, 0.34))
+	sm.set_shader_parameter("blade_height", height_m)
+	sm.set_shader_parameter("wind_direction", Vector2(0.85, 0.52))
+	sm.set_shader_parameter("wind_strength", strength)
+	sm.set_shader_parameter("wind_speed", speed)
+	sm.set_shader_parameter("gust_scale", gust_scale_val)
+	sm.set_shader_parameter("flutter_strength", flutter_val)
+	sm.set_shader_parameter("gust_color_strength", gust_color_val)
+	sm.set_shader_parameter("use_instance_color", use_inst_col)
+	sm.set_shader_parameter("roughness_val", 0.86)
+	return sm
+
+
+func _apply_per_surface_wind(mesh: Mesh, height_m: float, strength: float, speed: float, gust_color_val: float = 0.20) -> Mesh:
+	var dup_mesh: Mesh = mesh.duplicate()
+	for s_idx in range(dup_mesh.get_surface_count()):
+		var orig_mat: Material = dup_mesh.surface_get_material(s_idx)
+		var col := Color(0.28, 0.50, 0.16)
+		if orig_mat is StandardMaterial3D:
+			col = orig_mat.albedo_color
+		var base_c := col.darkened(0.28)
+		var tip_c := col.lightened(0.18)
+		var sm := _make_wind_material(base_c, tip_c, height_m, strength, speed, false, 0.075, 0.045, gust_color_val)
+		dup_mesh.surface_set_material(s_idx, sm)
+	return dup_mesh
+
+
 func _spawn_ground_clutter() -> void:
-	var clutter_specs := [
-		["GrassClutter", "res://assets/models/clutter_grass_tuft.glb", 1400, 0.90, 1.50, false],
-		["BushClutter", "res://assets/models/clutter_bush.glb", 140, 0.38, 0.55, false],
-	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261217
 
+	# 1. Dense moving-gust grass meadow partitioned into 4x4 spatial chunks for fast culling
+	var grass_mesh := _extract_first_mesh("res://assets/models/clutter_grass_tuft.glb")
+	if grass_mesh != null:
+		var grass_root := Node3D.new()
+		grass_root.name = "GrassClutter"
+		add_child(grass_root)
+
+		var grid_n: int = 4
+		var chunk_count: int = grid_n * grid_n
+		var chunk_transforms: Array = []
+		var chunk_tints: Array = []
+		for _c in range(chunk_count):
+			var t_arr: Array[Transform3D] = []
+			var c_arr: Array[Color] = []
+			chunk_transforms.append(t_arr)
+			chunk_tints.append(c_arr)
+
+		var target_grass: int = 30000
+		var half_ext: float = GameConfig.ARENA_HALF_EXTENT
+		var span: float = half_ext * 2.0
+		var placed: int = 0
+		var attempts: int = 0
+		var max_attempts: int = target_grass * 4
+		while placed < target_grass and attempts < max_attempts:
+			attempts += 1
+			var px: float = rng.randf_range(-half_ext + 4.0, half_ext - 4.0)
+			var pz: float = rng.randf_range(-half_ext + 4.0, half_ext - 4.0)
+			var pos := Vector3(px, 0.0, pz)
+			if _is_clutter_excluded(pos, false):
+				continue
+			var sc: float = rng.randf_range(0.85, 1.42)
+			var yaw: float = rng.randf_range(0.0, TAU)
+			var scale_vec := Vector3(sc * 1.48, sc * 0.92, sc * 1.48)
+			var basis := Basis(Vector3.UP, yaw).scaled(scale_vec)
+			var tone: float = rng.randf_range(0.82, 1.16)
+			var warm: float = rng.randf_range(-0.05, 0.07)
+			var tint := Color(clampf(tone + warm, 0.72, 1.24), clampf(tone + 0.02, 0.76, 1.24), clampf(tone - warm * 0.5, 0.68, 1.16))
+
+			var gx: int = clampi(int(((px + half_ext) / span) * float(grid_n)), 0, grid_n - 1)
+			var gz: int = clampi(int(((pz + half_ext) / span) * float(grid_n)), 0, grid_n - 1)
+			var idx: int = gz * grid_n + gx
+			var t_bucket: Array[Transform3D] = chunk_transforms[idx]
+			var c_bucket: Array[Color] = chunk_tints[idx]
+			t_bucket.append(Transform3D(basis, pos))
+			c_bucket.append(tint)
+			placed += 1
+
+		var grass_mat := _make_wind_material(
+			Color(0.11, 0.27, 0.08),
+			Color(0.38, 0.60, 0.18),
+			0.50,
+			0.26,
+			1.35,
+			true,
+			0.075,
+			0.055,
+			0.42
+		)
+		for gz in range(grid_n):
+			for gx in range(grid_n):
+				var idx: int = gz * grid_n + gx
+				var t_list: Array[Transform3D] = chunk_transforms[idx]
+				var c_list: Array[Color] = chunk_tints[idx]
+				if t_list.is_empty():
+					continue
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_colors = true
+				mm.instance_count = t_list.size()
+				mm.mesh = grass_mesh
+				for i in range(t_list.size()):
+					mm.set_instance_transform(i, t_list[i])
+					mm.set_instance_color(i, c_list[i])
+				var mmi := MultiMeshInstance3D.new()
+				mmi.name = "GrassChunk_%d_%d" % [gx, gz]
+				mmi.multimesh = mm
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.extra_cull_margin = 2.5
+				mmi.visibility_range_end = 56.0
+				mmi.visibility_range_end_margin = 14.0
+				mmi.material_override = grass_mat
+				grass_root.add_child(mmi)
+
+	# 2. Secondary woodland/meadow wind clutter layers
+	var clutter_specs := [
+		["FernClutter", "res://assets/models/clutter_fern.glb", 1600, 0.78, 1.32, false, 58.0, 0.11, 1.35, true, 0.22],
+		["WildflowerClutter", "res://assets/models/clutter_wildflower.glb", 1400, 0.85, 1.28, false, 50.0, 0.18, 1.35, false, 0.20],
+		["BushClutter", "res://assets/models/clutter_bush.glb", 160, 0.36, 0.52, false, 80.0, 0.05, 1.35, false, 0.08],
+	]
+
 	for spec in clutter_specs:
-		var node_name: String = spec[0]
-		var model_path: String = spec[1]
+		var node_name: String = str(spec[0])
+		var model_path: String = str(spec[1])
 		var target_count: int = int(spec[2])
 		var min_sc: float = float(spec[3])
 		var max_sc: float = float(spec[4])
 		var allow_path: bool = bool(spec[5])
+		var vis_end: float = float(spec[6])
+		var w_strength: float = float(spec[7])
+		var w_speed: float = float(spec[8])
+		var use_inst_tint: bool = bool(spec[9])
+		var gust_col_val: float = float(spec[10])
 
 		var mesh := _extract_first_mesh(model_path)
 		if mesh == null:
 			continue
 
 		var transforms: Array[Transform3D] = []
+		var tints: Array[Color] = []
 		var attempts: int = 0
-		while transforms.size() < target_count and attempts < target_count * 4:
+		var max_attempts: int = target_count * 4
+		while transforms.size() < target_count and attempts < max_attempts:
 			attempts += 1
-			var px := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.5, GameConfig.ARENA_HALF_EXTENT - 4.5)
-			var pz := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.5, GameConfig.ARENA_HALF_EXTENT - 4.5)
+			var px := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.0, GameConfig.ARENA_HALF_EXTENT - 4.0)
+			var pz := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.0, GameConfig.ARENA_HALF_EXTENT - 4.0)
 			var pos := Vector3(px, 0.0, pz)
 			if _is_clutter_excluded(pos, allow_path):
 				continue
@@ -446,23 +594,46 @@ func _spawn_ground_clutter() -> void:
 						break
 				if near_res:
 					continue
+			elif node_name == "FernClutter":
+				# Bias ferns toward lush woodland groves and outer arena floor
+				var center_dist: float = Vector2(pos.x, pos.z).length()
+				if center_dist < 22.0 and rng.randf() < 0.72:
+					continue
+
 			var sc := rng.randf_range(min_sc, max_sc)
 			var yaw := rng.randf_range(0.0, TAU)
-			var scale_vec := Vector3(sc * 1.35, sc * 0.95, sc * 1.35) if node_name == "GrassClutter" else Vector3(sc, sc, sc)
-			var basis := Basis(Vector3.UP, yaw).scaled(scale_vec)
+			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc))
 			transforms.append(Transform3D(basis, pos))
+			if use_inst_tint:
+				var tone: float = rng.randf_range(0.78, 1.18)
+				var warm: float = rng.randf_range(-0.06, 0.08)
+				tints.append(Color(clampf(tone + warm, 0.65, 1.25), clampf(tone + 0.02, 0.70, 1.25), clampf(tone - warm * 0.5, 0.62, 1.18)))
 
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
+		if use_inst_tint:
+			mm.use_colors = true
 		mm.instance_count = transforms.size()
+		if node_name == "FernClutter":
+			mm.mesh = mesh
+		else:
+			var h_m: float = 0.50 if node_name == "WildflowerClutter" else 0.90
+			mm.mesh = _apply_per_surface_wind(mesh, h_m, w_strength, w_speed, gust_col_val)
+
 		for i in range(transforms.size()):
 			mm.set_instance_transform(i, transforms[i])
+			if use_inst_tint:
+				mm.set_instance_color(i, tints[i])
 
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = node_name
 		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node_name == "GrassClutter" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if node_name == "BushClutter" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.extra_cull_margin = 2.5
+		mmi.visibility_range_end = vis_end
+		mmi.visibility_range_end_margin = 10.0
+		if node_name == "FernClutter":
+			mmi.material_override = _make_wind_material(Color(0.14, 0.34, 0.11), Color(0.36, 0.62, 0.20), 0.42, w_strength, w_speed, true, 0.075, 0.045, gust_col_val)
 		add_child(mmi)
 
 

@@ -211,6 +211,25 @@ func _test_survival_tools_and_pickups() -> void:
 
 	_assert_true(world.ground_pickups.size() >= 32, "World spawns >= 32 ground stick/stone pickups")
 	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
+	var grass_root: Node = world.find_child("GrassClutter", true, false)
+	var grass_chunk_count: int = 0
+	var grass_total_instances: int = 0
+	var grass_all_shader_ok: bool = true
+	if grass_root != null:
+		for child: Node in grass_root.get_children():
+			var chunk_mmi: MultiMeshInstance3D = child as MultiMeshInstance3D
+			if chunk_mmi != null and chunk_mmi.multimesh != null:
+				grass_chunk_count += 1
+				grass_total_instances += chunk_mmi.multimesh.instance_count
+				if not (chunk_mmi.material_override is ShaderMaterial) or chunk_mmi.extra_cull_margin < 2.0:
+					grass_all_shader_ok = false
+	_assert_true(grass_root != null and grass_chunk_count >= 12, "GrassClutter uses spatial chunking (>= 12 MultiMesh chunks)")
+	_assert_true(grass_total_instances >= 24000, "Lush GrassClutter spawns >= 24000 instances")
+	_assert_true(grass_chunk_count > 0 and grass_all_shader_ok, "Every GrassClutter chunk uses GPU wind ShaderMaterial and extra_cull_margin >= 2.0")
+	var fern_mmi: MultiMeshInstance3D = world.find_child("FernClutter", true, false) as MultiMeshInstance3D
+	_assert_true(fern_mmi != null and fern_mmi.multimesh.instance_count >= 1200 and fern_mmi.extra_cull_margin >= 2.0, "FernClutter spawns >= 1200 instances with extra_cull_margin >= 2.0")
+	var flower_mmi: MultiMeshInstance3D = world.find_child("WildflowerClutter", true, false) as MultiMeshInstance3D
+	_assert_true(flower_mmi != null and flower_mmi.multimesh.instance_count >= 1000 and flower_mmi.extra_cull_margin >= 2.0, "WildflowerClutter spawns >= 1000 instances with extra_cull_margin >= 2.0")
 	var all_pickups_labeled: bool = true
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
@@ -541,6 +560,8 @@ func _test_glb_models() -> void:
 		"pickup_stick.glb",
 		"pickup_stone.glb",
 		"clutter_grass_tuft.glb",
+		"clutter_fern.glb",
+		"clutter_wildflower.glb",
 		"clutter_bush.glb",
 		"clutter_pebbles.glb",
 		"animal_rabbit.glb",

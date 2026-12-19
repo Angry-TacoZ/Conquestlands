@@ -839,18 +839,61 @@ def build_smelter(mats: dict) -> bpy.types.Object:
 
 
 def build_clutter_grass_tuft(mats: dict) -> bpy.types.Object:
+    """Lush 14-blade curved meadow grass clump spanning ~0.58m across."""
+    import random
+    rng = random.Random(4242)
     parts = []
-    specs = [
-        ((0.0, 0.0, 0.0), (0.12, 0.0, 0.0), 0.10, 0.44),
-        ((0.05, 0.02, 0.0), (0.18, 0.0, 1.1), 0.09, 0.38),
-        ((-0.05, -0.02, 0.0), (0.15, 0.0, 2.2), 0.09, 0.40),
-        ((0.02, -0.06, 0.0), (0.20, 0.0, 3.3), 0.08, 0.34),
-        ((-0.04, 0.05, 0.0), (0.16, 0.0, 4.4), 0.09, 0.36),
-        ((0.0, 0.03, 0.0), (0.10, 0.0, 5.4), 0.10, 0.46),
-    ]
-    for idx, (loc, rot, w, h) in enumerate(specs):
-        parts.append(create_mesh_part(f"blade_{idx}", bm_curved_blade(w, h, 0.10), mats["clutter_grass"], loc, rot))
+    # Inner tall blades
+    for i in range(6):
+        ang = (i / 6.0) * math.tau + rng.uniform(-0.2, 0.2)
+        dist = rng.uniform(0.02, 0.11)
+        x, y = math.cos(ang) * dist, math.sin(ang) * dist
+        h = rng.uniform(0.36, 0.52)
+        w = rng.uniform(0.085, 0.12)
+        tilt = rng.uniform(0.14, 0.30)
+        parts.append(create_mesh_part(f"blade_in_{i}", bm_curved_blade(w, h, rng.uniform(0.10, 0.18)), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
+    # Outer arching blades for wide lush silhouette
+    for i in range(8):
+        ang = (i / 8.0) * math.tau + 0.25 + rng.uniform(-0.18, 0.18)
+        dist = rng.uniform(0.12, 0.25)
+        x, y = math.cos(ang) * dist, math.sin(ang) * dist
+        h = rng.uniform(0.22, 0.40)
+        w = rng.uniform(0.08, 0.115)
+        tilt = rng.uniform(0.28, 0.52)
+        parts.append(create_mesh_part(f"blade_out_{i}", bm_curved_blade(w, h, rng.uniform(0.14, 0.24)), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
     return join_parts(parts, "clutter_grass_tuft", origin_at_z0=True)
+
+
+def build_clutter_fern(mats: dict) -> bpy.types.Object:
+    """Lush 7-frond woodland fern rosette."""
+    parts = []
+    for i in range(7):
+        ang = (i / 7.0) * math.tau + 0.12 * (i % 2)
+        h = 0.52 if i % 2 == 0 else 0.42
+        tilt = 0.88 if i % 2 == 0 else 0.68
+        parts.append(create_mesh_part(f"frond_{i}", bm_curved_blade(0.26, h, 0.26), mats["foliage_oak"], (0.0, 0.0, 0.02), (tilt, 0.0, ang)))
+    return join_parts(parts, "clutter_fern", origin_at_z0=True)
+
+
+def build_clutter_wildflower(mats: dict) -> bpy.types.Object:
+    """Delicate meadow wildflower clump with arching green stems and 3 blossom colors."""
+    import random
+    rng = random.Random(8811)
+    parts = []
+    flower_mats = [mats["flower_yellow"], mats["flower_white"], mats["flower_violet"]]
+    for i in range(7):
+        ang = (i / 7.0) * math.tau + rng.uniform(-0.25, 0.25)
+        dist = rng.uniform(0.04, 0.20)
+        sx, sy = math.cos(ang) * dist, math.sin(ang) * dist
+        h = rng.uniform(0.30, 0.50)
+        tilt = rng.uniform(0.10, 0.26)
+        stem_rot = (tilt, 0.0, ang)
+        parts.append(create_mesh_part(f"stem_{i}", bm_curved_blade(0.045, h, 0.08), mats["clutter_grass"], (sx, sy, 0.0), stem_rot))
+        # Position blossom cluster at tip of tilted curved stem
+        tip_dir = Euler(stem_rot).to_matrix() @ Vector((0.0, 0.08, h))
+        f_mat = flower_mats[i % 3]
+        parts.append(create_mesh_part(f"bloom_{i}", bm_icosphere(rng.uniform(0.055, 0.078), 1, (1.15, 1.15, 0.62)), f_mat, (sx + tip_dir.x, sy + tip_dir.y, max(0.22, tip_dir.z))))
+    return join_parts(parts, "clutter_wildflower", origin_at_z0=True)
 
 
 def build_clutter_bush(mats: dict) -> bpy.types.Object:
@@ -1068,8 +1111,10 @@ def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
         "pickup_stick": (1.9, -4.5, 0.0),
         "pickup_stone": (3.1, -4.5, 0.0),
         "clutter_grass_tuft": (4.3, -4.5, 0.0),
-        "clutter_bush": (4.8, -4.5, 0.0),
-        "clutter_pebbles": (6.6, -4.5, 0.0),
+        "clutter_fern": (5.5, -4.5, 0.0),
+        "clutter_wildflower": (6.6, -4.5, 0.0),
+        "clutter_bush": (7.8, -4.5, 0.0),
+        "clutter_pebbles": (9.0, -4.5, 0.0),
         "animal_rabbit": (8.5, -4.5, 0.0),
         "animal_deer": (10.6, -4.5, 0.0),
         "animal_bear": (13.6, -4.5, 0.0),
@@ -1133,7 +1178,10 @@ def main() -> None:
         "foliage_birch": make_textured_material("MatFoliageBirch", None, (0.56, 0.66, 0.16, 1.0), roughness=0.84),
         "foliage_autumn": make_textured_material("MatFoliageAutumn", None, (0.84, 0.34, 0.08, 1.0), roughness=0.85),
         "foliage_autumn_deep": make_textured_material("MatFoliageAutumnDeep", None, (0.64, 0.15, 0.07, 1.0), roughness=0.85),
-        "clutter_grass": make_textured_material("MatClutterGrass", "grass.png", (1.05, 1.12, 0.90, 1.0), roughness=0.88),
+        "clutter_grass": make_textured_material("MatClutterGrass", None, (0.22, 0.46, 0.14, 1.0), roughness=0.86),
+        "flower_yellow": make_textured_material("MatFlowerYellow", None, (0.96, 0.78, 0.14, 1.0), roughness=0.72),
+        "flower_white": make_textured_material("MatFlowerWhite", None, (0.96, 0.94, 0.88, 1.0), roughness=0.75),
+        "flower_violet": make_textured_material("MatFlowerViolet", None, (0.64, 0.42, 0.88, 1.0), roughness=0.74),
         "skin": make_textured_material("MatSkin", None, (0.48, 0.28, 0.18, 1.0), roughness=0.72),
         "team_neutral": make_textured_material("MatNodeCrystal", "node_neutral.png", metallic=0.1, roughness=0.3, emission_color=(0.85, 0.92, 1.0, 1.0), emission_strength=1.2),
         "ember": make_textured_material("MatEmber", None, (1.0, 0.42, 0.08, 1.0), roughness=0.5, emission_color=(1.0, 0.38, 0.06, 1.0), emission_strength=4.0),
@@ -1153,6 +1201,8 @@ def main() -> None:
         ("pickup_stick.glb", lambda: build_pickup_stick(mats)),
         ("pickup_stone.glb", lambda: build_pickup_stone(mats)),
         ("clutter_grass_tuft.glb", lambda: build_clutter_grass_tuft(mats)),
+        ("clutter_fern.glb", lambda: build_clutter_fern(mats)),
+        ("clutter_wildflower.glb", lambda: build_clutter_wildflower(mats)),
         ("clutter_bush.glb", lambda: build_clutter_bush(mats)),
         ("clutter_pebbles.glb", lambda: build_clutter_pebbles(mats)),
         ("animal_rabbit.glb", lambda: build_animal_rabbit(mats)),
