@@ -124,6 +124,8 @@ var _label: Label3D
 func _ready() -> void:
 	collision_layer = 16 # Layer 5: wildlife (hit by mask 31 raycasts)
 	collision_mask = 13 # Layers 1 (ground/cliffs) + 3 (resource nodes) + 4 (structures)
+	floor_max_angle = deg_to_rad(50.0)
+	floor_snap_length = 0.45
 	_rng.randomize()
 	_build_visuals()
 
@@ -306,8 +308,8 @@ func _refresh_visual_state() -> void:
 			_label.text = display_name
 
 
-func _is_inside_spawn_camp(pos: Vector3, pad_radius: float = 9.5) -> bool:
-	return Vector2(pos.x + 66.0, pos.z).length() < pad_radius or Vector2(pos.x - 66.0, pos.z).length() < pad_radius
+func _is_inside_spawn_camp(pos: Vector3, pad_radius: float = 16.0) -> bool:
+	return Vector2(pos.x + GameConfig.CAMP_X, pos.z).length() < pad_radius or Vector2(pos.x - GameConfig.CAMP_X, pos.z).length() < pad_radius
 
 
 func _find_nearest_player(max_dist: float, ignore_spawn_camp: bool) -> Node:
@@ -469,6 +471,17 @@ func _physics_process(delta: float) -> void:
 				desired_dir = _move_dir
 				speed = walk_speed
 
+	# Gently steer animals away from deep river water
+	if desired_dir.length_squared() > 0.01 and world_ref != null and world_ref.has_method("get_terrain_height"):
+		var probe_x: float = global_position.x + desired_dir.x * 3.5
+		var probe_z: float = global_position.z + desired_dir.z * 3.5
+		if float(world_ref.get_terrain_height(probe_x, probe_z)) < GameConfig.WATER_LEVEL + 0.2:
+			var turn_dir := Vector3(-desired_dir.z, 0.0, desired_dir.x)
+			if float(world_ref.get_terrain_height(global_position.x + turn_dir.x * 4.0, global_position.z + turn_dir.z * 4.0)) > float(world_ref.get_terrain_height(global_position.x - turn_dir.x * 4.0, global_position.z - turn_dir.z * 4.0)):
+				desired_dir = turn_dir.normalized()
+			else:
+				desired_dir = (-turn_dir).normalized()
+
 	velocity.x = desired_dir.x * speed
 	velocity.z = desired_dir.z * speed
 	if not is_on_floor():
@@ -478,15 +491,15 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	# Keep wildlife inside arena borders and out of spawn camp safe pads
-	var clamp_lim: float = GameConfig.ARENA_HALF_EXTENT - 4.5
+	var clamp_lim: float = GameConfig.ARENA_HALF_EXTENT - 6.0
 	global_position.x = clampf(global_position.x, -clamp_lim, clamp_lim)
 	global_position.z = clampf(global_position.z, -clamp_lim, clamp_lim)
-	for camp_x in [-66.0, 66.0]:
+	for camp_x in [-GameConfig.CAMP_X, GameConfig.CAMP_X]:
 		var off := Vector2(global_position.x - camp_x, global_position.z)
-		if off.length() < 9.5:
+		if off.length() < 16.0:
 			var push_dir := off.normalized() if off.length() > 0.01 else Vector2(1.0 if camp_x < 0.0 else -1.0, 0.0)
-			global_position.x = camp_x + push_dir.x * 9.5
-			global_position.z = push_dir.y * 9.5
+			global_position.x = camp_x + push_dir.x * 16.0
+			global_position.z = push_dir.y * 16.0
 
 	# Blender +Y maps to Godot -Z, so yaw = atan2(-dir.x, -dir.z) faces travel direction
 	if desired_dir.length_squared() > 0.01:

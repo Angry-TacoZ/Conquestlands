@@ -66,15 +66,15 @@ func _build_visuals() -> void:
 	_crystal_mesh.material_override = _crystal_mat
 	add_child(_crystal_mesh)
 
-	# Tall translucent sky beam so nodes are visible across the map
+	# Tall translucent sky beam so nodes are visible across the 1 km² valley
 	var beam := MeshInstance3D.new()
 	var beam_cyl := CylinderMesh.new()
-	beam_cyl.top_radius = 0.22
-	beam_cyl.bottom_radius = 0.35
-	beam_cyl.height = 28.0
+	beam_cyl.top_radius = 0.45
+	beam_cyl.bottom_radius = 0.65
+	beam_cyl.height = 85.0
 	beam_cyl.radial_segments = 10
 	beam.mesh = beam_cyl
-	beam.position = Vector3(0, 18.0, 0)
+	beam.position = Vector3(0, 46.0, 0)
 	_beam_mat = StandardMaterial3D.new()
 	_beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED

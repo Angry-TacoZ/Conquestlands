@@ -1,0 +1,48 @@
+[gd_resource type="Terrain3DAssets" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_grass_albedo.png" id="1_1ujv1"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_grass_normal.png" id="2_ku72x"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_dirt_albedo.png" id="3_6q01i"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_dirt_normal.png" id="4_lxjoj"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_riverbed_albedo.png" id="5_bglpk"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_riverbed_normal.png" id="6_ypojt"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_rock_albedo.png" id="7_rixvn"]
+[ext_resource type="Texture2D" path="res://assets/terrain/textures/t3d_rock_normal.png" id="8_72dx2"]
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_iuwba"]
+name = "MeadowGrass"
+albedo_texture = ExtResource("1_1ujv1")
+normal_texture = ExtResource("2_ku72x")
+uv_scale = 0.08
+detiling_rotation = 0.75
+detiling_shift = 0.65
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_uiyjw"]
+name = "DirtTrail"
+id = 1
+albedo_texture = ExtResource("3_6q01i")
+normal_texture = ExtResource("4_lxjoj")
+uv_scale = 0.15
+detiling_rotation = 0.3
+detiling_shift = 0.3
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_1qi4l"]
+name = "RiverPebble"
+id = 2
+albedo_texture = ExtResource("5_bglpk")
+normal_texture = ExtResource("6_ypojt")
+uv_scale = 0.18
+detiling_rotation = 0.4
+detiling_shift = 0.4
+
+[sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_2bbpd"]
+name = "AlpineRock"
+id = 3
+albedo_texture = ExtResource("7_rixvn")
+normal_texture = ExtResource("8_72dx2")
+uv_scale = 0.09
+detiling_rotation = 0.65
+detiling_shift = 0.65
+
+[resource]
+texture_list = Array[Terrain3DTextureAsset]([SubResource("Terrain3DTextureAsset_iuwba"), SubResource("Terrain3DTextureAsset_uiyjw"), SubResource("Terrain3DTextureAsset_1qi4l"), SubResource("Terrain3DTextureAsset_2bbpd")])

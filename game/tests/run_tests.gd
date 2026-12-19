@@ -209,11 +209,29 @@ func _test_survival_tools_and_pickups() -> void:
 		_assert_eq(String(p1.axe_tier_id), "stone_axe", "Crafting stone_axe equips Stone Axe on host")
 		_assert_true(p1.unlocked_techs.has("stone_tools"), "stone_tools remains unlocked after crafting Stone Axe")
 
-	_assert_true(world.ground_pickups.size() >= 32, "World spawns >= 32 ground stick/stone pickups")
+	_assert_true(world.ground_pickups.size() >= 48, "World spawns >= 48 ground stick/stone pickups")
+	_assert_eq(GameConfig.ARENA_HALF_EXTENT, 500.0, "1 km x 1 km map uses ARENA_HALF_EXTENT == 500.0")
+	_assert_true(world.terrain != null and world.terrain.collision_mode == 3, "Terrain3D loaded with FULL_GAME collision")
+	_assert_true(world.find_child("RiverWater", true, false) != null, "RiverWater mesh spawned")
+	_assert_true(world.find_child("CitadelBridge_West", true, false) != null and world.find_child("CitadelBridge_East", true, false) != null, "Both Citadel timber bridges spawned")
+	var min_th: float = 9999.0
+	var max_th: float = -9999.0
+	var sym_ok: bool = true
+	for sample_pt: Vector2 in [Vector2(0, 0), Vector2(-44, 0), Vector2(-150, 80), Vector2(-230, -25), Vector2(-25, -245), Vector2(-400, 0)]:
+		var h1: float = world.get_terrain_height(sample_pt.x, sample_pt.y)
+		var h2: float = world.get_terrain_height(-sample_pt.x, -sample_pt.y)
+		min_th = minf(min_th, minf(h1, h2))
+		max_th = maxf(max_th, maxf(h1, h2))
+		if absf(h1 - h2) > 0.05:
+			sym_ok = false
+	_assert_true(max_th - min_th >= 12.0, "Terrain3D has >= 12m elevation range (actual=%.2fm)" % (max_th - min_th))
+	_assert_true(min_th < GameConfig.WATER_LEVEL, "Carved river channel drops below WATER_LEVEL (min=%.2fm)" % min_th)
+	_assert_true(sym_ok, "Terrain3D elevation is point-symmetric across sample coordinates")
 	_assert_eq(String(ProjectSettings.get_setting("rendering/renderer/rendering_method", "")), "forward_plus", "Project uses Forward+ renderer")
 	var world_env: WorldEnvironment = world.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	_assert_true(world_env != null and world_env.environment != null and world_env.environment.ssao_enabled, "WorldEnvironment enables real-time SSAO")
 	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
+	world.force_refresh_clutter_around(Vector3(-400.0, 10.5, 0.0))
 	var grass_root: Node = world.find_child("GrassClutter", true, false)
 	var grass_chunk_count: int = 0
 	var grass_total_instances: int = 0
@@ -226,13 +244,25 @@ func _test_survival_tools_and_pickups() -> void:
 				grass_total_instances += chunk_mmi.multimesh.instance_count
 				if not (chunk_mmi.material_override is ShaderMaterial) or chunk_mmi.extra_cull_margin < 2.0:
 					grass_all_shader_ok = false
-	_assert_true(grass_root != null and grass_chunk_count >= 12, "GrassClutter uses spatial chunking (>= 12 MultiMesh chunks)")
-	_assert_true(grass_total_instances >= 24000, "Lush GrassClutter spawns >= 24000 instances")
+	_assert_true(grass_root != null and grass_chunk_count >= 25, "GrassClutter uses dynamic 5x5 streaming (25 MultiMesh chunks)")
+	_assert_true(grass_total_instances >= 14000, "Dynamic GrassClutter streams >= 14000 active instances (actual=%d)" % grass_total_instances)
 	_assert_true(grass_chunk_count > 0 and grass_all_shader_ok, "Every GrassClutter chunk uses GPU wind ShaderMaterial and extra_cull_margin >= 2.0")
-	var fern_mmi: MultiMeshInstance3D = world.find_child("FernClutter", true, false) as MultiMeshInstance3D
-	_assert_true(fern_mmi != null and fern_mmi.multimesh.instance_count >= 1200 and fern_mmi.extra_cull_margin >= 2.0, "FernClutter spawns >= 1200 instances with extra_cull_margin >= 2.0")
-	var flower_mmi: MultiMeshInstance3D = world.find_child("WildflowerClutter", true, false) as MultiMeshInstance3D
-	_assert_true(flower_mmi != null and flower_mmi.multimesh.instance_count >= 1000 and flower_mmi.extra_cull_margin >= 2.0, "WildflowerClutter spawns >= 1000 instances with extra_cull_margin >= 2.0")
+	var fern_root: Node = world.find_child("FernClutter", true, false)
+	var fern_total: int = 0
+	if fern_root != null:
+		for child: Node in fern_root.get_children():
+			var fm := child as MultiMeshInstance3D
+			if fm != null and fm.multimesh != null:
+				fern_total += fm.multimesh.instance_count
+	_assert_true(fern_total >= 600, "Dynamic FernClutter streams >= 600 active instances (actual=%d)" % fern_total)
+	var flower_root: Node = world.find_child("WildflowerClutter", true, false)
+	var flower_total: int = 0
+	if flower_root != null:
+		for child: Node in flower_root.get_children():
+			var flm := child as MultiMeshInstance3D
+			if flm != null and flm.multimesh != null:
+				flower_total += flm.multimesh.instance_count
+	_assert_true(flower_total >= 500, "Dynamic WildflowerClutter streams >= 500 active instances (actual=%d)" % flower_total)
 	var all_pickups_labeled: bool = true
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
@@ -306,7 +336,7 @@ func _test_wildlife_and_forest() -> void:
 					trees_in_perimeter += 1
 
 	_assert_eq(hide_node_count, 0, "Zero static hide cache ResourceNodes exist in world")
-	_assert_true(tree_count >= 70, "Forest spawns >= 70 harvestable wood trees (actual=%d)" % tree_count)
+	_assert_true(tree_count >= 200, "Forest spawns >= 200 harvestable wood trees (actual=%d)" % tree_count)
 	for expected_var: String in ["pine", "oak", "birch", "autumn"]:
 		_assert_true(variants_seen.has(expected_var), "Forest includes tree species variant: " + expected_var)
 	for sp_name: String in ["pine", "oak", "birch", "autumn"]:
@@ -321,8 +351,16 @@ func _test_wildlife_and_forest() -> void:
 				_assert_true(lod_cnt >= 3, "Cosmo tree has >= 3 LOD MeshInstance3D nodes: %s (actual=%d)" % [sc_path, lod_cnt])
 				if inst_sc:
 					inst_sc.queue_free()
-		var bg_mmi := world.find_child("BackdropTrees_" + sp_name, true, false) as MultiMeshInstance3D
-		_assert_true(bg_mmi != null and bg_mmi.multimesh != null and bg_mmi.multimesh.instance_count > 0, "Backdrop MultiMesh exists and non-empty: BackdropTrees_" + sp_name)
+		var bg_node: Node = world.find_child("BackdropTrees_" + sp_name, true, false)
+		var bg_count: int = 0
+		if bg_node is MultiMeshInstance3D and bg_node.multimesh != null:
+			bg_count = bg_node.multimesh.instance_count
+		elif bg_node != null:
+			for c: Node in bg_node.get_children():
+				var cm := c as MultiMeshInstance3D
+				if cm != null and cm.multimesh != null:
+					bg_count += cm.multimesh.instance_count
+		_assert_true(bg_node != null and bg_count > 0, "Backdrop MultiMesh chunks exist and non-empty: BackdropTrees_" + sp_name)
 	for mat_path: String in [
 		"res://assets/models/cosmo_trees/bark_woodland.tres",
 		"res://assets/models/cosmo_trees/bark_birch.tres",
@@ -337,7 +375,7 @@ func _test_wildlife_and_forest() -> void:
 	_assert_eq(trees_in_perimeter, 0, "No trees spawn inside any 14m territory node build perimeter")
 
 	# 2. Wildlife species counts & behavior rules
-	_assert_eq(world.animals.size(), 18, "World spawns exactly 18 animals")
+	_assert_eq(world.animals.size(), 36, "World spawns exactly 36 animals")
 	var species_counts: Dictionary = {"rabbit": 0, "deer": 0, "bear": 0}
 	var sample_uid: Dictionary = {}
 	for uid in world.animals:
@@ -353,9 +391,9 @@ func _test_wildlife_and_forest() -> void:
 			_assert_eq(String(an.behavior), "flee", sp + " behavior is flee")
 			_assert_eq(int(an.attack_damage), 0, sp + " has 0 attack_damage")
 
-	_assert_eq(int(species_counts["rabbit"]), 8, "World spawns 8 rabbits")
-	_assert_eq(int(species_counts["deer"]), 6, "World spawns 6 deer")
-	_assert_eq(int(species_counts["bear"]), 4, "World spawns 4 bears")
+	_assert_eq(int(species_counts["rabbit"]), 16, "World spawns 16 rabbits")
+	_assert_eq(int(species_counts["deer"]), 12, "World spawns 12 deer")
+	_assert_eq(int(species_counts["bear"]), 8, "World spawns 8 bears")
 
 	# 3. Hunting yields exact Hide per species
 	var p1: Node = world.players.get(1, null)
@@ -668,6 +706,9 @@ func _test_world_territory_building_combat_scoring() -> void:
 
 	var outside_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(25.0, 0.0, 0.0), 0.0)
 	_assert_true(not outside_res["ok"], "Building rejected outside 14m perimeter")
+
+	var water_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(-44.0, 0.0, 0.0), 0.0)
+	_assert_true(not water_res["ok"], "Building rejected inside river water")
 
 	var enemy_node_res := world.try_place_structure(GameConfig.TEAM_RED, red_inv, unlocked, "wood_palisade", Vector3(6.0, 0.0, 0.0), 0.0)
 	_assert_true(not enemy_node_res["ok"], "Building rejected inside enemy-owned node perimeter")

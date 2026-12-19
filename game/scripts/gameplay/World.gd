@@ -9,13 +9,31 @@ const STRUCTURE_SCENE := preload("res://scenes/structure.tscn")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const HUD_SCENE := preload("res://scenes/hud.tscn")
 const WIND_SHADER := preload("res://assets/shaders/wind_foliage.gdshader")
+const WATER_SHADER := preload("res://assets/shaders/river_water.gdshader")
 
+const CLUTTER_CHUNK_SIZE: float = 28.0
+const CLUTTER_GRID_RADIUS: int = 2 # 5x5 = 25 active chunks around camera (140m x 140m)
+
+var terrain: Terrain3D = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
 var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
 var animals: Dictionary = {} # animal_uid -> Animal
 var structures: Dictionary = {} # struct_uid -> Structure
 var players: Dictionary = {} # peer_id -> Player
+
+var _clutter_root: Node3D = null
+var _fern_root: Node3D = null
+var _flower_root: Node3D = null
+var _grass_mesh: Mesh = null
+var _fern_mesh: Mesh = null
+var _flower_mesh: Mesh = null
+var _grass_mat: ShaderMaterial = null
+var _fern_mat: ShaderMaterial = null
+var _last_clutter_chunk := Vector2i(99999, 99999)
+var _grass_chunks: Array[MultiMeshInstance3D] = []
+var _fern_chunks: Array[MultiMeshInstance3D] = []
+var _flower_chunks: Array[MultiMeshInstance3D] = []
 
 var scores := {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
 var point_cap: int = GameConfig.DEFAULT_POINT_CAP
@@ -76,8 +94,10 @@ func _ready() -> void:
 	_spawn_ground_pickups()
 	_spawn_resource_nodes()
 	_spawn_animals()
-	_spawn_ground_clutter()
 	_spawn_players()
+	_spawn_ground_clutter()
+	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
+	force_refresh_clutter_around(init_center)
 
 	if not NetworkManager.autotest_mp:
 		hud = HUD_SCENE.instantiate()
@@ -93,6 +113,14 @@ func is_ui_blocking_input() -> bool:
 	if hud and hud.is_modal_open():
 		return true
 	return false
+
+
+func get_terrain_height(x: float, z: float) -> float:
+	if terrain != null and is_instance_valid(terrain) and terrain.data != null:
+		var h: float = terrain.data.get_height(Vector3(x, 0.0, z))
+		if not is_nan(h) and not is_inf(h):
+			return h
+	return TerrainMath.get_height(x, z)
 
 
 func _build_environment_and_terrain() -> void:
@@ -116,7 +144,7 @@ func _build_environment_and_terrain() -> void:
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.58, 0.70, 0.82)
-	env.fog_density = 0.0018
+	env.fog_density = 0.00075
 	env.fog_sky_affect = 0.15
 	env.glow_enabled = true
 	env.glow_intensity = 0.32
@@ -142,93 +170,49 @@ func _build_environment_and_terrain() -> void:
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.4
-	sun.directional_shadow_max_distance = 135.0
+	sun.directional_shadow_max_distance = 180.0
 	add_child(sun)
 
-	# Ground collider + PBR grass textured floor
-	var ground_body := StaticBody3D.new()
-	ground_body.collision_layer = 1
-	ground_body.collision_mask = 0
-	add_child(ground_body)
+	# 1 km x 1 km sculpted valley terrain powered by Terrain3D v1.1.0
+	terrain = Terrain3D.new()
+	terrain.name = "Terrain3D"
+	terrain.region_size = 256
+	terrain.vertex_spacing = 1.25
+	terrain.assets = load("res://assets/terrain/map_1km_assets.tres") as Terrain3DAssets
+	terrain.data_directory = "res://assets/terrain/map_1km"
+	add_child(terrain)
+	terrain.collision_mode = 3 # Terrain3DCollision.FULL_GAME (must be set after add_child)
+	terrain.collision_layer = 1
+	if terrain.material != null:
+		terrain.material.macro_variation_enabled = true
+		terrain.material.dual_scaling_enabled = true
 
-	var ground_col := CollisionShape3D.new()
-	var box_col := BoxShape3D.new()
-	box_col.size = Vector3(176.0, 1.0, 176.0)
-	ground_col.shape = box_col
-	ground_col.position = Vector3(0, -0.5, 0)
-	ground_body.add_child(ground_col)
+	# Animated Forward+ river water plane (only visible inside carved channel <= y=0.0)
+	var water_mesh := MeshInstance3D.new()
+	water_mesh.name = "RiverWater"
+	var w_plane := PlaneMesh.new()
+	w_plane.size = Vector2(1260.0, 1260.0)
+	w_plane.subdivide_width = 64
+	w_plane.subdivide_depth = 64
+	water_mesh.mesh = w_plane
+	water_mesh.position = Vector3(0.0, GameConfig.WATER_LEVEL, 0.0)
+	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var w_mat := ShaderMaterial.new()
+	w_mat.shader = WATER_SHADER
+	water_mesh.material_override = w_mat
+	add_child(water_mesh)
 
-	var ground_mesh := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(176.0, 176.0)
-	ground_mesh.mesh = plane
-	var g_mat := StandardMaterial3D.new()
-	var grass_tex := load("res://assets/textures/grass.png") as Texture2D
-	var grass_nrm := load("res://assets/textures/grass_normal.png") as Texture2D
-	if grass_tex:
-		g_mat.albedo_texture = grass_tex
-		g_mat.uv1_scale = Vector3(32.0, 32.0, 1.0)
-	else:
-		g_mat.albedo_color = Color(0.28, 0.42, 0.20)
-	if grass_nrm:
-		g_mat.normal_enabled = true
-		g_mat.normal_texture = grass_nrm
-		g_mat.normal_scale = 0.85
-	g_mat.roughness = 0.92
-	ground_mesh.material_override = g_mat
-	ground_body.add_child(ground_mesh)
+	# Two symmetric timber plank bridges crossing the river forks onto Central Citadel Island
+	_build_citadel_bridge("CitadelBridge_West", -57.0, -31.0, 0.0)
+	_build_citadel_bridge("CitadelBridge_East", 31.0, 57.0, 0.0)
 
-	# Distant outer valley floor beyond the arena cliff rim
-	var outer_floor := MeshInstance3D.new()
-	var outer_plane := PlaneMesh.new()
-	outer_plane.size = Vector2(520.0, 520.0)
-	outer_floor.mesh = outer_plane
-	outer_floor.position = Vector3(0.0, -0.25, 0.0)
-	var outer_mat := StandardMaterial3D.new()
-	if grass_tex:
-		outer_mat.albedo_texture = grass_tex
-		outer_mat.uv1_scale = Vector3(88.0, 88.0, 1.0)
-	outer_mat.albedo_color = Color(0.76, 0.80, 0.72)
-	outer_mat.roughness = 0.95
-	outer_floor.material_override = outer_mat
-	add_child(outer_floor)
-
-	# Packed dirt frontier trails linking camps and territory nodes
-	var path_mat := StandardMaterial3D.new()
-	var dirt_tex := load("res://assets/textures/dirt_path.png") as Texture2D
-	var dirt_nrm := load("res://assets/textures/dirt_path_normal.png") as Texture2D
-	if dirt_tex:
-		path_mat.albedo_texture = dirt_tex
-		path_mat.uv1_triplanar = true
-		path_mat.uv1_world_triplanar = true
-		path_mat.uv1_scale = Vector3(0.28, 0.28, 0.28)
-	else:
-		path_mat.albedo_color = Color(0.45, 0.34, 0.24)
-	if dirt_nrm:
-		path_mat.normal_enabled = true
-		path_mat.normal_texture = dirt_nrm
-		path_mat.normal_scale = 0.75
-	path_mat.roughness = 0.95
-
-	var trail_specs := [
-		[Vector3(0.0, 0.02, 0.0), Vector2(132.0, 4.2)],
-		[Vector3(0.0, 0.025, 0.0), Vector2(4.2, 88.0)],
-	]
-	for spec in trail_specs:
-		var t_mesh := MeshInstance3D.new()
-		var t_plane := PlaneMesh.new()
-		t_plane.size = spec[1]
-		t_mesh.mesh = t_plane
-		t_mesh.position = spec[0]
-		t_mesh.material_override = path_mat
-		add_child(t_mesh)
-
-	# Invisible arena perimeter collision walls + natural cliff boulder outcrops
+	# Invisible 1 km x 1 km arena perimeter collision walls
+	var edge: float = GameConfig.ARENA_HALF_EXTENT
 	var border_specs := [
-		[Vector3(0, 3.0, -GameConfig.ARENA_HALF_EXTENT), Vector3(160.0, 6.0, 3.0)],
-		[Vector3(0, 3.0, GameConfig.ARENA_HALF_EXTENT), Vector3(160.0, 6.0, 3.0)],
-		[Vector3(-GameConfig.ARENA_HALF_EXTENT, 3.0, 0), Vector3(3.0, 6.0, 160.0)],
-		[Vector3(GameConfig.ARENA_HALF_EXTENT, 3.0, 0), Vector3(3.0, 6.0, 160.0)],
+		[Vector3(0.0, 35.0, -edge), Vector3(edge * 2.04, 80.0, 4.0)],
+		[Vector3(0.0, 35.0, edge), Vector3(edge * 2.04, 80.0, 4.0)],
+		[Vector3(-edge, 35.0, 0.0), Vector3(4.0, 80.0, edge * 2.04)],
+		[Vector3(edge, 35.0, 0.0), Vector3(4.0, 80.0, edge * 2.04)],
 	]
 	for spec in border_specs:
 		var b_body := StaticBody3D.new()
@@ -241,66 +225,77 @@ func _build_environment_and_terrain() -> void:
 		b_body.add_child(b_col)
 		add_child(b_body)
 
-	var cliff_scene := load("res://assets/models/stone_node.glb") as PackedScene
-	if cliff_scene:
-		var cliff_rng := RandomNumberGenerator.new()
-		cliff_rng.seed = 4090
-		var edge := GameConfig.ARENA_HALF_EXTENT + 0.6
-		for side in range(4):
-			var pos_along: float = -edge
-			while pos_along <= edge:
-				var pos := Vector3.ZERO
-				if side == 0:
-					pos = Vector3(pos_along, -0.3, -edge)
-				elif side == 1:
-					pos = Vector3(pos_along, -0.3, edge)
-				elif side == 2:
-					pos = Vector3(-edge, -0.3, pos_along)
-				else:
-					pos = Vector3(edge, -0.3, pos_along)
-				var cliff := cliff_scene.instantiate()
-				cliff.position = pos
-				cliff.rotation.y = cliff_rng.randf_range(0.0, TAU)
-				var sx := cliff_rng.randf_range(2.6, 3.8)
-				var sy := cliff_rng.randf_range(2.4, 4.2)
-				cliff.scale = Vector3(sx, sy, sx)
-				add_child(cliff)
-				pos_along += cliff_rng.randf_range(4.2, 5.8)
+	# Deep mixed-species woodland backdrop across hills & surrounding slopes (~900 Cosmo LOD2 trees chunked 4x4 for frustum culling)
+	var bg_variant_paths: Array[Array] = [
+		["pine", "res://assets/models/cosmo_trees/pine_0.scn"],
+		["oak", "res://assets/models/cosmo_trees/oak_0.scn"],
+		["birch", "res://assets/models/cosmo_trees/birch_0.scn"],
+		["autumn", "res://assets/models/cosmo_trees/autumn_0.scn"],
+	]
+	var bg_grid_n: int = 4
+	var bg_chunk_count: int = bg_grid_n * bg_grid_n
+	var bg_span: float = 1200.0
+	var bg_min: float = -600.0
+	var bg_buckets: Dictionary = {}
+	for entry in bg_variant_paths:
+		var vk: String = str(entry[0])
+		var arr_list: Array = []
+		for _ci in range(bg_chunk_count):
+			var empty_t: Array[Transform3D] = []
+			arr_list.append(empty_t)
+		bg_buckets[vk] = arr_list
 
-		# Deep mixed-species backdrop forest beyond the arena cliffs (~144 Cosmo LOD2 trees batched into 4 MultiMeshes)
-		var bg_variant_paths: Array[Array] = [
-			["pine", "res://assets/models/cosmo_trees/pine_0.scn"],
-			["oak", "res://assets/models/cosmo_trees/oak_0.scn"],
-			["birch", "res://assets/models/cosmo_trees/birch_0.scn"],
-			["autumn", "res://assets/models/cosmo_trees/autumn_0.scn"],
-		]
-		var bg_transforms: Dictionary = {"pine": [], "oak": [], "birch": [], "autumn": []}
-		var bg_rng := RandomNumberGenerator.new()
-		bg_rng.seed = 77331
-		for side in range(4):
-			for _i in range(36):
-				var along: float = bg_rng.randf_range(-edge - 24.0, edge + 24.0)
-				var depth: float = bg_rng.randf_range(3.8, 25.0)
-				var t_pos := Vector3.ZERO
-				if side == 0:
-					t_pos = Vector3(along, 0.0, -edge - depth)
-				elif side == 1:
-					t_pos = Vector3(along, 0.0, edge + depth)
-				elif side == 2:
-					t_pos = Vector3(-edge - depth, 0.0, along)
-				else:
-					t_pos = Vector3(edge + depth, 0.0, along)
-				var pick_idx: int = bg_rng.randi_range(0, bg_variant_paths.size() - 1)
-				var v_key: String = str(bg_variant_paths[pick_idx][0])
-				var ts: float = bg_rng.randf_range(0.95, 1.55)
-				var basis := Basis(Vector3.UP, bg_rng.randf_range(0.0, TAU)).scaled(Vector3(ts, ts, ts))
-				bg_transforms[v_key].append(Transform3D(basis, t_pos))
+	var bg_rng := RandomNumberGenerator.new()
+	bg_rng.seed = 77331
+	var bg_target: int = 900
+	var bg_placed: int = 0
+	var bg_attempts: int = 0
+	while bg_placed < bg_target and bg_attempts < 7000:
+		bg_attempts += 1
+		var px: float = bg_rng.randf_range(-595.0, 595.0)
+		var pz: float = bg_rng.randf_range(-595.0, 595.0)
+		var r_abs: float = maxf(absf(px), absf(pz))
+		if r_abs < 180.0 and bg_rng.randf() < 0.72:
+			continue
+		var h: float = get_terrain_height(px, pz)
+		if h < GameConfig.WATER_LEVEL + 1.2 or h > 44.0:
+			continue
+		if TerrainMath.get_trail_distance(px, pz) < 6.5:
+			continue
+		if Vector2(px + GameConfig.CAMP_X, pz).length() < 26.0 or Vector2(px - GameConfig.CAMP_X, pz).length() < 26.0:
+			continue
+		var near_node := false
+		for def in GameConfig.NODE_DEFINITIONS:
+			var np: Vector3 = def["pos"]
+			if Vector2(px - np.x, pz - np.z).length() < GameConfig.NODE_PERIMETER_RADIUS + 8.0:
+				near_node = true
+				break
+		if near_node:
+			continue
+		var pick_idx: int = bg_rng.randi_range(0, bg_variant_paths.size() - 1)
+		var v_key: String = str(bg_variant_paths[pick_idx][0])
+		var ts: float = bg_rng.randf_range(0.95, 1.55)
+		var basis := Basis(Vector3.UP, bg_rng.randf_range(0.0, TAU)).scaled(Vector3(ts, ts, ts))
+		var gx: int = clampi(int(((px - bg_min) / bg_span) * float(bg_grid_n)), 0, bg_grid_n - 1)
+		var gz: int = clampi(int(((pz - bg_min) / bg_span) * float(bg_grid_n)), 0, bg_grid_n - 1)
+		var c_idx: int = gz * bg_grid_n + gx
+		var sp_chunks: Array = bg_buckets[v_key]
+		var bucket: Array[Transform3D] = sp_chunks[c_idx]
+		bucket.append(Transform3D(basis, Vector3(px, h - 0.15, pz)))
+		bg_placed += 1
 
-		for entry in bg_variant_paths:
-			var v_key: String = str(entry[0])
-			var t_mesh := _extract_lod_mesh(str(entry[1]), "_LOD2")
-			var t_list: Array = bg_transforms[v_key]
-			if t_mesh == null or t_list.is_empty():
+	for entry in bg_variant_paths:
+		var v_key: String = str(entry[0])
+		var t_mesh := _extract_lod_mesh(str(entry[1]), "_LOD2")
+		if t_mesh == null:
+			continue
+		var bg_root := Node3D.new()
+		bg_root.name = "BackdropTrees_" + v_key
+		add_child(bg_root)
+		var sp_chunks: Array = bg_buckets[v_key]
+		for c_idx in range(bg_chunk_count):
+			var t_list: Array[Transform3D] = sp_chunks[c_idx]
+			if t_list.is_empty():
 				continue
 			var bg_mm := MultiMesh.new()
 			bg_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -309,10 +304,12 @@ func _build_environment_and_terrain() -> void:
 			for i in range(t_list.size()):
 				bg_mm.set_instance_transform(i, t_list[i])
 			var bg_mmi := MultiMeshInstance3D.new()
-			bg_mmi.name = "BackdropTrees_" + v_key
+			bg_mmi.name = "Chunk_%02d" % c_idx
 			bg_mmi.multimesh = bg_mm
 			bg_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(bg_mmi)
+			bg_mmi.visibility_range_end = 360.0
+			bg_mmi.visibility_range_end_margin = 40.0
+			bg_root.add_child(bg_mmi)
 
 	# Team Base Camp stone-brick platforms + warm camp braziers
 	var camp_mat := StandardMaterial3D.new()
@@ -328,14 +325,15 @@ func _build_environment_and_terrain() -> void:
 	camp_mat.roughness = 0.88
 
 	for t in [GameConfig.TEAM_RED, GameConfig.TEAM_BLUE]:
-		var camp_x := -66.0 if t == GameConfig.TEAM_RED else 66.0
+		var camp_x: float = -GameConfig.CAMP_X if t == GameConfig.TEAM_RED else GameConfig.CAMP_X
+		var camp_y: float = get_terrain_height(camp_x, 0.0)
 		var pad := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 6.2
 		cyl.bottom_radius = 6.8
 		cyl.height = 0.22
 		pad.mesh = cyl
-		pad.position = Vector3(camp_x, 0.11, 0.0)
+		pad.position = Vector3(camp_x, camp_y + 0.11, 0.0)
 		pad.material_override = camp_mat
 		add_child(pad)
 
@@ -346,7 +344,7 @@ func _build_environment_and_terrain() -> void:
 		ring.rings = 32
 		ring.ring_segments = 6
 		trim.mesh = ring
-		trim.position = Vector3(camp_x, 0.22, 0.0)
+		trim.position = Vector3(camp_x, camp_y + 0.22, 0.0)
 		var trim_mat := StandardMaterial3D.new()
 		trim_mat.albedo_color = GameConfig.get_team_color(t)
 		trim_mat.emission_enabled = true
@@ -357,13 +355,14 @@ func _build_environment_and_terrain() -> void:
 
 		for bz in [-5.2, 5.2]:
 			var bx := camp_x + (3.2 if t == GameConfig.TEAM_RED else -3.2)
+			var by: float = get_terrain_height(bx, bz)
 			var brazier := MeshInstance3D.new()
 			var b_cyl := CylinderMesh.new()
 			b_cyl.top_radius = 0.48
 			b_cyl.bottom_radius = 0.36
 			b_cyl.height = 0.95
 			brazier.mesh = b_cyl
-			brazier.position = Vector3(bx, 0.48, bz)
+			brazier.position = Vector3(bx, by + 0.48, bz)
 			brazier.material_override = camp_mat
 			add_child(brazier)
 
@@ -371,7 +370,7 @@ func _build_environment_and_terrain() -> void:
 			var e_sph := SphereMesh.new()
 			e_sph.radius = 0.28
 			ember.mesh = e_sph
-			ember.position = Vector3(bx, 1.02, bz)
+			ember.position = Vector3(bx, by + 1.02, bz)
 			var e_mat := StandardMaterial3D.new()
 			e_mat.albedo_color = Color(1.0, 0.45, 0.10)
 			e_mat.emission_enabled = true
@@ -381,11 +380,102 @@ func _build_environment_and_terrain() -> void:
 			add_child(ember)
 
 			var light := OmniLight3D.new()
-			light.position = Vector3(bx, 1.55, bz)
+			light.position = Vector3(bx, by + 1.55, bz)
 			light.light_color = Color(1.0, 0.65, 0.32)
 			light.light_energy = 1.6
 			light.omni_range = 11.0
 			add_child(light)
+
+
+func _build_citadel_bridge(bridge_name: String, x_start: float, x_end: float, z_center: float) -> void:
+	var bridge_root := StaticBody3D.new()
+	bridge_root.name = bridge_name
+	bridge_root.collision_layer = 1
+	bridge_root.collision_mask = 0
+	add_child(bridge_root)
+
+	var plank_mat := StandardMaterial3D.new()
+	var p_tex := load("res://assets/textures/wood_plank.png") as Texture2D
+	var p_nrm := load("res://assets/textures/wood_plank_normal.png") as Texture2D
+	if p_tex:
+		plank_mat.albedo_texture = p_tex
+		plank_mat.uv1_triplanar = true
+		plank_mat.uv1_scale = Vector3(0.45, 0.45, 0.45)
+	else:
+		plank_mat.albedo_color = Color(0.46, 0.31, 0.18)
+	if p_nrm:
+		plank_mat.normal_enabled = true
+		plank_mat.normal_texture = p_nrm
+	plank_mat.roughness = 0.88
+
+	var post_mat := StandardMaterial3D.new()
+	var b_tex := load("res://assets/textures/wood_bark.png") as Texture2D
+	if b_tex:
+		post_mat.albedo_texture = b_tex
+		post_mat.uv1_triplanar = true
+		post_mat.uv1_scale = Vector3(0.5, 0.5, 0.5)
+	else:
+		post_mat.albedo_color = Color(0.32, 0.21, 0.12)
+	post_mat.roughness = 0.90
+
+	var y0: float = maxf(get_terrain_height(x_start, z_center), GameConfig.WATER_LEVEL + 1.2)
+	var y1: float = maxf(get_terrain_height(x_end, z_center), GameConfig.WATER_LEVEL + 1.2)
+	var width: float = 5.4
+	var segs: int = 8
+	var span_x: float = x_end - x_start
+	var seg_len: float = absf(span_x) / float(segs)
+
+	for i in range(segs):
+		var t0: float = float(i) / float(segs)
+		var t1: float = float(i + 1) / float(segs)
+		var tm: float = (t0 + t1) * 0.5
+		var xm: float = lerpf(x_start, x_end, tm)
+		var ym0: float = lerpf(y0, y1, t0) + sin(t0 * PI) * 0.95 + 0.12
+		var ym1: float = lerpf(y0, y1, t1) + sin(t1 * PI) * 0.95 + 0.12
+		var ym: float = (ym0 + ym1) * 0.5
+		var slope_rad: float = atan2(ym1 - ym0, span_x / float(segs))
+
+		var deck_mi := MeshInstance3D.new()
+		var deck_box := BoxMesh.new()
+		deck_box.size = Vector3(seg_len + 0.35, 0.36, width)
+		deck_mi.mesh = deck_box
+		deck_mi.position = Vector3(xm, ym - 0.18, z_center)
+		deck_mi.rotation.z = slope_rad
+		deck_mi.material_override = plank_mat
+		bridge_root.add_child(deck_mi)
+
+		var deck_col := CollisionShape3D.new()
+		var c_box := BoxShape3D.new()
+		c_box.size = deck_box.size
+		deck_col.shape = c_box
+		deck_col.position = deck_mi.position
+		deck_col.rotation.z = slope_rad
+		bridge_root.add_child(deck_col)
+
+		# Support pilings into riverbed + side railing posts
+		if i % 2 == 0 or i == segs - 1:
+			for sz in [-width * 0.46, width * 0.46]:
+				var post := MeshInstance3D.new()
+				var p_cyl := CylinderMesh.new()
+				p_cyl.top_radius = 0.16
+				p_cyl.bottom_radius = 0.20
+				p_cyl.height = ym + 3.8
+				post.mesh = p_cyl
+				post.position = Vector3(xm, (ym + 1.0 - 2.8) * 0.5, z_center + sz)
+				post.material_override = post_mat
+				bridge_root.add_child(post)
+
+	# Continuous timber handrails along both sides of the bridge
+	for sz in [-width * 0.46, width * 0.46]:
+		var rail_mid_x: float = (x_start + x_end) * 0.5
+		var rail_mid_y: float = (y0 + y1) * 0.5 + 1.55
+		var rail := MeshInstance3D.new()
+		var r_box := BoxMesh.new()
+		r_box.size = Vector3(absf(span_x) + 0.4, 0.16, 0.16)
+		rail.mesh = r_box
+		rail.position = Vector3(rail_mid_x, rail_mid_y, z_center + sz)
+		rail.material_override = post_mat
+		bridge_root.add_child(rail)
 
 
 func _extract_first_mesh(glb_path: String) -> Mesh:
@@ -436,20 +526,21 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
 	if absf(pos.x) > GameConfig.ARENA_HALF_EXTENT - 4.0 or absf(pos.z) > GameConfig.ARENA_HALF_EXTENT - 4.0:
 		return true
+	# Exclude river channel and wet lower banks
+	var h: float = get_terrain_height(pos.x, pos.z)
+	if h < GameConfig.WATER_LEVEL + 0.65:
+		return true
 	# Exclude team spawn camps
-	if Vector2(pos.x + 66.0, pos.z).length() < 8.5 or Vector2(pos.x - 66.0, pos.z).length() < 8.5:
+	if Vector2(pos.x + GameConfig.CAMP_X, pos.z).length() < 9.5 or Vector2(pos.x - GameConfig.CAMP_X, pos.z).length() < 9.5:
 		return true
 	# Exclude territory node inner pedestals
 	for def in GameConfig.NODE_DEFINITIONS:
 		var np: Vector3 = def["pos"]
 		if Vector2(pos.x - np.x, pos.z - np.z).length() < 4.5:
 			return true
-	# Exclude dirt trails for grass & bushes (pebbles allowed sparsely near trail edges)
-	if not allow_on_path:
-		if absf(pos.z) < 2.8 and absf(pos.x) < 67.0:
-			return true
-		if absf(pos.x) < 2.8 and absf(pos.z) < 45.0:
-			return true
+	# Exclude dirt trails for grass/ferns/flowers
+	if not allow_on_path and TerrainMath.get_trail_distance(pos.x, pos.z) < 4.5:
+		return true
 	return false
 
 
@@ -496,181 +587,204 @@ func _apply_per_surface_wind(mesh: Mesh, height_m: float, strength: float, speed
 
 
 func _spawn_ground_clutter() -> void:
+	# Dynamic camera-centered 5x5 streaming grid (140m x 140m lush meadow carpet following the player)
+	_grass_mesh = _extract_first_mesh("res://assets/models/clutter_grass_tuft.glb")
+	_fern_mesh = _extract_first_mesh("res://assets/models/clutter_fern.glb")
+	var raw_flower_mesh := _extract_first_mesh("res://assets/models/clutter_wildflower.glb")
+	if raw_flower_mesh != null:
+		_flower_mesh = _apply_per_surface_wind(raw_flower_mesh, 0.50, 0.18, 1.35, 0.20)
+
+	_grass_mat = _make_wind_material(
+		Color(0.11, 0.27, 0.08),
+		Color(0.38, 0.60, 0.18),
+		0.50,
+		0.26,
+		1.35,
+		true,
+		0.075,
+		0.055,
+		0.42
+	)
+	_fern_mat = _make_wind_material(
+		Color(0.14, 0.34, 0.11),
+		Color(0.36, 0.62, 0.20),
+		0.42,
+		0.11,
+		1.35,
+		true,
+		0.075,
+		0.045,
+		0.22
+	)
+
+	_clutter_root = Node3D.new()
+	_clutter_root.name = "GrassClutter"
+	add_child(_clutter_root)
+	_fern_root = Node3D.new()
+	_fern_root.name = "FernClutter"
+	add_child(_fern_root)
+	_flower_root = Node3D.new()
+	_flower_root.name = "WildflowerClutter"
+	add_child(_flower_root)
+
+	_grass_chunks.clear()
+	_fern_chunks.clear()
+	_flower_chunks.clear()
+	var total_chunks: int = (CLUTTER_GRID_RADIUS * 2 + 1) * (CLUTTER_GRID_RADIUS * 2 + 1)
+	for i in range(total_chunks):
+		if _grass_mesh != null:
+			var g_mm := MultiMesh.new()
+			g_mm.transform_format = MultiMesh.TRANSFORM_3D
+			g_mm.use_colors = true
+			g_mm.mesh = _grass_mesh
+			var g_mmi := MultiMeshInstance3D.new()
+			g_mmi.name = "GrassChunk_%02d" % i
+			g_mmi.multimesh = g_mm
+			g_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			g_mmi.extra_cull_margin = 2.5
+			g_mmi.visibility_range_end = 56.0
+			g_mmi.visibility_range_end_margin = 12.0
+			g_mmi.material_override = _grass_mat
+			_clutter_root.add_child(g_mmi)
+			_grass_chunks.append(g_mmi)
+		if _fern_mesh != null:
+			var f_mm := MultiMesh.new()
+			f_mm.transform_format = MultiMesh.TRANSFORM_3D
+			f_mm.use_colors = true
+			f_mm.mesh = _fern_mesh
+			var f_mmi := MultiMeshInstance3D.new()
+			f_mmi.name = "FernChunk_%02d" % i
+			f_mmi.multimesh = f_mm
+			f_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f_mmi.extra_cull_margin = 2.5
+			f_mmi.visibility_range_end = 68.0
+			f_mmi.visibility_range_end_margin = 12.0
+			f_mmi.material_override = _fern_mat
+			_fern_root.add_child(f_mmi)
+			_fern_chunks.append(f_mmi)
+		if _flower_mesh != null:
+			var fl_mm := MultiMesh.new()
+			fl_mm.transform_format = MultiMesh.TRANSFORM_3D
+			fl_mm.mesh = _flower_mesh
+			var fl_mmi := MultiMeshInstance3D.new()
+			fl_mmi.name = "FlowerChunk_%02d" % i
+			fl_mmi.multimesh = fl_mm
+			fl_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			fl_mmi.extra_cull_margin = 2.5
+			fl_mmi.visibility_range_end = 62.0
+			fl_mmi.visibility_range_end_margin = 10.0
+			_flower_root.add_child(fl_mmi)
+			_flower_chunks.append(fl_mmi)
+
+
+func force_refresh_clutter_around(center_pos: Vector3) -> void:
+	_last_clutter_chunk = Vector2i(99999, 99999)
+	_update_clutter_streaming(center_pos)
+
+
+func _update_clutter_streaming(center_pos: Vector3) -> void:
+	if _clutter_root == null:
+		return
+	var cx: int = int(floor(center_pos.x / CLUTTER_CHUNK_SIZE))
+	var cz: int = int(floor(center_pos.z / CLUTTER_CHUNK_SIZE))
+	var chunk_key := Vector2i(cx, cz)
+	if chunk_key == _last_clutter_chunk:
+		return
+	_last_clutter_chunk = chunk_key
+
+	var slot: int = 0
+	for dz in range(-CLUTTER_GRID_RADIUS, CLUTTER_GRID_RADIUS + 1):
+		for dx in range(-CLUTTER_GRID_RADIUS, CLUTTER_GRID_RADIUS + 1):
+			_populate_clutter_slot(slot, cx + dx, cz + dz)
+			slot += 1
+
+
+func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
+	var min_x: float = float(cx) * CLUTTER_CHUNK_SIZE
+	var min_z: float = float(cz) * CLUTTER_CHUNK_SIZE
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 20261217
+	rng.seed = int(cx * 73856093) ^ int(cz * 19349663) ^ 20261217
 
-	# 1. Dense moving-gust grass meadow partitioned into 4x4 spatial chunks for fast culling
-	var grass_mesh := _extract_first_mesh("res://assets/models/clutter_grass_tuft.glb")
-	if grass_mesh != null:
-		var grass_root := Node3D.new()
-		grass_root.name = "GrassClutter"
-		add_child(grass_root)
-
-		var grid_n: int = 4
-		var chunk_count: int = grid_n * grid_n
-		var chunk_transforms: Array = []
-		var chunk_tints: Array = []
-		for _c in range(chunk_count):
-			var t_arr: Array[Transform3D] = []
-			var c_arr: Array[Color] = []
-			chunk_transforms.append(t_arr)
-			chunk_tints.append(c_arr)
-
-		var target_grass: int = 30000
-		var half_ext: float = GameConfig.ARENA_HALF_EXTENT
-		var span: float = half_ext * 2.0
-		var placed: int = 0
-		var attempts: int = 0
-		var max_attempts: int = target_grass * 4
-		while placed < target_grass and attempts < max_attempts:
-			attempts += 1
-			var px: float = rng.randf_range(-half_ext + 4.0, half_ext - 4.0)
-			var pz: float = rng.randf_range(-half_ext + 4.0, half_ext - 4.0)
-			var pos := Vector3(px, 0.0, pz)
+	# 1. Grass tufts (~680 per dry chunk -> ~16-17k active tufts around camera)
+	if slot < _grass_chunks.size():
+		var g_transforms: Array[Transform3D] = []
+		var g_tints: Array[Color] = []
+		var g_target: int = 680
+		var g_attempts: int = 0
+		while g_transforms.size() < g_target and g_attempts < g_target * 2:
+			g_attempts += 1
+			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
+			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
+			var py: float = get_terrain_height(px, pz)
+			var pos := Vector3(px, py - 0.04, pz)
 			if _is_clutter_excluded(pos, false):
 				continue
 			var sc: float = rng.randf_range(0.85, 1.42)
 			var yaw: float = rng.randf_range(0.0, TAU)
 			var scale_vec := Vector3(sc * 1.48, sc * 0.92, sc * 1.48)
 			var basis := Basis(Vector3.UP, yaw).scaled(scale_vec)
+			g_transforms.append(Transform3D(basis, pos))
 			var tone: float = rng.randf_range(0.82, 1.16)
 			var warm: float = rng.randf_range(-0.05, 0.07)
-			var tint := Color(clampf(tone + warm, 0.72, 1.24), clampf(tone + 0.02, 0.76, 1.24), clampf(tone - warm * 0.5, 0.68, 1.16))
+			g_tints.append(Color(clampf(tone + warm, 0.72, 1.24), clampf(tone + 0.02, 0.76, 1.24), clampf(tone - warm * 0.5, 0.68, 1.16)))
+		var g_mm: MultiMesh = _grass_chunks[slot].multimesh
+		g_mm.instance_count = g_transforms.size()
+		for i in range(g_transforms.size()):
+			g_mm.set_instance_transform(i, g_transforms[i])
+			g_mm.set_instance_color(i, g_tints[i])
 
-			var gx: int = clampi(int(((px + half_ext) / span) * float(grid_n)), 0, grid_n - 1)
-			var gz: int = clampi(int(((pz + half_ext) / span) * float(grid_n)), 0, grid_n - 1)
-			var idx: int = gz * grid_n + gx
-			var t_bucket: Array[Transform3D] = chunk_transforms[idx]
-			var c_bucket: Array[Color] = chunk_tints[idx]
-			t_bucket.append(Transform3D(basis, pos))
-			c_bucket.append(tint)
-			placed += 1
-
-		var grass_mat := _make_wind_material(
-			Color(0.11, 0.27, 0.08),
-			Color(0.38, 0.60, 0.18),
-			0.50,
-			0.26,
-			1.35,
-			true,
-			0.075,
-			0.055,
-			0.42
-		)
-		for gz in range(grid_n):
-			for gx in range(grid_n):
-				var idx: int = gz * grid_n + gx
-				var t_list: Array[Transform3D] = chunk_transforms[idx]
-				var c_list: Array[Color] = chunk_tints[idx]
-				if t_list.is_empty():
-					continue
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.use_colors = true
-				mm.instance_count = t_list.size()
-				mm.mesh = grass_mesh
-				for i in range(t_list.size()):
-					mm.set_instance_transform(i, t_list[i])
-					mm.set_instance_color(i, c_list[i])
-				var mmi := MultiMeshInstance3D.new()
-				mmi.name = "GrassChunk_%d_%d" % [gx, gz]
-				mmi.multimesh = mm
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				mmi.extra_cull_margin = 2.5
-				mmi.visibility_range_end = 56.0
-				mmi.visibility_range_end_margin = 14.0
-				mmi.material_override = grass_mat
-				grass_root.add_child(mmi)
-
-	# 2. Secondary woodland/meadow wind clutter layers
-	var clutter_specs := [
-		["FernClutter", "res://assets/models/clutter_fern.glb", 1600, 0.78, 1.32, false, 58.0, 0.11, 1.35, true, 0.22],
-		["WildflowerClutter", "res://assets/models/clutter_wildflower.glb", 1400, 0.85, 1.28, false, 50.0, 0.18, 1.35, false, 0.20],
-		["BushClutter", "res://assets/models/clutter_bush.glb", 160, 0.36, 0.52, false, 80.0, 0.05, 1.35, false, 0.08],
-	]
-
-	for spec in clutter_specs:
-		var node_name: String = str(spec[0])
-		var model_path: String = str(spec[1])
-		var target_count: int = int(spec[2])
-		var min_sc: float = float(spec[3])
-		var max_sc: float = float(spec[4])
-		var allow_path: bool = bool(spec[5])
-		var vis_end: float = float(spec[6])
-		var w_strength: float = float(spec[7])
-		var w_speed: float = float(spec[8])
-		var use_inst_tint: bool = bool(spec[9])
-		var gust_col_val: float = float(spec[10])
-
-		var mesh := _extract_first_mesh(model_path)
-		if mesh == null:
-			continue
-
-		var transforms: Array[Transform3D] = []
-		var tints: Array[Color] = []
-		var attempts: int = 0
-		var max_attempts: int = target_count * 4
-		while transforms.size() < target_count and attempts < max_attempts:
-			attempts += 1
-			var px := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.0, GameConfig.ARENA_HALF_EXTENT - 4.0)
-			var pz := rng.randf_range(-GameConfig.ARENA_HALF_EXTENT + 4.0, GameConfig.ARENA_HALF_EXTENT - 4.0)
-			var pos := Vector3(px, 0.0, pz)
-			if _is_clutter_excluded(pos, allow_path):
+	# 2. Ferns (~52 per dry chunk)
+	if slot < _fern_chunks.size():
+		var f_transforms: Array[Transform3D] = []
+		var f_tints: Array[Color] = []
+		var f_target: int = 52
+		var f_attempts: int = 0
+		while f_transforms.size() < f_target and f_attempts < f_target * 2:
+			f_attempts += 1
+			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
+			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
+			var py: float = get_terrain_height(px, pz)
+			var pos := Vector3(px, py - 0.04, pz)
+			if _is_clutter_excluded(pos, false):
 				continue
-			if node_name == "BushClutter":
-				var near_res := false
-				for uid in resource_nodes:
-					var rn: ResourceNode = resource_nodes[uid]
-					if Vector2(pos.x - rn.global_position.x, pos.z - rn.global_position.z).length() < 3.0:
-						near_res = true
-						break
-				if near_res:
-					continue
-			elif node_name == "FernClutter":
-				# Bias ferns toward lush woodland groves and outer arena floor
-				var center_dist: float = Vector2(pos.x, pos.z).length()
-				if center_dist < 22.0 and rng.randf() < 0.72:
-					continue
+			var sc: float = rng.randf_range(0.78, 1.32)
+			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
+			f_transforms.append(Transform3D(basis, pos))
+			var tone: float = rng.randf_range(0.78, 1.18)
+			f_tints.append(Color(tone * 0.96, tone, tone * 0.92))
+		var f_mm: MultiMesh = _fern_chunks[slot].multimesh
+		f_mm.instance_count = f_transforms.size()
+		for i in range(f_transforms.size()):
+			f_mm.set_instance_transform(i, f_transforms[i])
+			f_mm.set_instance_color(i, f_tints[i])
 
-			var sc := rng.randf_range(min_sc, max_sc)
-			var yaw := rng.randf_range(0.0, TAU)
-			var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc, sc, sc))
-			transforms.append(Transform3D(basis, pos))
-			if use_inst_tint:
-				var tone: float = rng.randf_range(0.78, 1.18)
-				var warm: float = rng.randf_range(-0.06, 0.08)
-				tints.append(Color(clampf(tone + warm, 0.65, 1.25), clampf(tone + 0.02, 0.70, 1.25), clampf(tone - warm * 0.5, 0.62, 1.18)))
-
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		if use_inst_tint:
-			mm.use_colors = true
-		mm.instance_count = transforms.size()
-		if node_name == "FernClutter":
-			mm.mesh = mesh
-		else:
-			var h_m: float = 0.50 if node_name == "WildflowerClutter" else 0.90
-			mm.mesh = _apply_per_surface_wind(mesh, h_m, w_strength, w_speed, gust_col_val)
-
-		for i in range(transforms.size()):
-			mm.set_instance_transform(i, transforms[i])
-			if use_inst_tint:
-				mm.set_instance_color(i, tints[i])
-
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = node_name
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if node_name == "BushClutter" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.extra_cull_margin = 2.5
-		mmi.visibility_range_end = vis_end
-		mmi.visibility_range_end_margin = 10.0
-		if node_name == "FernClutter":
-			mmi.material_override = _make_wind_material(Color(0.14, 0.34, 0.11), Color(0.36, 0.62, 0.20), 0.42, w_strength, w_speed, true, 0.075, 0.045, gust_col_val)
-		add_child(mmi)
+	# 3. Wildflowers (~44 per dry chunk)
+	if slot < _flower_chunks.size():
+		var fl_transforms: Array[Transform3D] = []
+		var fl_target: int = 44
+		var fl_attempts: int = 0
+		while fl_transforms.size() < fl_target and fl_attempts < fl_target * 2:
+			fl_attempts += 1
+			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
+			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
+			var py: float = get_terrain_height(px, pz)
+			var pos := Vector3(px, py - 0.03, pz)
+			if _is_clutter_excluded(pos, false):
+				continue
+			var sc: float = rng.randf_range(0.85, 1.28)
+			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
+			fl_transforms.append(Transform3D(basis, pos))
+		var fl_mm: MultiMesh = _flower_chunks[slot].multimesh
+		fl_mm.instance_count = fl_transforms.size()
+		for i in range(fl_transforms.size()):
+			fl_mm.set_instance_transform(i, fl_transforms[i])
 
 
 func _spawn_territory_nodes() -> void:
-	for def in GameConfig.NODE_DEFINITIONS:
+	for raw_def in GameConfig.NODE_DEFINITIONS:
+		var def: Dictionary = raw_def.duplicate(true)
+		var np: Vector3 = def["pos"]
+		def["pos"] = Vector3(np.x, get_terrain_height(np.x, np.z), np.z)
 		var node: TerritoryNode = TERRITORY_SCENE.instantiate()
 		_nodes_root.add_child(node)
 		node.setup(def)
@@ -678,33 +792,34 @@ func _spawn_territory_nodes() -> void:
 
 
 func _is_tree_spot_clear(pos: Vector3, placed_positions: Array[Vector3]) -> bool:
-	# Exclude team spawn camps
-	if Vector2(pos.x + 66.0, pos.z).length() < 11.5 or Vector2(pos.x - 66.0, pos.z).length() < 11.5:
+	# Exclude river channel & wet banks
+	if get_terrain_height(pos.x, pos.z) < GameConfig.WATER_LEVEL + 1.0:
 		return false
-	# Keep all 5 territory node 14m buildable perimeters clear (+ 2.5m margin)
-	var min_node_dist: float = GameConfig.NODE_PERIMETER_RADIUS + 2.5
+	# Exclude team spawn camps
+	if Vector2(pos.x + GameConfig.CAMP_X, pos.z).length() < 22.0 or Vector2(pos.x - GameConfig.CAMP_X, pos.z).length() < 22.0:
+		return false
+	# Keep all 5 territory node 14m buildable perimeters clear (+ 3.5m margin)
+	var min_node_dist: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
 	for def in GameConfig.NODE_DEFINITIONS:
 		var np: Vector3 = def["pos"]
 		if Vector2(pos.x - np.x, pos.z - np.z).length() < min_node_dist:
 			return false
 	# Keep main dirt roads wide open for combat and readability
-	if absf(pos.z) < 4.5 and absf(pos.x) < 68.0:
-		return false
-	if absf(pos.x) < 4.5 and absf(pos.z) < 48.0:
+	if TerrainMath.get_trail_distance(pos.x, pos.z) < 7.0:
 		return false
 	# Avoid overlapping starter/lane ground pickups
 	for uid in ground_pickups:
 		var gp: GroundPickup = ground_pickups[uid]
-		if Vector2(pos.x - gp.global_position.x, pos.z - gp.global_position.z).length() < 3.4:
+		if Vector2(pos.x - gp.global_position.x, pos.z - gp.global_position.z).length() < 4.0:
 			return false
 	# Minimum spacing against existing resource nodes and already-placed trees (plus mirrored counterpart)
 	var mirror := Vector3(-pos.x, 0.0, -pos.z)
-	if Vector2(pos.x - mirror.x, pos.z - mirror.z).length() < 4.6:
+	if Vector2(pos.x - mirror.x, pos.z - mirror.z).length() < 6.0:
 		return false
 	for p in placed_positions:
-		if Vector2(pos.x - p.x, pos.z - p.z).length() < 4.6:
+		if Vector2(pos.x - p.x, pos.z - p.z).length() < 6.5:
 			return false
-		if Vector2(mirror.x - p.x, mirror.z - p.z).length() < 4.6:
+		if Vector2(mirror.x - p.x, mirror.z - p.z).length() < 6.5:
 			return false
 	return true
 
@@ -721,40 +836,57 @@ func _pick_tree_variant(rng: RandomNumberGenerator) -> String:
 
 
 func _spawn_resource_nodes() -> void:
-	# Symmetric resource distribution across West & East halves (static Hide caches replaced by wildlife!)
+	# Symmetric 1 km² resource distribution (stone/copper/tin boulders + harvestable bushes)
 	var half_defs: Array[Array] = [
-		# Stone Boulders
-		["stone", Vector3(-54.0, 0.0, -8.0)],
-		["stone", Vector3(-54.0, 0.0, 8.0)],
-		["stone", Vector3(-24.0, 0.0, 36.0)],
-		["stone", Vector3(-24.0, 0.0, -36.0)],
-		["stone", Vector3(-14.0, 0.0, -14.0)],
-		["stone", Vector3(-14.0, 0.0, 14.0)],
-		# Age 2 Copper & Tin Veins (richer closer to center/contested lanes)
-		["copper", Vector3(-30.0, 0.0, -12.0)],
-		["copper", Vector3(-30.0, 0.0, 12.0)],
-		["copper", Vector3(-10.0, 0.0, -26.0)],
-		["tin", Vector3(-30.0, 0.0, -48.0)],
-		["tin", Vector3(-30.0, 0.0, 48.0)],
-		["tin", Vector3(-10.0, 0.0, 26.0)],
-		# Harvestable Woodland Bushes (Axe -> Wood)
-		["bush", Vector3(-56.0, 0.0, -13.0)],
-		["bush", Vector3(-56.0, 0.0, 13.0)],
-		["bush", Vector3(-38.0, 0.0, -22.0)],
-		["bush", Vector3(-38.0, 0.0, 22.0)],
-		["bush", Vector3(-22.0, 0.0, -46.0)],
-		["bush", Vector3(-22.0, 0.0, 46.0)],
-		["bush", Vector3(-12.0, 0.0, -34.0)],
-		["bush", Vector3(-12.0, 0.0, 34.0)],
+		# Near West Camp (-400, 0) for early stone/wood gathering
+		["stone", Vector3(-378.0, 0.0, -14.0)],
+		["stone", Vector3(-378.0, 0.0, 14.0)],
+		["stone", Vector3(-348.0, 0.0, -26.0)],
+		["stone", Vector3(-348.0, 0.0, 26.0)],
+		["bush", Vector3(-384.0, 0.0, -19.0)],
+		["bush", Vector3(-384.0, 0.0, 19.0)],
+		["bush", Vector3(-356.0, 0.0, -34.0)],
+		["bush", Vector3(-356.0, 0.0, 34.0)],
+		# Around West Outpost (-230, -25)
+		["stone", Vector3(-254.0, 0.0, -52.0)],
+		["stone", Vector3(-204.0, 0.0, 12.0)],
+		["copper", Vector3(-252.0, 0.0, 18.0)],
+		["copper", Vector3(-196.0, 0.0, -68.0)],
+		["tin", Vector3(-284.0, 0.0, -120.0)],
+		["tin", Vector3(-278.0, 0.0, 130.0)],
+		["bush", Vector3(-262.0, 0.0, -16.0)],
+		["bush", Vector3(-200.0, 0.0, -58.0)],
+		# Mid-valley, hills & riverbanks
+		["stone", Vector3(-148.0, 0.0, -90.0)],
+		["stone", Vector3(-135.0, 0.0, 110.0)],
+		["copper", Vector3(-118.0, 0.0, -18.0)],
+		["copper", Vector3(-102.0, 0.0, 56.0)],
+		["copper", Vector3(-84.0, 0.0, -180.0)],
+		["tin", Vector3(-165.0, 0.0, 210.0)],
+		["tin", Vector3(-140.0, 0.0, -250.0)],
+		["tin", Vector3(-68.0, 0.0, -280.0)],
+		["bush", Vector3(-110.0, 0.0, 28.0)],
+		["bush", Vector3(-78.0, 0.0, -18.0)],
+		["bush", Vector3(-72.0, 0.0, 34.0)],
+		["bush", Vector3(-58.0, 0.0, -210.0)],
+		# Timber Ridge (-25, -245) & Quarry Basin (+25, +245) approaches
+		["stone", Vector3(-62.0, 0.0, -245.0)],
+		["stone", Vector3(-34.0, 0.0, -286.0)],
+		["copper", Vector3(-18.0, 0.0, -196.0)],
+		["stone", Vector3(-72.0, 0.0, 165.0)],
 	]
 
 	var placed_positions: Array[Vector3] = []
 	var idx: int = 0
 	for item in half_defs:
 		var r_type: String = item[0]
-		var pos_w: Vector3 = item[1]
-		var pos_e := Vector3(-pos_w.x, pos_w.y, -pos_w.z)
-		for pos in [pos_w, pos_e]:
+		var pos_w_raw: Vector3 = item[1]
+		var pos_e_raw := Vector3(-pos_w_raw.x, 0.0, -pos_w_raw.z)
+		for raw_pos in [pos_w_raw, pos_e_raw]:
+			var h: float = get_terrain_height(raw_pos.x, raw_pos.z)
+			if h < GameConfig.WATER_LEVEL + 0.9:
+				continue
+			var pos := Vector3(raw_pos.x, h, raw_pos.z)
 			idx += 1
 			var uid := "res_%03d" % idx
 			var rn: ResourceNode = RESOURCE_SCENE.instantiate()
@@ -763,23 +895,26 @@ func _spawn_resource_nodes() -> void:
 			resource_nodes[uid] = rn
 			placed_positions.append(pos)
 
-	# Dense symmetric multi-species forest (48 mirrored pairs = 96 harvestable trees)
+	# Dense symmetric multi-species Cosmo forest across 1 km² (140 mirrored pairs = 280 harvestable 3-LOD trees)
 	var tree_rng := RandomNumberGenerator.new()
 	tree_rng.seed = 90421
-	var tree_pairs_target: int = 48
+	var tree_pairs_target: int = 140
 	var tree_pairs_placed: int = 0
 	var attempts: int = 0
-	while tree_pairs_placed < tree_pairs_target and attempts < 2400:
+	while tree_pairs_placed < tree_pairs_target and attempts < 6000:
 		attempts += 1
-		var tx: float = tree_rng.randf_range(-73.0, -3.5)
-		var tz: float = tree_rng.randf_range(-72.0, 72.0)
-		var pos_w := Vector3(tx, 0.0, tz)
-		if not _is_tree_spot_clear(pos_w, placed_positions):
+		var tx: float = tree_rng.randf_range(-482.0, -4.0)
+		var tz: float = tree_rng.randf_range(-482.0, 482.0)
+		var pos_w_flat := Vector3(tx, 0.0, tz)
+		if not _is_tree_spot_clear(pos_w_flat, placed_positions):
 			continue
 		var variant: String = _pick_tree_variant(tree_rng)
-		var v_scale: float = tree_rng.randf_range(0.92, 1.24)
+		var v_scale: float = tree_rng.randf_range(0.95, 1.32)
 		var yaw_w: float = tree_rng.randf_range(0.0, TAU)
-		var pos_e := Vector3(-pos_w.x, 0.0, -pos_w.z)
+		var h_w: float = get_terrain_height(tx, tz)
+		var h_e: float = get_terrain_height(-tx, -tz)
+		var pos_w := Vector3(tx, h_w - 0.08, tz)
+		var pos_e := Vector3(-tx, h_e - 0.08, -tz)
 		for entry in [[pos_w, yaw_w], [pos_e, yaw_w + PI]]:
 			idx += 1
 			var uid := "res_%03d" % idx
@@ -792,82 +927,105 @@ func _spawn_resource_nodes() -> void:
 
 
 func _spawn_animals() -> void:
-	# 9 mirrored West/East pairs = 18 roaming animals (8 Rabbits, 6 Deer, 4 Bears)
+	# 18 mirrored West/East pairs = 36 roaming animals (16 Rabbits, 12 Deer, 8 Bears)
 	var half_animals: Array[Array] = [
-		["rabbit", Vector3(-48.0, 0.0, -24.0)],
-		["rabbit", Vector3(-48.0, 0.0, 24.0)],
-		["rabbit", Vector3(-20.0, 0.0, -26.0)],
-		["rabbit", Vector3(-20.0, 0.0, 26.0)],
-		["deer", Vector3(-38.0, 0.0, -34.0)],
-		["deer", Vector3(-38.0, 0.0, 34.0)],
-		["deer", Vector3(-16.0, 0.0, -56.0)],
-		["bear", Vector3(-54.0, 0.0, -48.0)],
-		["bear", Vector3(-54.0, 0.0, 48.0)],
+		["rabbit", Vector3(-368.0, 0.0, -18.0)],
+		["rabbit", Vector3(-368.0, 0.0, 18.0)],
+		["rabbit", Vector3(-280.0, 0.0, -42.0)],
+		["rabbit", Vector3(-280.0, 0.0, 42.0)],
+		["rabbit", Vector3(-168.0, 0.0, -28.0)],
+		["rabbit", Vector3(-168.0, 0.0, 48.0)],
+		["rabbit", Vector3(-76.0, 0.0, -16.0)],
+		["rabbit", Vector3(-74.0, 0.0, 18.0)],
+		["deer", Vector3(-320.0, 0.0, -82.0)],
+		["deer", Vector3(-290.0, 0.0, 96.0)],
+		["deer", Vector3(-148.0, 0.0, -135.0)],
+		["deer", Vector3(-124.0, 0.0, 128.0)],
+		["deer", Vector3(-78.0, 0.0, 12.0)],
+		["deer", Vector3(-86.0, 0.0, -58.0)],
+		["bear", Vector3(-340.0, 0.0, -165.0)],
+		["bear", Vector3(-260.0, 0.0, 220.0)],
+		["bear", Vector3(-125.0, 0.0, -230.0)],
+		["bear", Vector3(-80.0, 0.0, -10.0)],
 	]
 	var idx: int = 0
 	for item in half_animals:
 		var sp: String = item[0]
-		var pos_w: Vector3 = item[1]
-		var pos_e := Vector3(-pos_w.x, pos_w.y, -pos_w.z)
-		for pos in [pos_w, pos_e]:
+		var pos_w_raw: Vector3 = item[1]
+		var pos_e_raw := Vector3(-pos_w_raw.x, 0.0, -pos_w_raw.z)
+		for raw_pos in [pos_w_raw, pos_e_raw]:
+			var px: float = raw_pos.x
+			var pz: float = raw_pos.z
+			var h: float = get_terrain_height(px, pz)
+			# Shift gently onto dry bank if a scripted point lands in river water
+			if h < GameConfig.WATER_LEVEL + 0.6:
+				px += -20.0 if px < 0.0 else 20.0
+				h = get_terrain_height(px, pz)
 			idx += 1
 			var uid := "ani_%03d" % idx
 			var an: Animal = ANIMAL_SCENE.instantiate()
 			_animals_root.add_child(an)
-			an.setup(uid, sp, pos, float(idx) * 1.1, self)
+			an.setup(uid, sp, Vector3(px, h + 0.15, pz), float(idx) * 1.1, self)
 			animals[uid] = an
 
 
 func _spawn_ground_pickups() -> void:
-	# Symmetric fallen sticks & loose stones on the ground (gatherable bare-handed for starter tools)
+	# 36 symmetric West/East pairs = 72 fallen sticks & loose stones (grounded on terrain, clear of river)
 	var half_pickups: Array[Array] = [
-		# Right outside Spawn Camp (-66, 0) so players can craft Stone Axe & Pickaxe right away
-		["stick", Vector3(-58.0, 0.0, -6.5)],
-		["stick", Vector3(-57.0, 0.0, 5.5)],
-		["stick", Vector3(-61.0, 0.0, -11.0)],
-		["stick", Vector3(-61.0, 0.0, 11.0)],
-		["stick", Vector3(-53.0, 0.0, -3.5)],
-		["stick", Vector3(-53.0, 0.0, 3.5)],
-		["stone", Vector3(-59.5, 0.0, -3.2)],
-		["stone", Vector3(-59.5, 0.0, 3.2)],
-		["stone", Vector3(-55.5, 0.0, -9.0)],
-		["stone", Vector3(-55.5, 0.0, 9.0)],
-		["stone", Vector3(-51.5, 0.0, 6.8)],
-		["stone", Vector3(-51.5, 0.0, -6.8)],
-		# Mid-map & outpost lanes
-		["stick", Vector3(-46.0, 0.0, -15.0)],
-		["stick", Vector3(-46.0, 0.0, 15.0)],
-		["stick", Vector3(-34.0, 0.0, -9.0)],
-		["stick", Vector3(-34.0, 0.0, 9.0)],
-		["stick", Vector3(-26.0, 0.0, -28.0)],
-		["stick", Vector3(-26.0, 0.0, 28.0)],
-		["stick", Vector3(-18.0, 0.0, -8.0)],
-		["stick", Vector3(-18.0, 0.0, 8.0)],
-		["stick", Vector3(-8.0, 0.0, -20.0)],
-		["stick", Vector3(-8.0, 0.0, 20.0)],
-		["stone", Vector3(-45.0, 0.0, -6.0)],
-		["stone", Vector3(-45.0, 0.0, 6.0)],
-		["stone", Vector3(-32.0, 0.0, -20.0)],
-		["stone", Vector3(-32.0, 0.0, 20.0)],
-		["stone", Vector3(-22.0, 0.0, -12.0)],
-		["stone", Vector3(-22.0, 0.0, 12.0)],
-		["stone", Vector3(-14.0, 0.0, -24.0)],
-		["stone", Vector3(-14.0, 0.0, 24.0)],
-		["stone", Vector3(-9.0, 0.0, -6.0)],
-		["stone", Vector3(-9.0, 0.0, 6.0)],
+		# Right outside Spawn Camps (+-400, 0) so players can craft Stone Axe & Pickaxe right away
+		["stick", Vector3(-389.0, 0.0, -5.5)],
+		["stick", Vector3(-389.0, 0.0, 5.5)],
+		["stick", Vector3(-384.0, 0.0, -9.5)],
+		["stick", Vector3(-384.0, 0.0, 9.5)],
+		["stick", Vector3(-378.0, 0.0, -4.0)],
+		["stick", Vector3(-378.0, 0.0, 4.0)],
+		["stone", Vector3(-390.5, 0.0, -3.2)],
+		["stone", Vector3(-390.5, 0.0, 3.2)],
+		["stone", Vector3(-382.0, 0.0, -7.2)],
+		["stone", Vector3(-382.0, 0.0, 7.2)],
+		["stone", Vector3(-374.0, 0.0, 5.8)],
+		["stone", Vector3(-374.0, 0.0, -5.8)],
+		# West Outpost & mid-trail approaches
+		["stick", Vector3(-335.0, 0.0, -18.0)],
+		["stick", Vector3(-335.0, 0.0, 14.0)],
+		["stick", Vector3(-268.0, 0.0, -28.0)],
+		["stick", Vector3(-254.0, 0.0, -4.0)],
+		["stick", Vector3(-210.0, 0.0, -12.0)],
+		["stick", Vector3(-164.0, 0.0, -22.0)],
+		["stick", Vector3(-120.0, 0.0, -14.0)],
+		["stick", Vector3(-78.0, 0.0, -8.5)],
+		["stick", Vector3(-70.0, 0.0, 7.5)],
+		["stick", Vector3(-68.0, 0.0, -14.0)],
+		["stick", Vector3(-64.0, 0.0, 11.0)],
+		["stick", Vector3(-22.0, 0.0, -198.0)],
+		["stone", Vector3(-342.0, 0.0, -10.0)],
+		["stone", Vector3(-318.0, 0.0, 8.0)],
+		["stone", Vector3(-264.0, 0.0, -16.0)],
+		["stone", Vector3(-206.0, 0.0, -34.0)],
+		["stone", Vector3(-172.0, 0.0, 12.0)],
+		["stone", Vector3(-126.0, 0.0, 8.0)],
+		["stone", Vector3(-84.0, 0.0, -6.5)],
+		["stone", Vector3(-72.0, 0.0, 6.2)],
+		["stone", Vector3(-66.0, 0.0, 3.0)],
+		["stone", Vector3(-64.0, 0.0, -5.0)],
+		["stone", Vector3(-16.0, 0.0, -18.0)],
+		["stone", Vector3(-30.0, 0.0, -220.0)],
 	]
 
 	var idx: int = 0
 	for item in half_pickups:
 		var kind: String = item[0]
-		var pos_w: Vector3 = item[1]
-		var pos_e := Vector3(-pos_w.x, pos_w.y, -pos_w.z)
-		for pos in [pos_w, pos_e]:
+		var pos_w_raw: Vector3 = item[1]
+		var pos_e_raw := Vector3(-pos_w_raw.x, 0.0, -pos_w_raw.z)
+		for raw_pos in [pos_w_raw, pos_e_raw]:
+			var h: float = get_terrain_height(raw_pos.x, raw_pos.z)
+			if h < GameConfig.WATER_LEVEL + 0.5:
+				continue
 			idx += 1
 			var uid := "pick_%03d" % idx
 			var gp: GroundPickup = PICKUP_SCENE.instantiate()
 			_pickups_root.add_child(gp)
-			gp.setup(uid, kind, pos, float(idx) * 0.9)
+			gp.setup(uid, kind, Vector3(raw_pos.x, h, raw_pos.z), float(idx) * 0.9)
 			ground_pickups[uid] = gp
 
 
@@ -886,6 +1044,7 @@ func _spawn_players() -> void:
 		var t_idx: int = int(team_counts.get(p_team, 0))
 		team_counts[p_team] = t_idx + 1
 		var spawn_pos := GameConfig.get_spawn_position(p_team, t_idx)
+		spawn_pos.y = get_terrain_height(spawn_pos.x, spawn_pos.z) + 0.35
 
 		var p: Player = PLAYER_SCENE.instantiate()
 		p.name = "Player_%d" % pid
@@ -901,6 +1060,13 @@ func _spawn_players() -> void:
 
 
 func _process(delta: float) -> void:
+	# Stream lush grass/ferns/wildflowers around active viewport camera
+	var active_cam := get_viewport().get_camera_3d()
+	if active_cam != null:
+		_update_clutter_streaming(active_cam.global_position)
+	elif local_player != null:
+		_update_clutter_streaming(local_player.global_position)
+
 	if match_over:
 		return
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
@@ -931,18 +1097,21 @@ func _process(delta: float) -> void:
 			p.push_player_state()
 			p.notify_toast.rpc_id(pid, "+1 Tech Point earned!")
 
-	# Sync wildlife positions to remote clients at 10 Hz
+	# Sync wildlife positions to remote clients at 10 Hz in MTU-safe batches (<= 14 animals per RPC)
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		_animal_sync_accum += delta
 		if _animal_sync_accum >= 0.10:
 			_animal_sync_accum = 0.0
-			var snapshot := {}
+			var batch := {}
 			for uid in animals:
 				var an: Animal = animals[uid]
 				if an.is_alive:
-					snapshot[uid] = [an.global_position, an.rotation.y]
-			if not snapshot.is_empty():
-				sync_animals_snapshot.rpc(snapshot)
+					batch[uid] = [an.global_position, an.rotation.y]
+					if batch.size() >= 14:
+						sync_animals_snapshot.rpc(batch)
+						batch = {}
+			if not batch.is_empty():
+				sync_animals_snapshot.rpc(batch)
 
 
 func step_scoring_tick(elapsed_sec: float) -> Dictionary:
@@ -1015,7 +1184,7 @@ func has_allied_smelter_nearby(team: int, pos: Vector3) -> bool:
 	for sid in structures:
 		var s: Structure = structures[sid]
 		if s.struct_type == "smelter" and s.owner_team == team:
-			if s.global_position.distance_to(pos) <= GameConfig.SMELTER_INTERACT_RADIUS:
+			if Vector2(s.global_position.x - pos.x, s.global_position.z - pos.z).length() <= GameConfig.SMELTER_INTERACT_RADIUS:
 				return true
 	return false
 
@@ -1027,6 +1196,9 @@ func validate_structure_placement(team: int, inv: Dictionary, unlocked: Array, s
 	var req_tech := str(stats.get("tech", ""))
 	if req_tech != "" and not unlocked.has(req_tech):
 		return {"valid": false, "reason": "Tech locked (%s)." % req_tech}
+
+	if get_terrain_height(pos.x, pos.z) < GameConfig.WATER_LEVEL + 0.35:
+		return {"valid": false, "reason": "Cannot build inside river water!"}
 
 	var linked_node_id := ""
 	for nid in territory_nodes:
@@ -1051,11 +1223,12 @@ func try_place_structure(team: int, inv: Dictionary, unlocked: Array, struct_id:
 	var check := validate_structure_placement(team, inv, unlocked, struct_id, pos)
 	if not check["valid"]:
 		return {"ok": false, "reason": check["reason"]}
+	var grounded_pos := Vector3(pos.x, get_terrain_height(pos.x, pos.z), pos.z)
 	var stats := TechTree.get_structure_stats(struct_id)
 	TechTree.deduct_cost(inv, stats["cost"])
 	_struct_counter += 1
 	var uid := "struct_%04d" % _struct_counter
-	var s := _spawn_structure_local(uid, struct_id, team, pos, yaw, check["linked_node_id"])
+	var s := _spawn_structure_local(uid, struct_id, team, grounded_pos, yaw, check["linked_node_id"])
 	return {"ok": true, "uid": uid, "structure": s}
 
 
@@ -1320,6 +1493,7 @@ func _respawn_player(p: Player) -> void:
 	p.hp = p.max_hp
 	p.stamina = 100.0
 	var spawn := GameConfig.get_spawn_position(p.team, p.peer_id)
+	spawn.y = get_terrain_height(spawn.x, spawn.z) + 0.35
 	p.global_position = spawn
 	if multiplayer.has_multiplayer_peer():
 		p.apply_respawn_teleport.rpc_id(p.peer_id, spawn)

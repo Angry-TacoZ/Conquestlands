@@ -5,7 +5,9 @@ const MAX_PLAYERS: int = 4
 
 const NODE_PERIMETER_RADIUS: float = 14.0
 const NODE_CORE_EXCLUSION_RADIUS: float = 2.6
-const ARENA_HALF_EXTENT: float = 78.0
+const ARENA_HALF_EXTENT: float = 500.0
+const CAMP_X: float = 400.0
+const WATER_LEVEL: float = 0.0
 
 const TEAM_NONE: int = 0
 const TEAM_RED: int = 1
@@ -49,28 +51,28 @@ const NODE_DEFINITIONS: Array[Dictionary] = [
 	{
 		"id": "timber_ridge",
 		"name": "Timber Ridge",
-		"pos": Vector3(0.0, 0.0, -44.0),
+		"pos": Vector3(-25.0, 0.0, -245.0),
 		"resource": "wood",
 		"base_cost": 12,
 	},
 	{
 		"id": "quarry_basin",
 		"name": "Quarry Basin",
-		"pos": Vector3(0.0, 0.0, 44.0),
+		"pos": Vector3(25.0, 0.0, 245.0),
 		"resource": "stone",
 		"base_cost": 10,
 	},
 	{
 		"id": "west_outpost",
 		"name": "West Outpost",
-		"pos": Vector3(-42.0, 0.0, 0.0),
+		"pos": Vector3(-230.0, 0.0, -25.0),
 		"resource": "wood",
 		"base_cost": 8,
 	},
 	{
 		"id": "east_outpost",
 		"name": "East Outpost",
-		"pos": Vector3(42.0, 0.0, 0.0),
+		"pos": Vector3(230.0, 0.0, 25.0),
 		"resource": "wood",
 		"base_cost": 8,
 	},
@@ -104,7 +106,7 @@ static func get_team_color(team: int) -> Color:
 static func get_spawn_position(team: int, index_in_team: int = 0) -> Vector3:
 	var z_offset: float = -4.0 if (index_in_team % 2 == 0) else 4.0
 	if team == TEAM_RED:
-		return Vector3(-66.0, 0.2, z_offset)
+		return Vector3(-CAMP_X, 0.2, z_offset)
 	elif team == TEAM_BLUE:
-		return Vector3(66.0, 0.2, z_offset)
+		return Vector3(CAMP_X, 0.2, z_offset)
 	return Vector3(0.0, 0.2, z_offset)

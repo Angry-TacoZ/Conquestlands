@@ -33,20 +33,27 @@ func _capture() -> void:
 
 	var p1: Player = world.players.get(1)
 	var p2: Player = world.players.get(2)
+	var fp_x: float = -68.0
+	var fp_z: float = 16.0
+	var fp_y: float = world.get_terrain_height(fp_x, fp_z)
 	if p1:
-		p1.global_position = Vector3(-22.0, 0.1, 10.0)
-		p1.look_at(Vector3(0.0, 1.5, 0.0), Vector3.UP)
+		p1.global_position = Vector3(fp_x, fp_y + 0.15, fp_z)
+		p1.look_at(Vector3(-26.0, 2.8, 0.0), Vector3.UP)
 		p1.rotation.x = 0.0
 		p1.rotation.z = 0.0
+		p1._camera.rotation.x = -0.05
 	if p2:
-		p2.global_position = Vector3(-16.5, 0.1, 7.5)
+		var p2_x: float = -18.0
+		var p2_z: float = 4.0
+		p2.global_position = Vector3(p2_x, world.get_terrain_height(p2_x, p2_z) + 0.15, p2_z)
 		p2._target_pos = p2.global_position
-		p2.look_at(Vector3(-22.0, 1.5, 10.0), Vector3.UP)
+		p2.look_at(Vector3(fp_x, fp_y + 1.6, fp_z), Vector3.UP)
 		p2.rotation.x = 0.0
 		p2.rotation.z = 0.0
 		p2._target_yaw = p2.rotation.y
+	world.force_refresh_clutter_around(Vector3(fp_x, fp_y, fp_z))
 
-	for _i in range(4):
+	for _i in range(6):
 		await get_tree().process_frame
 
 	var out_dir := ProjectSettings.globalize_path("res://../art/previews")
@@ -57,16 +64,17 @@ func _capture() -> void:
 	fp_img.save_png(fp_path)
 	print("[CAPTURE] Saved ", fp_path)
 
-	# Elevated overview camera
+	# Elevated panoramic overview showing the meandering river, Citadel Island, bridges, rolling hills & 1 km² forest
 	var ov_cam := Camera3D.new()
 	ov_cam.fov = 60.0
-	ov_cam.far = 300.0
+	ov_cam.far = 1400.0
 	world.add_child(ov_cam)
-	ov_cam.global_position = Vector3(-32.0, 20.0, 34.0)
-	ov_cam.look_at(Vector3(0.0, 1.5, 0.0), Vector3.UP)
+	ov_cam.global_position = Vector3(-150.0, 82.0, 160.0)
+	ov_cam.look_at(Vector3(0.0, 4.0, 0.0), Vector3.UP)
 	ov_cam.current = true
+	world.force_refresh_clutter_around(Vector3(-12.0, 3.6, 12.0))
 
-	for _i in range(4):
+	for _i in range(6):
 		await get_tree().process_frame
 
 	var ov_img := get_viewport().get_texture().get_image()
@@ -87,42 +95,51 @@ func _capture() -> void:
 		elif an.species == "bear" and bear_inst == null:
 			bear_inst = an
 
+	# Stage wildlife on an open sunlit western meadow slope overlooking the meandering river & Citadel Island
+	var w_cx: float = -64.0
+	var w_cz: float = 22.0
+	var sight_mid := Vector2(w_cx, w_cz + 3.6)
+	for uid in world.resource_nodes:
+		var rn: ResourceNode = world.resource_nodes[uid]
+		if rn.resource_type == "wood" and Vector2(rn.global_position.x, rn.global_position.z).distance_to(sight_mid) < 10.0:
+			rn.visible = false
 	if rabbit_list.size() >= 2:
-		# Rabbit 1: grounded crouch preparing to spring
 		rabbit_list[0].set_physics_process(false)
-		rabbit_list[0].global_position = Vector3(-25.0, 0.0, 12.6)
+		rabbit_list[0].global_position = Vector3(w_cx - 3.6, world.get_terrain_height(w_cx - 3.6, w_cz + 1.4), w_cz + 1.4)
 		rabbit_list[0].rotation.y = 1.35
 		rabbit_list[0].set_animation_pose(0.11, false)
-		# Rabbit 2: mid-air hop apex with kicked-back hind legs & swept ears
 		rabbit_list[1].set_physics_process(false)
-		rabbit_list[1].global_position = Vector3(-23.7, 0.0, 12.1)
+		rabbit_list[1].global_position = Vector3(w_cx - 2.3, world.get_terrain_height(w_cx - 2.3, w_cz + 0.9), w_cz + 0.9)
 		rabbit_list[1].rotation.y = 1.40
 		rabbit_list[1].set_animation_pose(0.46, true)
 	if deer_list.size() >= 2:
-		# Deer 1: classic diagonal walking stride
 		deer_list[0].set_physics_process(false)
-		deer_list[0].global_position = Vector3(-21.8, 0.0, 11.4)
+		deer_list[0].global_position = Vector3(w_cx - 0.5, world.get_terrain_height(w_cx - 0.5, w_cz + 0.2), w_cz + 0.2)
 		deer_list[0].rotation.y = 1.45
 		deer_list[0].set_animation_pose(PI * 0.5, false)
-		# Deer 2: fleeing bounding gallop
 		deer_list[1].set_physics_process(false)
-		deer_list[1].global_position = Vector3(-19.2, 0.0, 10.7)
+		deer_list[1].global_position = Vector3(w_cx + 2.1, world.get_terrain_height(w_cx + 2.1, w_cz - 0.5), w_cz - 0.5)
 		deer_list[1].rotation.y = 1.45
 		deer_list[1].set_animation_pose(PI * 0.35, true)
 	if bear_inst:
 		bear_inst.set_physics_process(false)
-		bear_inst.global_position = Vector3(-16.5, 0.0, 10.1)
+		bear_inst.global_position = Vector3(w_cx + 4.8, world.get_terrain_height(w_cx + 4.8, w_cz - 1.1), w_cz - 1.1)
 		bear_inst.rotation.y = 0.85
 
+	var w_cam_x: float = w_cx
+	var w_cam_z: float = w_cz + 7.2
+	var w_cam_y: float = world.get_terrain_height(w_cam_x, w_cam_z) + 2.1
+	var w_target_y: float = world.get_terrain_height(w_cx, w_cz) + 0.95
 	var w_cam := Camera3D.new()
 	w_cam.fov = 52.0
-	w_cam.far = 260.0
+	w_cam.far = 1400.0
 	world.add_child(w_cam)
-	w_cam.global_position = Vector3(-21.2, 1.85, 17.6)
-	w_cam.look_at(Vector3(-21.2, 0.95, 11.4), Vector3.UP)
+	w_cam.global_position = Vector3(w_cam_x, w_cam_y, w_cam_z)
+	w_cam.look_at(Vector3(w_cx, w_target_y, w_cz), Vector3.UP)
 	w_cam.current = true
+	world.force_refresh_clutter_around(Vector3(w_cx, w_target_y, w_cz))
 
-	for _i in range(4):
+	for _i in range(6):
 		await get_tree().process_frame
 
 	var w_img := get_viewport().get_texture().get_image()

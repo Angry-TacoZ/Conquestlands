@@ -1,8 +1,8 @@
 extends CharacterBody3D
 class_name Player
 
-const MOVE_SPEED: float = 6.8
-const SPRINT_SPEED: float = 10.2
+const MOVE_SPEED: float = 7.6
+const SPRINT_SPEED: float = 12.8
 const JUMP_VELOCITY: float = 5.2
 const GRAVITY: float = 14.5
 const MOUSE_SENSITIVITY: float = 0.0022
@@ -68,6 +68,8 @@ var world_ref: Node = null
 func _ready() -> void:
 	collision_layer = 2 # Layer 2
 	collision_mask = 31 # Layers 1..5
+	floor_max_angle = deg_to_rad(52.0)
+	floor_snap_length = 0.45
 	if inventory.is_empty():
 		inventory = GameConfig.create_empty_inventory()
 	if equipment.is_empty():
@@ -124,7 +126,7 @@ func _build_rig() -> void:
 	_camera = Camera3D.new()
 	_camera.fov = 75.0
 	_camera.near = 0.06
-	_camera.far = 260.0
+	_camera.far = 1400.0
 	# See Layer 1 (world/props) and Layer 3 (first-person viewmodels), hide Layer 2 (own 3rd-person body)
 	_camera.cull_mask = 5
 	_head.add_child(_camera)
@@ -389,12 +391,14 @@ func _compute_build_placement(struct_id: String) -> Dictionary:
 	var pos: Vector3
 	if not hit.is_empty():
 		pos = hit["position"]
-		pos.y = 0.0
 	else:
 		var flat_dir := Vector3(cam_dir.x, 0.0, cam_dir.z).normalized()
 		if flat_dir.length_squared() < 0.01:
 			flat_dir = -global_transform.basis.z
 		pos = global_position + flat_dir * 5.0
+	if world_ref and world_ref.has_method("get_terrain_height"):
+		pos.y = float(world_ref.get_terrain_height(pos.x, pos.z))
+	else:
 		pos.y = 0.0
 
 	if world_ref:
@@ -447,6 +451,8 @@ func _process_local_movement(delta: float) -> void:
 	var wish_dir := (global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var sprinting: bool = Input.is_action_pressed("sprint") and wish_dir.length_squared() > 0.1 and stamina > 4.0 and not ui_blocked
 	var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
+	if global_position.y < GameConfig.WATER_LEVEL - 0.15:
+		speed *= 0.72
 	if sprinting:
 		stamina = maxf(0.0, stamina - 22.0 * delta)
 	else:
