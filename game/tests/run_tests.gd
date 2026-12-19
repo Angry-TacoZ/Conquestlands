@@ -210,6 +210,15 @@ func _test_survival_tools_and_pickups() -> void:
 		_assert_true(p1.unlocked_techs.has("stone_tools"), "stone_tools remains unlocked after crafting Stone Axe")
 
 	_assert_true(world.ground_pickups.size() >= 32, "World spawns >= 32 ground stick/stone pickups")
+	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
+	var all_pickups_labeled: bool = true
+	for gp_uid in world.ground_pickups:
+		var gp_check: Node = world.ground_pickups[gp_uid]
+		var lbl_txt: String = gp_check._label.text if gp_check._label else ""
+		if not (lbl_txt.contains("Stick") or lbl_txt.contains("Loose Stone")):
+			all_pickups_labeled = false
+			break
+	_assert_true(all_pickups_labeled, "Every GroundPickup displays a Stick or Loose Stone label")
 
 	var tested_stick := false
 	var tested_stone := false

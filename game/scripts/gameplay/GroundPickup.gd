@@ -67,6 +67,8 @@ func _build_visuals() -> void:
 		_label.font_size = 28
 		_label.outline_size = 5
 		_label.modulate = Color(0.95, 0.90, 0.65)
+		_label.visibility_range_end = 24.0
+		_label.visibility_range_end_margin = 4.0
 		add_child(_label)
 	_label.position = Vector3(0, 0.85, 0)
 	_label.text = "Stick (+%d Wood)" % amount if pickup_kind == "stick" else "Loose Stone (+%d Stone)" % amount

@@ -411,8 +411,7 @@ func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
 func _spawn_ground_clutter() -> void:
 	var clutter_specs := [
 		["GrassClutter", "res://assets/models/clutter_grass_tuft.glb", 1400, 0.90, 1.50, false],
-		["BushClutter", "res://assets/models/clutter_bush.glb", 140, 0.80, 1.40, false],
-		["PebbleClutter", "res://assets/models/clutter_pebbles.glb", 190, 0.85, 1.50, true],
+		["BushClutter", "res://assets/models/clutter_bush.glb", 140, 0.38, 0.55, false],
 	]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 20261217

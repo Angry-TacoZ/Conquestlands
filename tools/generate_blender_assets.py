@@ -785,7 +785,11 @@ def build_boulder_cluster(name: str, base_mat: bpy.types.Material, accent_mat: b
         ]
         for idx, (loc, rot) in enumerate(offsets):
             parts.append(create_mesh_part(f"ore_{idx}", bm_cylinder(0.28, 0.05, 0.72, 5, 0.0), accent_mat, loc, rot))
-    return join_parts(parts, name, origin_at_z0=True)
+    obj = join_parts(parts, name, origin_at_z0=True)
+    # Embed wide boulder base cleanly into terrain so no floating shadow gap appears
+    for v in obj.data.vertices:
+        v.co.z -= 0.26
+    return obj
 
 
 def build_territory_node(mats: dict) -> bpy.types.Object:
@@ -895,7 +899,10 @@ def build_pickup_stone(mats: dict) -> bpy.types.Object:
     ]
     for idx, (loc, rad, sc, sd) in enumerate(rocks):
         parts.append(create_mesh_part(f"stone_{idx}", bm_icosphere(rad, 1, sc, 0.20, sd), mats["pickup_stone"], loc))
-    return join_parts(parts, "pickup_stone", origin_at_z0=True)
+    obj = join_parts(parts, "pickup_stone", origin_at_z0=True)
+    for v in obj.data.vertices:
+        v.co.z -= 0.035
+    return obj
 
 
 # ==============================================================================
