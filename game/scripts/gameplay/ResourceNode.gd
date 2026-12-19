@@ -7,7 +7,20 @@ const MODEL_PATHS := {
 	"stone": "res://assets/models/stone_node.glb",
 	"copper": "res://assets/models/copper_node.glb",
 	"tin": "res://assets/models/tin_node.glb",
-	"hide": "res://assets/models/hide_cache.glb",
+}
+
+const TREE_VARIANTS := {
+	"pine": "res://assets/models/tree_node.glb",
+	"oak": "res://assets/models/tree_oak.glb",
+	"birch": "res://assets/models/tree_birch.glb",
+	"autumn": "res://assets/models/tree_autumn.glb",
+}
+
+const TREE_LABELS := {
+	"pine": "Pine Tree (Wood)",
+	"oak": "Oak Tree (Wood)",
+	"birch": "Birch Tree (Wood)",
+	"autumn": "Maple Tree (Wood)",
 }
 
 const NODE_MAX_HP := {
@@ -16,13 +29,14 @@ const NODE_MAX_HP := {
 	"stone": 75,
 	"copper": 90,
 	"tin": 90,
-	"hide": 50,
 }
 
 const RESPAWN_SECONDS: float = 35.0
 
 var node_uid: String = ""
 var resource_type: String = "wood"
+var tree_variant: String = "pine"
+var visual_scale: float = 1.0
 var hp: int = 60
 var max_hp: int = 60
 var depleted: bool = false
@@ -39,9 +53,11 @@ func _ready() -> void:
 	_build_visuals()
 
 
-func setup(uid: String, r_type: String, pos: Vector3, yaw: float = 0.0) -> void:
+func setup(uid: String, r_type: String, pos: Vector3, yaw: float = 0.0, variant: String = "", v_scale: float = 1.0) -> void:
 	node_uid = uid
 	resource_type = r_type
+	tree_variant = variant if variant != "" else "pine"
+	visual_scale = v_scale
 	max_hp = int(NODE_MAX_HP.get(r_type, 60))
 	hp = max_hp
 	depleted = false
@@ -59,12 +75,16 @@ func _build_visuals() -> void:
 	add_child(_mesh_holder)
 
 	var model_path: String = MODEL_PATHS.get(resource_type, MODEL_PATHS["stone"])
+	if resource_type == "wood":
+		model_path = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["pine"])
 	if ResourceLoader.exists(model_path):
 		var packed := load(model_path) as PackedScene
 		if packed:
 			var inst := packed.instantiate()
 			if resource_type == "bush":
 				inst.scale = Vector3(1.35, 1.35, 1.35)
+			elif resource_type == "wood" and visual_scale != 1.0:
+				inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
 			_mesh_holder.add_child(inst)
 
 	if not _collider:
@@ -72,17 +92,13 @@ func _build_visuals() -> void:
 		add_child(_collider)
 	var shape := CylinderShape3D.new()
 	if resource_type == "wood":
-		shape.radius = 0.85
-		shape.height = 4.5
-		_collider.position = Vector3(0, 2.25, 0)
+		shape.radius = 0.72 * visual_scale
+		shape.height = 4.5 * visual_scale
+		_collider.position = Vector3(0, 2.25 * visual_scale, 0)
 	elif resource_type == "bush":
 		shape.radius = 0.90
 		shape.height = 1.25
 		_collider.position = Vector3(0, 0.625, 0)
-	elif resource_type == "hide":
-		shape.radius = 1.0
-		shape.height = 1.5
-		_collider.position = Vector3(0, 0.75, 0)
 	else:
 		shape.radius = 1.35
 		shape.height = 1.6
@@ -95,9 +111,16 @@ func _build_visuals() -> void:
 		_label.font_size = 36
 		_label.outline_size = 6
 		_label.modulate = Color(0.95, 0.95, 0.88)
+		_label.visibility_range_end = 22.0
+		_label.visibility_range_end_margin = 4.0
 		add_child(_label)
 	_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
-	_label.text = "Bush (Wood)" if resource_type == "bush" else GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
+	if resource_type == "wood":
+		_label.text = TREE_LABELS.get(tree_variant, "Tree (Wood)")
+	elif resource_type == "bush":
+		_label.text = "Bush (Wood)"
+	else:
+		_label.text = GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
 	_update_depleted_visuals()
 
 

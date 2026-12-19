@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://brwv2rlxuxmxl"
-path="res://.godot/imported/hide_cache_hide_leather_normal.png-3b5df70f56a50e56ff76517d8b751bfb.ctex"
+uid="uid://k41fp5loovfq"
+path="res://.godot/imported/tree_autumn_wood_bark_normal.png-5c6eef06be33148219f9fbf95bcfb554.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "a16ecf11e24c22b599cb6a772b9bb1d7"
+"md5": "523136c8a5b7b26d01bdb8104428b40e"
 }
 
 [deps]
 
-source_file="res://assets/models/hide_cache_hide_leather_normal.png"
-dest_files=["res://.godot/imported/hide_cache_hide_leather_normal.png-3b5df70f56a50e56ff76517d8b751bfb.ctex"]
+source_file="res://assets/models/tree_autumn_wood_bark_normal.png"
+dest_files=["res://.godot/imported/tree_autumn_wood_bark_normal.png-5c6eef06be33148219f9fbf95bcfb554.ctex"]
 
 [params]
 

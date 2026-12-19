@@ -474,10 +474,6 @@ static func can_tool_harvest_node(tool_id: String, node_type: String) -> Diction
 		if is_axe:
 			return {"ok": false, "reason": "Axe only works on trees & bushes — use a Pickaxe on stone and ore!"}
 		return {"ok": false, "reason": "Craft a Stone Pickaxe [C] to mine stone and ore!"}
-	elif node_type == "hide":
-		if is_pick:
-			return {"ok": false, "reason": "Pickaxe only works on stone & ore!"}
-		return {"ok": true, "reason": ""}
 	return {"ok": true, "reason": ""}
 
 

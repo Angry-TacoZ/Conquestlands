@@ -74,6 +74,41 @@ func _capture() -> void:
 	ov_img.save_png(ov_path)
 	print("[CAPTURE] Saved ", ov_path)
 
+	# Close-up wildlife & forest shot: stage one rabbit, deer, and bear in front of camera
+	var staged: Dictionary = {}
+	for uid in world.animals:
+		var an: Animal = world.animals[uid]
+		if not staged.has(an.species):
+			staged[an.species] = an
+	if staged.has("rabbit"):
+		staged["rabbit"].set_physics_process(false)
+		staged["rabbit"].global_position = Vector3(-24.2, 0.0, 12.2)
+		staged["rabbit"].rotation.y = 0.75
+	if staged.has("deer"):
+		staged["deer"].set_physics_process(false)
+		staged["deer"].global_position = Vector3(-22.0, 0.0, 11.4)
+		staged["deer"].rotation.y = 0.65
+	if staged.has("bear"):
+		staged["bear"].set_physics_process(false)
+		staged["bear"].global_position = Vector3(-19.0, 0.0, 10.6)
+		staged["bear"].rotation.y = 0.55
+
+	var w_cam := Camera3D.new()
+	w_cam.fov = 52.0
+	w_cam.far = 260.0
+	world.add_child(w_cam)
+	w_cam.global_position = Vector3(-24.8, 2.3, 18.0)
+	w_cam.look_at(Vector3(-21.6, 1.1, 11.2), Vector3.UP)
+	w_cam.current = true
+
+	for _i in range(4):
+		await get_tree().process_frame
+
+	var w_img := get_viewport().get_texture().get_image()
+	var w_path := out_dir.path_join("%s_wildlife.png" % _prefix)
+	w_img.save_png(w_path)
+	print("[CAPTURE] Saved ", w_path)
+
 	world.queue_free()
 	await get_tree().process_frame
 	get_tree().quit(0)

@@ -2,19 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://vmrhr7vkba7m"
-path="res://.godot/imported/hide_cache_wood_plank_normal.png-79966cda6759151c38d19d712d182fdc.ctex"
+uid="uid://bsjpca5ikneev"
+path="res://.godot/imported/tree_oak_wood_bark.png-34437252bfdd690259512d720a935c79.ctex"
 metadata={
 "vram_texture": false
 }
 generator_parameters={
-"md5": "171426a85e6adc9f4b74f59227765937"
+"md5": "89bc01aff98ea6915a9e7657f334d533"
 }
 
 [deps]
 
-source_file="res://assets/models/hide_cache_wood_plank_normal.png"
-dest_files=["res://.godot/imported/hide_cache_wood_plank_normal.png-79966cda6759151c38d19d712d182fdc.ctex"]
+source_file="res://assets/models/tree_oak_wood_bark.png"
+dest_files=["res://.godot/imported/tree_oak_wood_bark.png-34437252bfdd690259512d720a935c79.ctex"]
 
 [params]
 

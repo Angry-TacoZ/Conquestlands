@@ -1,9 +1,10 @@
-"""Generate all 18 Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
+"""Generate all 27 Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
 
 Outputs:
-- game/assets/models/*.glb (18 glTF Binary files)
+- game/assets/models/*.glb (27 glTF Binary files)
 - art/blender/conquestlands_assets.blend
 - art/blender/previews/player_and_tools_closeup.png
+- art/blender/previews/animals_and_trees_closeup.png
 - art/blender/previews/asset_showcase.png
 """
 
@@ -20,6 +21,7 @@ MODEL_DIR = ROOT / "game" / "assets" / "models"
 BLEND_PATH = ROOT / "art" / "blender" / "conquestlands_assets.blend"
 PREVIEW_PATH = ROOT / "art" / "blender" / "previews" / "asset_showcase.png"
 CLOSEUP_PATH = ROOT / "art" / "blender" / "previews" / "player_and_tools_closeup.png"
+ANIMALS_CLOSEUP_PATH = ROOT / "art" / "blender" / "previews" / "animals_and_trees_closeup.png"
 
 
 def clear_scene() -> None:
@@ -311,9 +313,9 @@ def join_parts(parts: list[bpy.types.Object], final_name: str, origin_at_z0: boo
     obj = bpy.context.active_object
     obj.name = final_name
     obj.data.name = final_name
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    bpy.ops.object.transform_apply(location=origin_at_z0, rotation=True, scale=True)
     if origin_at_z0:
-        min_z = min((obj.matrix_world @ v.co).z for v in obj.data.vertices)
+        min_z = min(v.co.z for v in obj.data.vertices)
         for v in obj.data.vertices:
             v.co.z -= min_z
     return obj
@@ -472,6 +474,179 @@ def build_tree_node(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "tree_node", origin_at_z0=True)
 
 
+def build_tree_oak(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("root_flare", bm_cylinder(0.72, 0.44, 0.62, 8, 0.31), mats["wood_bark"]))
+    parts.append(create_mesh_part("trunk", bm_cylinder(0.44, 0.28, 2.55, 10, 1.68), mats["wood_bark"]))
+    # 3 angled boughs radiating into wide canopy
+    for idx, (loc, rot) in enumerate([
+        ((0.48, 0.22, 2.95), (-0.35, 0.62, 0.4)),
+        ((-0.50, 0.12, 3.05), (-0.20, -0.68, -0.3)),
+        ((0.05, -0.48, 2.85), (0.62, 0.08, 0.1)),
+    ]):
+        parts.append(create_mesh_part(f"limb_{idx}", bm_cylinder(0.18, 0.11, 1.55, 7, 0.0), mats["wood_bark"], loc, rot))
+    # 7 overlapping organic canopy lobes (~5.8m tall, wide crown)
+    lobes = [
+        ((0.0, 0.0, 4.35), 1.48, (1.28, 1.22, 0.92), 101),
+        ((1.18, 0.48, 3.82), 1.12, (1.15, 1.05, 0.85), 102),
+        ((-1.20, 0.32, 3.92), 1.16, (1.12, 1.10, 0.88), 103),
+        ((0.15, -1.12, 3.74), 1.08, (1.18, 1.02, 0.84), 104),
+        ((-0.45, -0.65, 4.65), 1.02, (1.05, 1.08, 0.82), 105),
+        ((0.68, -0.35, 4.82), 0.96, (1.02, 0.98, 0.84), 106),
+        ((0.05, 0.82, 4.20), 1.04, (1.10, 1.05, 0.82), 107),
+    ]
+    for idx, (loc, rad, sc, sd) in enumerate(lobes):
+        parts.append(create_mesh_part(f"canopy_{idx}", bm_icosphere(rad, 1, sc, 0.18, sd), mats["foliage_oak"], loc))
+    return join_parts(parts, "tree_oak", origin_at_z0=True)
+
+
+def build_tree_birch(mats: dict) -> bpy.types.Object:
+    parts = []
+    # Slender tall pale trunk with dark bark knot bands
+    parts.append(create_mesh_part("root_flare", bm_cylinder(0.42, 0.24, 0.48, 8, 0.24), mats["birch_bark"]))
+    parts.append(create_mesh_part("trunk", bm_cylinder(0.24, 0.12, 3.85, 9, 2.28), mats["birch_bark"]))
+    for idx, kz in enumerate((1.10, 1.85, 2.65, 3.35)):
+        kr = 0.23 - idx * 0.025
+        parts.append(create_mesh_part(f"knot_{idx}", bm_cylinder(kr, kr * 0.97, 0.13, 9, kz), mats["wood_bark"], (0.0, 0.0, 0.0), (0.0, 0.0, idx * 0.8)))
+    # Forked upper branches
+    parts.append(create_mesh_part("fork_a", bm_cylinder(0.11, 0.06, 1.65, 7, 0.0), mats["birch_bark"], (0.34, 0.10, 4.25), (-0.15, 0.42, 0.0)))
+    parts.append(create_mesh_part("fork_b", bm_cylinder(0.10, 0.06, 1.55, 7, 0.0), mats["birch_bark"], (-0.30, -0.14, 4.10), (0.20, -0.45, 0.0)))
+    # 6 airy golden-green canopy lobes (~6.2m tall)
+    lobes = [
+        ((0.0, 0.0, 5.25), 1.08, (1.02, 1.00, 1.12), 201),
+        ((0.78, 0.30, 4.65), 0.86, (1.05, 0.95, 0.95), 202),
+        ((-0.72, -0.26, 4.55), 0.88, (0.98, 1.05, 0.96), 203),
+        ((0.25, -0.68, 4.82), 0.80, (1.00, 0.94, 0.90), 204),
+        ((-0.34, 0.62, 4.92), 0.82, (0.96, 1.02, 0.92), 205),
+        ((0.08, 0.08, 5.88), 0.72, (0.95, 0.92, 0.98), 206),
+    ]
+    for idx, (loc, rad, sc, sd) in enumerate(lobes):
+        parts.append(create_mesh_part(f"canopy_{idx}", bm_icosphere(rad, 1, sc, 0.19, sd), mats["foliage_birch"], loc))
+    return join_parts(parts, "tree_birch", origin_at_z0=True)
+
+
+def build_tree_autumn(mats: dict) -> bpy.types.Object:
+    parts = []
+    parts.append(create_mesh_part("root_flare", bm_cylinder(0.62, 0.38, 0.58, 8, 0.29), mats["wood_bark"]))
+    parts.append(create_mesh_part("trunk", bm_cylinder(0.38, 0.22, 2.75, 10, 1.72), mats["wood_bark"]))
+    for idx, (loc, rot) in enumerate([
+        ((0.46, -0.18, 3.05), (0.28, 0.58, -0.2)),
+        ((-0.44, 0.28, 3.15), (-0.42, -0.52, 0.3)),
+    ]):
+        parts.append(create_mesh_part(f"bough_{idx}", bm_cylinder(0.15, 0.09, 1.45, 7, 0.0), mats["wood_bark"], loc, rot))
+    # 7 layered warm amber/crimson maple canopy lobes (~5.9m tall)
+    lobes = [
+        ((0.0, 0.0, 4.55), 1.38, (1.22, 1.18, 0.94), 301, "foliage_autumn"),
+        ((1.10, -0.35, 3.92), 1.06, (1.12, 1.08, 0.86), 302, "foliage_autumn_deep"),
+        ((-1.08, 0.42, 4.02), 1.08, (1.10, 1.12, 0.88), 303, "foliage_autumn"),
+        ((0.25, 1.05, 3.88), 1.00, (1.08, 1.04, 0.82), 304, "foliage_autumn_deep"),
+        ((-0.38, -0.95, 4.10), 0.98, (1.10, 1.02, 0.85), 305, "foliage_autumn"),
+        ((0.55, 0.28, 5.10), 0.92, (1.02, 0.98, 0.88), 306, "foliage_autumn_deep"),
+        ((-0.42, -0.12, 5.20), 0.88, (0.98, 1.02, 0.90), 307, "foliage_autumn"),
+    ]
+    for idx, (loc, rad, sc, sd, m_key) in enumerate(lobes):
+        parts.append(create_mesh_part(f"canopy_{idx}", bm_icosphere(rad, 1, sc, 0.19, sd), mats[m_key], loc))
+    return join_parts(parts, "tree_autumn", origin_at_z0=True)
+
+
+def build_animal_rabbit(mats: dict) -> bpy.types.Object:
+    """Compact cottontail rabbit facing +Y (~0.58m long, ~0.48m tall)."""
+    parts = []
+    # Plump oval torso & haunch + fluffy white chest/belly
+    parts.append(create_mesh_part("haunch", bm_icosphere(0.155, 2, (0.92, 1.15, 0.95)), mats["rabbit_fur"], (0.0, -0.07, 0.16)))
+    parts.append(create_mesh_part("chest", bm_icosphere(0.125, 2, (0.86, 1.05, 0.88)), mats["rabbit_fur"], (0.0, 0.10, 0.19)))
+    parts.append(create_mesh_part("belly", bm_icosphere(0.105, 1, (0.80, 1.25, 0.55)), mats["fur_white"], (0.0, 0.03, 0.10)))
+    # Folded strong hind legs & compact front paws
+    for sx in (-0.115, 0.115):
+        parts.append(create_mesh_part("hind_thigh", bm_icosphere(0.085, 1, (0.68, 1.28, 0.95)), mats["rabbit_fur"], (sx, -0.10, 0.11)))
+        parts.append(create_mesh_part("hind_foot", bm_beveled_box(0.055, 0.155, 0.042, 0.015, 0.021), mats["rabbit_fur"], (sx, -0.01, 0.0)))
+        parts.append(create_mesh_part("front_leg", bm_cylinder(0.026, 0.032, 0.14, 8, 0.07), mats["rabbit_fur"], (sx * 0.62, 0.15, 0.0)))
+        parts.append(create_mesh_part("front_paw", bm_icosphere(0.032, 1, (0.90, 1.20, 0.60)), mats["fur_white"], (sx * 0.62, 0.17, 0.022)))
+    # Fluffy white cottontail at -Y
+    parts.append(create_mesh_part("tail", bm_icosphere(0.068, 1, (0.95, 1.00, 1.05)), mats["fur_white"], (0.0, -0.24, 0.17)))
+    # Rounded head facing +Y + pink nose + dark eyes
+    parts.append(create_mesh_part("head", bm_icosphere(0.098, 2, (0.90, 1.15, 0.92)), mats["rabbit_fur"], (0.0, 0.21, 0.27)))
+    parts.append(create_mesh_part("nose", bm_icosphere(0.022, 1, (1.1, 0.9, 0.85)), mats["pink_nose"], (0.0, 0.315, 0.265)))
+    for sx in (-0.068, 0.068):
+        parts.append(create_mesh_part("eye", bm_icosphere(0.018, 1), mats["animal_eye"], (sx, 0.275, 0.295)))
+        # Tall upright/angled ears
+        tilt_y = -0.14 if sx < 0 else 0.14
+        parts.append(create_mesh_part("ear", bm_icosphere(0.036, 1, (0.55, 0.38, 2.75)), mats["rabbit_fur"], (sx * 0.72, 0.18, 0.41), (-0.18, tilt_y, 0.0)))
+        parts.append(create_mesh_part("ear_inner", bm_icosphere(0.022, 1, (0.45, 0.22, 2.25)), mats["pink_nose"], (sx * 0.72, 0.194, 0.41), (-0.18, tilt_y, 0.0)))
+    return join_parts(parts, "animal_rabbit", origin_at_z0=True)
+
+
+def build_animal_deer(mats: dict) -> bpy.types.Object:
+    """Graceful woodland stag facing +Y (~1.55m long, ~1.55m tall with antlers)."""
+    parts = []
+    # Slender tawny torso + white belly + rump patch + short white-under tail
+    parts.append(create_mesh_part("torso", bm_icosphere(0.32, 2, (0.86, 1.78, 0.88)), mats["deer_fur"], (0.0, 0.0, 0.84)))
+    parts.append(create_mesh_part("chest_mus", bm_icosphere(0.24, 1, (0.90, 1.15, 1.05)), mats["deer_fur"], (0.0, 0.36, 0.88)))
+    parts.append(create_mesh_part("belly", bm_icosphere(0.23, 1, (0.76, 1.80, 0.50)), mats["fur_white"], (0.0, 0.0, 0.66)))
+    parts.append(create_mesh_part("rump_patch", bm_icosphere(0.15, 1, (0.88, 0.55, 0.90)), mats["fur_white"], (0.0, -0.52, 0.83)))
+    parts.append(create_mesh_part("tail", bm_icosphere(0.065, 1, (0.75, 0.65, 1.85)), mats["fur_white"], (0.0, -0.56, 0.89), (0.35, 0.0, 0.0)))
+    # 4 slender two-segment legs with dark hooves
+    for sx in (-0.16, 0.16):
+        for sy, is_rear in ((0.38, False), (-0.36, True)):
+            up_tilt = 0.08 if is_rear else -0.05
+            parts.append(create_mesh_part("upper_leg", bm_cylinder(0.052, 0.088, 0.42, 8, 0.0), mats["deer_fur"], (sx, sy, 0.56), (up_tilt, 0.0, 0.0)))
+            parts.append(create_mesh_part("lower_leg", bm_cylinder(0.036, 0.050, 0.38, 8, 0.0), mats["deer_fur"], (sx, sy + (0.02 if is_rear else -0.01), 0.22)))
+            parts.append(create_mesh_part("hoof", bm_cylinder(0.044, 0.036, 0.07, 8, 0.035), mats["animal_eye"], (sx, sy + (0.02 if is_rear else -0.01), 0.0)))
+    # Angled graceful neck + sculpted head & muzzle facing +Y
+    parts.append(create_mesh_part("neck", bm_cylinder(0.13, 0.095, 0.52, 9, 0.0), mats["deer_fur"], (0.0, 0.48, 1.09), (-0.42, 0.0, 0.0)))
+    parts.append(create_mesh_part("head", bm_icosphere(0.125, 2, (0.78, 1.18, 0.82)), mats["deer_fur"], (0.0, 0.62, 1.32)))
+    parts.append(create_mesh_part("muzzle", bm_cylinder(0.052, 0.075, 0.18, 8, 0.0), mats["deer_fur"], (0.0, 0.76, 1.29), (-math.pi * 0.46, 0.0, 0.0)))
+    parts.append(create_mesh_part("nose", bm_icosphere(0.036, 1, (1.05, 0.9, 0.82)), mats["animal_eye"], (0.0, 0.85, 1.29)))
+    for sx in (-0.088, 0.088):
+        parts.append(create_mesh_part("eye", bm_icosphere(0.022, 1), mats["animal_eye"], (sx, 0.68, 1.34)))
+        tilt_y = -0.68 if sx < 0 else 0.68
+        parts.append(create_mesh_part("ear", bm_icosphere(0.055, 1, (0.48, 0.35, 1.65)), mats["deer_fur"], (sx * 1.48, 0.54, 1.41), (-0.25, tilt_y, 0.0)))
+        # Branching forked antlers (exact vector math so every tine joins seamlessly)
+        side = -1.0 if sx < 0 else 1.0
+        base_start = Vector((side * 0.06, 0.58, 1.38))
+        main_end = Vector((side * 0.24, 0.48, 1.72))
+        main_mid = (base_start + main_end) * 0.5
+        main_vec = main_end - base_start
+        main_rot = main_vec.normalized().to_track_quat("Z", "Y").to_euler()
+        parts.append(create_mesh_part("antler_main", bm_cylinder(0.025, 0.014, main_vec.length + 0.04, 6, 0.0), mats["antler"], main_mid, main_rot))
+        for tine_frac, tine_tip in [
+            (0.42, Vector((side * 0.20, 0.68, 1.67))),
+            (0.66, Vector((side * 0.34, 0.46, 1.82))),
+            (0.84, Vector((side * 0.22, 0.42, 1.88))),
+        ]:
+            t_start = base_start.lerp(main_end, tine_frac)
+            t_vec = tine_tip - t_start
+            t_mid = (t_start + tine_tip) * 0.5
+            t_rot = t_vec.normalized().to_track_quat("Z", "Y").to_euler()
+            parts.append(create_mesh_part("antler_tine", bm_cylinder(0.016, 0.008, t_vec.length + 0.02, 6, 0.0), mats["antler"], t_mid, t_rot))
+    return join_parts(parts, "animal_deer", origin_at_z0=True)
+
+
+def build_animal_bear(mats: dict) -> bpy.types.Object:
+    """Heavy grizzly bear facing +Y (~2.05m long, ~1.38m tall)."""
+    parts = []
+    # Barrel torso + iconic shoulder hump + stubby tail
+    parts.append(create_mesh_part("torso", bm_icosphere(0.46, 2, (1.02, 1.65, 0.96)), mats["bear_fur"], (0.0, -0.04, 0.72)))
+    parts.append(create_mesh_part("hump", bm_icosphere(0.36, 2, (0.98, 1.05, 0.88)), mats["bear_fur"], (0.0, 0.34, 0.96)))
+    parts.append(create_mesh_part("tail", bm_icosphere(0.11, 1, (0.90, 0.90, 0.90)), mats["bear_fur"], (0.0, -0.78, 0.74)))
+    # 4 thick pillar legs with broad paws and pale claws
+    for sx in (-0.30, 0.30):
+        for sy in (0.42, -0.44):
+            parts.append(create_mesh_part("leg", bm_cylinder(0.145, 0.19, 0.56, 9, 0.30), mats["bear_fur"], (sx, sy, 0.0)))
+            parts.append(create_mesh_part("paw", bm_beveled_box(0.24, 0.30, 0.10, 0.03, 0.05), mats["bear_fur"], (sx, sy + 0.04, 0.0)))
+            for cx in (-0.07, 0.0, 0.07):
+                parts.append(create_mesh_part("claw", bm_cylinder(0.018, 0.004, 0.085, 5, 0.0), mats["antler"], (sx + cx, sy + 0.21, 0.045), (-math.pi * 0.45, 0.0, 0.0)))
+    # Thick neck + broad head + lighter protruding snout + nose/eyes/ears
+    parts.append(create_mesh_part("neck", bm_cylinder(0.28, 0.24, 0.34, 9, 0.0), mats["bear_fur"], (0.0, 0.64, 0.90), (-0.82, 0.0, 0.0)))
+    parts.append(create_mesh_part("head", bm_icosphere(0.255, 2, (1.04, 1.05, 0.94)), mats["bear_fur"], (0.0, 0.80, 0.96)))
+    parts.append(create_mesh_part("snout", bm_cylinder(0.10, 0.145, 0.24, 8, 0.0), mats["bear_snout"], (0.0, 1.04, 0.90), (-math.pi * 0.48, 0.0, 0.0)))
+    parts.append(create_mesh_part("nose", bm_icosphere(0.055, 1, (1.2, 0.85, 0.85)), mats["animal_eye"], (0.0, 1.15, 0.92)))
+    for sx in (-0.15, 0.15):
+        parts.append(create_mesh_part("eye", bm_icosphere(0.028, 1), mats["animal_eye"], (sx, 0.96, 1.03)))
+        parts.append(create_mesh_part("ear", bm_icosphere(0.072, 1, (0.85, 0.55, 0.95)), mats["bear_fur"], (sx * 1.28, 0.72, 1.19)))
+    return join_parts(parts, "animal_bear", origin_at_z0=True)
+
+
 def build_boulder_cluster(name: str, base_mat: bpy.types.Material, accent_mat: bpy.types.Material | None, seed: int) -> bpy.types.Object:
     parts = []
     parts.append(create_mesh_part("main_rock", bm_icosphere(1.05, 2, (1.15, 0.95, 0.82), 0.18, seed), base_mat, (0.0, 0.0, 0.72)))
@@ -488,18 +663,6 @@ def build_boulder_cluster(name: str, base_mat: bpy.types.Material, accent_mat: b
         for idx, (loc, rot) in enumerate(offsets):
             parts.append(create_mesh_part(f"ore_{idx}", bm_cylinder(0.28, 0.05, 0.72, 5, 0.0), accent_mat, loc, rot))
     return join_parts(parts, name, origin_at_z0=True)
-
-
-def build_hide_cache(mats: dict) -> bpy.types.Object:
-    parts = []
-    for sx in (-0.65, 0.65):
-        parts.append(create_mesh_part("post_l", bm_cylinder(0.055, 0.045, 1.45, 8, 0.72), mats["wood_plank"], (sx, -0.22, 0.0), (0.18, 0.0, 0.0)))
-        parts.append(create_mesh_part("post_r", bm_cylinder(0.055, 0.045, 1.45, 8, 0.72), mats["wood_plank"], (sx, 0.22, 0.0), (-0.18, 0.0, 0.0)))
-    parts.append(create_mesh_part("top_bar", bm_cylinder(0.05, 0.05, 1.65, 8, 0.0), mats["wood_plank"], (0.0, 0.0, 1.32), (0.0, math.pi / 2.0, 0.0)))
-    parts.append(create_mesh_part("bot_bar", bm_cylinder(0.04, 0.04, 1.55, 8, 0.0), mats["wood_plank"], (0.0, 0.0, 0.35), (0.0, math.pi / 2.0, 0.0)))
-    parts.append(create_mesh_part("hide_sheet", bm_beveled_box(1.15, 0.06, 0.92, 0.015, 0.85), mats["hide"], (0.0, 0.0, 0.0)))
-    parts.append(create_mesh_part("crate", bm_beveled_box(0.45, 0.45, 0.40, 0.02, 0.20), mats["wood_bark"], (0.95, 0.15, 0.0)))
-    return join_parts(parts, "hide_cache", origin_at_z0=True)
 
 
 def build_territory_node(mats: dict) -> bpy.types.Object:
@@ -701,36 +864,88 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
         obj.rotation_euler = (0.0, 0.0, 0.0)
 
 
+def render_closeup_animals_and_trees(objs_by_name: dict[str, bpy.types.Object]) -> None:
+    focus_names = [
+        "animal_rabbit",
+        "animal_deer",
+        "animal_bear",
+        "tree_node",
+        "tree_oak",
+        "tree_birch",
+        "tree_autumn",
+    ]
+    for name, obj in objs_by_name.items():
+        obj.hide_render = name not in focus_names
+
+    # Animals in foreground, angled 3/4 so faces, ears, antlers, tails, and claws are clear
+    objs_by_name["animal_rabbit"].location = (-3.1, -3.2, 0.0)
+    objs_by_name["animal_rabbit"].rotation_euler = (0.0, 0.0, -2.05)
+    objs_by_name["animal_deer"].location = (-0.5, -3.0, 0.0)
+    objs_by_name["animal_deer"].rotation_euler = (0.0, 0.0, -2.10)
+    objs_by_name["animal_bear"].location = (2.7, -3.0, 0.0)
+    objs_by_name["animal_bear"].rotation_euler = (0.0, 0.0, -2.15)
+
+    # Four distinct tree species lined up behind the wildlife
+    objs_by_name["tree_node"].location = (-6.2, 4.2, 0.0)
+    objs_by_name["tree_oak"].location = (-2.1, 4.2, 0.0)
+    objs_by_name["tree_birch"].location = (2.1, 4.2, 0.0)
+    objs_by_name["tree_autumn"].location = (6.2, 4.2, 0.0)
+
+    cam_data = bpy.data.cameras.new("AnimalsTreesCam")
+    cam_data.lens = 30.0
+    cam_obj = bpy.data.objects.new("AnimalsTreesCam", cam_data)
+    bpy.context.collection.objects.link(cam_obj)
+    cam_obj.location = (0.0, -13.2, 3.0)
+    direction = Vector((0.0, 0.8, 1.9)) - cam_obj.location
+    cam_obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.camera = cam_obj
+
+    scene = bpy.context.scene
+    scene.render.filepath = str(ANIMALS_CLOSEUP_PATH)
+    ANIMALS_CLOSEUP_PATH.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.render.render(write_still=True)
+
+    for obj in objs_by_name.values():
+        obj.hide_render = False
+        obj.rotation_euler = (0.0, 0.0, 0.0)
+
+
 def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
-    floor_mat = make_textured_material("StudioFloor", "grass.png", (0.85, 0.88, 0.85, 1.0), roughness=0.92)
-    create_mesh_part("StudioFloor", bm_box(46.0, 26.0, 0.2, -0.1), floor_mat, (0.8, 1.2, 0.0))
+    floor_mat = make_textured_material("StudioFloor", None, (0.24, 0.36, 0.18, 1.0), roughness=0.92)
+    create_mesh_part("StudioFloor", bm_box(52.0, 30.0, 0.2, -0.1), floor_mat, (0.8, 1.2, 0.0))
     setup_studio_environment()
 
     render_closeup_player_and_tools(objs_by_name)
+    render_closeup_animals_and_trees(objs_by_name)
 
     positions = {
-        "player_character": (-12.5, -3.5, 0.0),
-        "fp_stone_axe": (-10.5, -3.5, 0.6),
-        "fp_bronze_axe": (-8.8, -3.5, 0.6),
-        "fp_stone_pickaxe": (-7.1, -3.5, 0.6),
-        "fp_bronze_pickaxe": (-5.4, -3.5, 0.6),
-        "fp_spear": (-3.5, -3.5, 0.7),
-        "fp_bronze_spear": (-1.5, -3.5, 0.7),
-        "fp_bow": (0.5, -3.5, 0.7),
-        "pickup_stick": (2.2, -3.5, 0.0),
-        "pickup_stone": (3.6, -3.5, 0.0),
-        "clutter_grass_tuft": (5.0, -3.5, 0.0),
-        "clutter_bush": (6.8, -3.5, 0.0),
-        "clutter_pebbles": (8.6, -3.5, 0.0),
-        "hide_cache": (10.8, -3.5, 0.0),
-        "smelter": (13.8, -3.5, 0.0),
-        "tree_node": (-11.5, 4.2, 0.0),
-        "stone_node": (-7.6, 4.2, 0.0),
-        "copper_node": (-3.8, 4.2, 0.0),
-        "tin_node": (0.0, 4.2, 0.0),
-        "territory_node": (4.2, 4.2, 0.0),
-        "wall_wood": (8.6, 4.2, 0.0),
-        "wall_bronze_stone": (13.0, 4.2, 0.0),
+        "player_character": (-14.5, -4.5, 0.0),
+        "fp_stone_axe": (-12.5, -4.5, 0.6),
+        "fp_bronze_axe": (-10.8, -4.5, 0.6),
+        "fp_stone_pickaxe": (-9.1, -4.5, 0.6),
+        "fp_bronze_pickaxe": (-7.4, -4.5, 0.6),
+        "fp_spear": (-5.5, -4.5, 0.7),
+        "fp_bronze_spear": (-3.5, -4.5, 0.7),
+        "fp_bow": (-1.5, -4.5, 0.7),
+        "pickup_stick": (0.2, -4.5, 0.0),
+        "pickup_stone": (1.6, -4.5, 0.0),
+        "clutter_grass_tuft": (3.0, -4.5, 0.0),
+        "clutter_bush": (4.8, -4.5, 0.0),
+        "clutter_pebbles": (6.6, -4.5, 0.0),
+        "animal_rabbit": (8.5, -4.5, 0.0),
+        "animal_deer": (10.6, -4.5, 0.0),
+        "animal_bear": (13.6, -4.5, 0.0),
+        "smelter": (16.5, -4.5, 0.0),
+        "tree_node": (-16.0, 4.5, 0.0),
+        "tree_oak": (-11.6, 4.5, 0.0),
+        "tree_birch": (-7.4, 4.5, 0.0),
+        "tree_autumn": (-3.2, 4.5, 0.0),
+        "stone_node": (0.8, 4.5, 0.0),
+        "copper_node": (4.4, 4.5, 0.0),
+        "tin_node": (8.0, 4.5, 0.0),
+        "territory_node": (11.6, 4.5, 0.0),
+        "wall_wood": (15.6, 4.5, 0.0),
+        "wall_bronze_stone": (19.6, 4.5, 0.0),
     }
     for name, pos in positions.items():
         objs_by_name[name].location = pos
@@ -766,7 +981,20 @@ def main() -> None:
         "tin_crystal": make_textured_material("MatTinCrystal", None, (0.78, 0.86, 0.94, 1.0), metallic=0.85, roughness=0.28),
         "bronze": make_textured_material("MatBronze", "bronze_metal.png", metallic=0.82, roughness=0.32),
         "hide": make_textured_material("MatHide", "hide_leather.png", roughness=0.78),
+        "rabbit_fur": make_textured_material("MatRabbitFur", None, (0.38, 0.31, 0.25, 1.0), roughness=0.88),
+        "deer_fur": make_textured_material("MatDeerFur", None, (0.38, 0.18, 0.07, 1.0), roughness=0.84),
+        "bear_fur": make_textured_material("MatBearFur", None, (0.12, 0.065, 0.035, 1.0), roughness=0.90),
+        "bear_snout": make_textured_material("MatBearSnout", None, (0.30, 0.20, 0.12, 1.0), roughness=0.85),
+        "fur_white": make_textured_material("MatFurWhite", None, (0.92, 0.90, 0.85, 1.0), roughness=0.90),
+        "antler": make_textured_material("MatAntler", None, (0.84, 0.78, 0.64, 1.0), roughness=0.72),
+        "animal_eye": make_textured_material("MatAnimalEye", None, (0.06, 0.05, 0.05, 1.0), roughness=0.25),
+        "pink_nose": make_textured_material("MatPinkNose", None, (0.86, 0.54, 0.56, 1.0), roughness=0.65),
+        "birch_bark": make_textured_material("MatBirchBark", None, (0.84, 0.80, 0.72, 1.0), roughness=0.84),
         "foliage": make_textured_material("MatFoliage", "foliage.png", roughness=0.86),
+        "foliage_oak": make_textured_material("MatFoliageOak", None, (0.18, 0.42, 0.13, 1.0), roughness=0.86),
+        "foliage_birch": make_textured_material("MatFoliageBirch", None, (0.56, 0.66, 0.16, 1.0), roughness=0.84),
+        "foliage_autumn": make_textured_material("MatFoliageAutumn", None, (0.84, 0.34, 0.08, 1.0), roughness=0.85),
+        "foliage_autumn_deep": make_textured_material("MatFoliageAutumnDeep", None, (0.64, 0.15, 0.07, 1.0), roughness=0.85),
         "clutter_grass": make_textured_material("MatClutterGrass", "grass.png", (1.05, 1.12, 0.90, 1.0), roughness=0.88),
         "skin": make_textured_material("MatSkin", None, (0.48, 0.28, 0.18, 1.0), roughness=0.72),
         "team_neutral": make_textured_material("MatNodeCrystal", "node_neutral.png", metallic=0.1, roughness=0.3, emission_color=(0.85, 0.92, 1.0, 1.0), emission_strength=1.2),
@@ -787,9 +1015,14 @@ def main() -> None:
         ("clutter_grass_tuft.glb", lambda: build_clutter_grass_tuft(mats)),
         ("clutter_bush.glb", lambda: build_clutter_bush(mats)),
         ("clutter_pebbles.glb", lambda: build_clutter_pebbles(mats)),
-        ("hide_cache.glb", lambda: build_hide_cache(mats)),
+        ("animal_rabbit.glb", lambda: build_animal_rabbit(mats)),
+        ("animal_deer.glb", lambda: build_animal_deer(mats)),
+        ("animal_bear.glb", lambda: build_animal_bear(mats)),
         ("smelter.glb", lambda: build_smelter(mats)),
         ("tree_node.glb", lambda: build_tree_node(mats)),
+        ("tree_oak.glb", lambda: build_tree_oak(mats)),
+        ("tree_birch.glb", lambda: build_tree_birch(mats)),
+        ("tree_autumn.glb", lambda: build_tree_autumn(mats)),
         ("stone_node.glb", lambda: build_boulder_cluster("stone_node", mats["stone"], None, 11)),
         ("copper_node.glb", lambda: build_boulder_cluster("copper_node", mats["copper"], mats["copper_crystal"], 22)),
         ("tin_node.glb", lambda: build_boulder_cluster("tin_node", mats["tin"], mats["tin_crystal"], 33)),

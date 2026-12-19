@@ -3,6 +3,7 @@ class_name World
 
 const RESOURCE_SCENE := preload("res://scenes/resource_node.tscn")
 const PICKUP_SCENE := preload("res://scenes/ground_pickup.tscn")
+const ANIMAL_SCENE := preload("res://scenes/animal.tscn")
 const TERRITORY_SCENE := preload("res://scenes/territory_node.tscn")
 const STRUCTURE_SCENE := preload("res://scenes/structure.tscn")
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -11,6 +12,7 @@ const HUD_SCENE := preload("res://scenes/hud.tscn")
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
 var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
+var animals: Dictionary = {} # animal_uid -> Animal
 var structures: Dictionary = {} # struct_uid -> Structure
 var players: Dictionary = {} # peer_id -> Player
 
@@ -22,10 +24,12 @@ var winner_team: int = GameConfig.TEAM_NONE
 
 var _score_accum: float = 0.0
 var _tp_grant_accum: float = 0.0
+var _animal_sync_accum: float = 0.0
 var _struct_counter: int = 0
 var _nodes_root: Node3D
 var _resources_root: Node3D
 var _pickups_root: Node3D
+var _animals_root: Node3D
 var _structures_root: Node3D
 var _players_root: Node3D
 var _projectiles_root: Node3D
@@ -50,6 +54,10 @@ func _ready() -> void:
 	_pickups_root.name = "GroundPickups"
 	add_child(_pickups_root)
 
+	_animals_root = Node3D.new()
+	_animals_root.name = "Animals"
+	add_child(_animals_root)
+
 	_structures_root = Node3D.new()
 	_structures_root.name = "Structures"
 	add_child(_structures_root)
@@ -64,8 +72,9 @@ func _ready() -> void:
 
 	_build_environment_and_terrain()
 	_spawn_territory_nodes()
-	_spawn_resource_nodes()
 	_spawn_ground_pickups()
+	_spawn_resource_nodes()
+	_spawn_animals()
 	_spawn_ground_clutter()
 	_spawn_players()
 
@@ -223,7 +232,16 @@ func _build_environment_and_terrain() -> void:
 		add_child(b_body)
 
 	var cliff_scene := load("res://assets/models/stone_node.glb") as PackedScene
-	var outer_tree_scene := load("res://assets/models/tree_node.glb") as PackedScene
+	var outer_tree_scenes: Array[PackedScene] = []
+	for t_path: String in [
+		"res://assets/models/tree_node.glb",
+		"res://assets/models/tree_oak.glb",
+		"res://assets/models/tree_birch.glb",
+		"res://assets/models/tree_autumn.glb",
+	]:
+		var tp := load(t_path) as PackedScene
+		if tp:
+			outer_tree_scenes.append(tp)
 	if cliff_scene:
 		var cliff_rng := RandomNumberGenerator.new()
 		cliff_rng.seed = 4090
@@ -247,16 +265,32 @@ func _build_environment_and_terrain() -> void:
 				var sy := cliff_rng.randf_range(2.4, 4.2)
 				cliff.scale = Vector3(sx, sy, sx)
 				add_child(cliff)
-				if outer_tree_scene and cliff_rng.randf() < 0.32:
-					var out_dir := pos.normalized()
-					var ot := outer_tree_scene.instantiate()
-					ot.position = pos + out_dir * cliff_rng.randf_range(3.5, 6.5)
-					ot.position.y = 0.0
-					ot.rotation.y = cliff_rng.randf_range(0.0, TAU)
-					var ts := cliff_rng.randf_range(1.0, 1.45)
+				pos_along += cliff_rng.randf_range(4.2, 5.8)
+
+		# Deep mixed-species backdrop forest beyond the arena cliffs (~144 trees)
+		if not outer_tree_scenes.is_empty():
+			var bg_rng := RandomNumberGenerator.new()
+			bg_rng.seed = 77331
+			for side in range(4):
+				for _i in range(36):
+					var along: float = bg_rng.randf_range(-edge - 24.0, edge + 24.0)
+					var depth: float = bg_rng.randf_range(3.8, 25.0)
+					var t_pos := Vector3.ZERO
+					if side == 0:
+						t_pos = Vector3(along, 0.0, -edge - depth)
+					elif side == 1:
+						t_pos = Vector3(along, 0.0, edge + depth)
+					elif side == 2:
+						t_pos = Vector3(-edge - depth, 0.0, along)
+					else:
+						t_pos = Vector3(edge + depth, 0.0, along)
+					var pick_idx: int = bg_rng.randi_range(0, outer_tree_scenes.size() - 1)
+					var ot := outer_tree_scenes[pick_idx].instantiate()
+					ot.position = t_pos
+					ot.rotation.y = bg_rng.randf_range(0.0, TAU)
+					var ts: float = bg_rng.randf_range(0.95, 1.55)
 					ot.scale = Vector3(ts, ts, ts)
 					add_child(ot)
-				pos_along += cliff_rng.randf_range(4.2, 5.8)
 
 	# Team Base Camp stone-brick platforms + warm camp braziers
 	var camp_mat := StandardMaterial3D.new()
@@ -441,18 +475,52 @@ func _spawn_territory_nodes() -> void:
 		territory_nodes[node.node_id] = node
 
 
+func _is_tree_spot_clear(pos: Vector3, placed_positions: Array[Vector3]) -> bool:
+	# Exclude team spawn camps
+	if Vector2(pos.x + 66.0, pos.z).length() < 11.5 or Vector2(pos.x - 66.0, pos.z).length() < 11.5:
+		return false
+	# Keep all 5 territory node 14m buildable perimeters clear (+ 2.5m margin)
+	var min_node_dist: float = GameConfig.NODE_PERIMETER_RADIUS + 2.5
+	for def in GameConfig.NODE_DEFINITIONS:
+		var np: Vector3 = def["pos"]
+		if Vector2(pos.x - np.x, pos.z - np.z).length() < min_node_dist:
+			return false
+	# Keep main dirt roads wide open for combat and readability
+	if absf(pos.z) < 4.5 and absf(pos.x) < 68.0:
+		return false
+	if absf(pos.x) < 4.5 and absf(pos.z) < 48.0:
+		return false
+	# Avoid overlapping starter/lane ground pickups
+	for uid in ground_pickups:
+		var gp: GroundPickup = ground_pickups[uid]
+		if Vector2(pos.x - gp.global_position.x, pos.z - gp.global_position.z).length() < 3.4:
+			return false
+	# Minimum spacing against existing resource nodes and already-placed trees (plus mirrored counterpart)
+	var mirror := Vector3(-pos.x, 0.0, -pos.z)
+	if Vector2(pos.x - mirror.x, pos.z - mirror.z).length() < 4.6:
+		return false
+	for p in placed_positions:
+		if Vector2(pos.x - p.x, pos.z - p.z).length() < 4.6:
+			return false
+		if Vector2(mirror.x - p.x, mirror.z - p.z).length() < 4.6:
+			return false
+	return true
+
+
+func _pick_tree_variant(rng: RandomNumberGenerator) -> String:
+	var roll: float = rng.randf()
+	if roll < 0.35:
+		return "pine"
+	elif roll < 0.65:
+		return "oak"
+	elif roll < 0.85:
+		return "birch"
+	return "autumn"
+
+
 func _spawn_resource_nodes() -> void:
-	# Symmetric resource distribution across West & East halves so 1v1 and 2v2 are fair
+	# Symmetric resource distribution across West & East halves (static Hide caches replaced by wildlife!)
 	var half_defs: Array[Array] = [
-		# Wood (Trees)
-		["wood", Vector3(-52.0, 0.0, -18.0)],
-		["wood", Vector3(-52.0, 0.0, 18.0)],
-		["wood", Vector3(-34.0, 0.0, -32.0)],
-		["wood", Vector3(-34.0, 0.0, 32.0)],
-		["wood", Vector3(-18.0, 0.0, -56.0)],
-		["wood", Vector3(-18.0, 0.0, 56.0)],
-		["wood", Vector3(-24.0, 0.0, -18.0)],
-		["wood", Vector3(-24.0, 0.0, 18.0)],
 		# Stone Boulders
 		["stone", Vector3(-54.0, 0.0, -8.0)],
 		["stone", Vector3(-54.0, 0.0, 8.0)],
@@ -460,11 +528,6 @@ func _spawn_resource_nodes() -> void:
 		["stone", Vector3(-24.0, 0.0, -36.0)],
 		["stone", Vector3(-14.0, 0.0, -14.0)],
 		["stone", Vector3(-14.0, 0.0, 14.0)],
-		# Animal Hide Caches
-		["hide", Vector3(-48.0, 0.0, -28.0)],
-		["hide", Vector3(-48.0, 0.0, 28.0)],
-		["hide", Vector3(-16.0, 0.0, -30.0)],
-		["hide", Vector3(-16.0, 0.0, 30.0)],
 		# Age 2 Copper & Tin Veins (richer closer to center/contested lanes)
 		["copper", Vector3(-30.0, 0.0, -12.0)],
 		["copper", Vector3(-30.0, 0.0, 12.0)],
@@ -483,6 +546,7 @@ func _spawn_resource_nodes() -> void:
 		["bush", Vector3(-12.0, 0.0, 34.0)],
 	]
 
+	var placed_positions: Array[Vector3] = []
 	var idx: int = 0
 	for item in half_defs:
 		var r_type: String = item[0]
@@ -495,6 +559,61 @@ func _spawn_resource_nodes() -> void:
 			_resources_root.add_child(rn)
 			rn.setup(uid, r_type, pos, float(idx) * 0.7)
 			resource_nodes[uid] = rn
+			placed_positions.append(pos)
+
+	# Dense symmetric multi-species forest (48 mirrored pairs = 96 harvestable trees)
+	var tree_rng := RandomNumberGenerator.new()
+	tree_rng.seed = 90421
+	var tree_pairs_target: int = 48
+	var tree_pairs_placed: int = 0
+	var attempts: int = 0
+	while tree_pairs_placed < tree_pairs_target and attempts < 2400:
+		attempts += 1
+		var tx: float = tree_rng.randf_range(-73.0, -3.5)
+		var tz: float = tree_rng.randf_range(-72.0, 72.0)
+		var pos_w := Vector3(tx, 0.0, tz)
+		if not _is_tree_spot_clear(pos_w, placed_positions):
+			continue
+		var variant: String = _pick_tree_variant(tree_rng)
+		var v_scale: float = tree_rng.randf_range(0.92, 1.24)
+		var yaw_w: float = tree_rng.randf_range(0.0, TAU)
+		var pos_e := Vector3(-pos_w.x, 0.0, -pos_w.z)
+		for entry in [[pos_w, yaw_w], [pos_e, yaw_w + PI]]:
+			idx += 1
+			var uid := "res_%03d" % idx
+			var rn: ResourceNode = RESOURCE_SCENE.instantiate()
+			_resources_root.add_child(rn)
+			rn.setup(uid, "wood", entry[0], float(entry[1]), variant, v_scale)
+			resource_nodes[uid] = rn
+			placed_positions.append(entry[0])
+		tree_pairs_placed += 1
+
+
+func _spawn_animals() -> void:
+	# 9 mirrored West/East pairs = 18 roaming animals (8 Rabbits, 6 Deer, 4 Bears)
+	var half_animals: Array[Array] = [
+		["rabbit", Vector3(-48.0, 0.0, -24.0)],
+		["rabbit", Vector3(-48.0, 0.0, 24.0)],
+		["rabbit", Vector3(-20.0, 0.0, -26.0)],
+		["rabbit", Vector3(-20.0, 0.0, 26.0)],
+		["deer", Vector3(-38.0, 0.0, -34.0)],
+		["deer", Vector3(-38.0, 0.0, 34.0)],
+		["deer", Vector3(-16.0, 0.0, -56.0)],
+		["bear", Vector3(-54.0, 0.0, -48.0)],
+		["bear", Vector3(-54.0, 0.0, 48.0)],
+	]
+	var idx: int = 0
+	for item in half_animals:
+		var sp: String = item[0]
+		var pos_w: Vector3 = item[1]
+		var pos_e := Vector3(-pos_w.x, pos_w.y, -pos_w.z)
+		for pos in [pos_w, pos_e]:
+			idx += 1
+			var uid := "ani_%03d" % idx
+			var an: Animal = ANIMAL_SCENE.instantiate()
+			_animals_root.add_child(an)
+			an.setup(uid, sp, pos, float(idx) * 1.1, self)
+			animals[uid] = an
 
 
 func _spawn_ground_pickups() -> void:
@@ -609,6 +728,19 @@ func _process(delta: float) -> void:
 			p.tech_points += 1
 			p.push_player_state()
 			p.notify_toast.rpc_id(pid, "+1 Tech Point earned!")
+
+	# Sync wildlife positions to remote clients at 10 Hz
+	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
+		_animal_sync_accum += delta
+		if _animal_sync_accum >= 0.10:
+			_animal_sync_accum = 0.0
+			var snapshot := {}
+			for uid in animals:
+				var an: Animal = animals[uid]
+				if an.is_alive:
+					snapshot[uid] = [an.global_position, an.rotation.y]
+			if not snapshot.is_empty():
+				sync_animals_snapshot.rpc(snapshot)
 
 
 func step_scoring_tick(elapsed_sec: float) -> Dictionary:
@@ -792,6 +924,9 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 	elif col is Player:
 		if col.team != attacker.team and not col.is_dead:
 			apply_damage_to_player(col.peer_id, dmg, attacker.peer_id)
+	elif col is Animal:
+		if col.is_alive:
+			apply_damage_to_animal(col.animal_uid, dmg, attacker.peer_id)
 	elif col is Structure:
 		if col.owner_team != attacker.team:
 			apply_damage_to_structure(col.struct_uid, struct_dmg, attacker.peer_id)
@@ -819,6 +954,7 @@ func spawn_arrow_visual(origin: Vector3, dir: Vector3, shooter_pid: int, shooter
 	if is_auth:
 		arrow.on_hit_player_cb = apply_damage_to_player
 		arrow.on_hit_structure_cb = apply_damage_to_structure
+		arrow.on_hit_animal_cb = apply_damage_to_animal
 
 
 func _collect_ground_pickup_for_player(p: Player, gp: GroundPickup) -> void:
@@ -881,6 +1017,30 @@ func server_handle_smelt_bronze(p: Player) -> void:
 	if res["ok"]:
 		p.push_player_state()
 		_emit_world_sfx("smelt_bronze", p.global_position, -1.0)
+
+
+func apply_damage_to_animal(animal_uid: String, damage: int, attacker_peer: int) -> Dictionary:
+	if not animals.has(animal_uid):
+		return {"killed": false, "hide_yield": 0}
+	var an: Animal = animals[animal_uid]
+	if not an.is_alive:
+		return {"killed": false, "hide_yield": 0}
+	var res: Dictionary = an.apply_damage(damage, attacker_peer)
+	_emit_world_sfx("hit_flesh", an.global_position + Vector3(0, 0.7, 0), -1.0)
+	if an.behavior == "aggressive" and attacker_peer > 0:
+		_trigger_combat_for_peer(attacker_peer, 12.0)
+	if bool(res.get("killed", false)):
+		var yield_amt: int = int(res.get("hide_yield", 0))
+		if yield_amt > 0 and players.has(attacker_peer):
+			var att: Player = players[attacker_peer]
+			att.inventory["hide"] = int(att.inventory.get("hide", 0)) + yield_amt
+			att.push_player_state()
+			if multiplayer.has_multiplayer_peer():
+				att.notify_toast.rpc_id(attacker_peer, "+%d Hide (Hunted %s)" % [yield_amt, str(res.get("name", "Animal"))])
+		_emit_world_sfx("harvest_hide", an.global_position + Vector3(0, 0.6, 0), 0.0)
+	if multiplayer.has_multiplayer_peer():
+		sync_animal_state.rpc(animal_uid, an.is_alive, an.hp, an.global_position, an.rotation.y)
+	return res
 
 
 func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: int) -> void:
@@ -986,6 +1146,20 @@ func sync_resource_node(uid: String, is_depleted: bool, new_hp: int) -> void:
 func sync_ground_pickup(uid: String, is_collected: bool) -> void:
 	if ground_pickups.has(uid):
 		ground_pickups[uid].set_collected_state(is_collected)
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_animal_state(uid: String, alive: bool, new_hp: int, pos: Vector3, yaw: float) -> void:
+	if animals.has(uid):
+		animals[uid].set_synced_state(alive, new_hp, pos, yaw)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func sync_animals_snapshot(snapshot: Dictionary) -> void:
+	for uid in snapshot:
+		if animals.has(uid):
+			var entry: Array = snapshot[uid]
+			animals[uid].set_synced_transform(entry[0], float(entry[1]))
 
 
 func _emit_world_sfx(sfx_id: String, pos: Vector3, vol_db: float = 0.0) -> void:

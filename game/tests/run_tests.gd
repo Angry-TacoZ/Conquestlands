@@ -34,6 +34,7 @@ func _run_all() -> void:
 	await _test_audio_manager()
 	_test_solo_test_mode()
 	await _test_survival_tools_and_pickups()
+	await _test_wildlife_and_forest()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -244,6 +245,82 @@ func _test_survival_tools_and_pickups() -> void:
 	NetworkManager.leave_game()
 
 
+func _test_wildlife_and_forest() -> void:
+	var solo_err: int = NetworkManager.start_solo_test("HunterTest", GameConfig.TEAM_RED, {}, false)
+	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for wildlife & forest test")
+	var world_scene: PackedScene = load("res://scenes/world.tscn")
+	var world: Node = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# 1. Zero static hide caches; dense multi-species forest with clear 14m build perimeters
+	var hide_node_count: int = 0
+	var tree_count: int = 0
+	var variants_seen: Dictionary = {}
+	var trees_in_perimeter: int = 0
+	for uid in world.resource_nodes:
+		var rn: Node = world.resource_nodes[uid]
+		if rn.resource_type == "hide":
+			hide_node_count += 1
+		elif rn.resource_type == "wood":
+			tree_count += 1
+			variants_seen[String(rn.tree_variant)] = true
+			for nid in world.territory_nodes:
+				var tn: Node = world.territory_nodes[nid]
+				var d: float = Vector2(rn.global_position.x - tn.global_position.x, rn.global_position.z - tn.global_position.z).length()
+				if d <= GameConfig.NODE_PERIMETER_RADIUS:
+					trees_in_perimeter += 1
+
+	_assert_eq(hide_node_count, 0, "Zero static hide cache ResourceNodes exist in world")
+	_assert_true(tree_count >= 70, "Forest spawns >= 70 harvestable wood trees (actual=%d)" % tree_count)
+	for expected_var: String in ["pine", "oak", "birch", "autumn"]:
+		_assert_true(variants_seen.has(expected_var), "Forest includes tree species variant: " + expected_var)
+	_assert_eq(trees_in_perimeter, 0, "No trees spawn inside any 14m territory node build perimeter")
+
+	# 2. Wildlife species counts & behavior rules
+	_assert_eq(world.animals.size(), 18, "World spawns exactly 18 animals")
+	var species_counts: Dictionary = {"rabbit": 0, "deer": 0, "bear": 0}
+	var sample_uid: Dictionary = {}
+	for uid in world.animals:
+		var an: Node = world.animals[uid]
+		var sp: String = String(an.species)
+		species_counts[sp] = int(species_counts.get(sp, 0)) + 1
+		if not sample_uid.has(sp):
+			sample_uid[sp] = String(uid)
+		if sp == "bear":
+			_assert_eq(String(an.behavior), "aggressive", "Bear behavior is aggressive")
+			_assert_true(int(an.attack_damage) > 0, "Bear has positive attack_damage")
+		else:
+			_assert_eq(String(an.behavior), "flee", sp + " behavior is flee")
+			_assert_eq(int(an.attack_damage), 0, sp + " has 0 attack_damage")
+
+	_assert_eq(int(species_counts["rabbit"]), 8, "World spawns 8 rabbits")
+	_assert_eq(int(species_counts["deer"]), 6, "World spawns 6 deer")
+	_assert_eq(int(species_counts["bear"]), 4, "World spawns 4 bears")
+
+	# 3. Hunting yields exact Hide per species
+	var p1: Node = world.players.get(1, null)
+	_assert_true(p1 != null, "Player 1 exists for hunting test")
+	if p1 != null:
+		p1.inventory["hide"] = 0
+		var r_res: Dictionary = world.apply_damage_to_animal(String(sample_uid["rabbit"]), 999, 1)
+		_assert_true(bool(r_res.get("killed", false)), "Rabbit dies from lethal hit")
+		_assert_eq(int(p1.inventory["hide"]), 2, "Killing rabbit yields +2 Hide")
+
+		var d_res: Dictionary = world.apply_damage_to_animal(String(sample_uid["deer"]), 999, 1)
+		_assert_true(bool(d_res.get("killed", false)), "Deer dies from lethal hit")
+		_assert_eq(int(p1.inventory["hide"]), 6, "Killing deer yields +4 Hide (total 6)")
+
+		var b_res: Dictionary = world.apply_damage_to_animal(String(sample_uid["bear"]), 999, 1)
+		_assert_true(bool(b_res.get("killed", false)), "Bear dies from lethal hit")
+		_assert_eq(int(p1.inventory["hide"]), 13, "Killing bear yields +7 Hide (total 13)")
+
+	world.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
+
+
 func _test_tech_tree() -> void:
 	_assert_eq(TechTree.ERAS.size(), 5, "TechTree defines all 5 Eras (Primitive -> Gunpowder)")
 	var era_names := TechTree.ERAS.map(func(e): return e["name"])
@@ -287,9 +364,14 @@ func _test_glb_models() -> void:
 		"clutter_grass_tuft.glb",
 		"clutter_bush.glb",
 		"clutter_pebbles.glb",
-		"hide_cache.glb",
+		"animal_rabbit.glb",
+		"animal_deer.glb",
+		"animal_bear.glb",
 		"smelter.glb",
 		"tree_node.glb",
+		"tree_oak.glb",
+		"tree_birch.glb",
+		"tree_autumn.glb",
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",

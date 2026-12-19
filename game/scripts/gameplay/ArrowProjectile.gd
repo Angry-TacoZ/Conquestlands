@@ -10,6 +10,7 @@ var is_authoritative: bool = false
 
 var on_hit_player_cb: Callable
 var on_hit_structure_cb: Callable
+var on_hit_animal_cb: Callable
 
 
 func setup(origin: Vector3, dir: Vector3, p_peer_id: int, p_team: int, dmg: int, authoritative: bool) -> void:
@@ -63,6 +64,12 @@ func _physics_process(delta: float) -> void:
 				if collider.owner_team != shooter_team:
 					if on_hit_structure_cb.is_valid():
 						on_hit_structure_cb.call(collider.struct_uid, int(round(damage * 0.4)), shooter_peer_id)
+					queue_free()
+					return
+			elif collider is Animal:
+				if collider.is_alive:
+					if on_hit_animal_cb.is_valid():
+						on_hit_animal_cb.call(collider.animal_uid, damage, shooter_peer_id)
 					queue_free()
 					return
 			else:

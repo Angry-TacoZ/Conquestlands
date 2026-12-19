@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://befeo6vd655kc"
-path="res://.godot/imported/hide_cache.glb-6f3725a5a4fdcc0596d0f3847a5a0bce.scn"
+uid="uid://bwvex6hljmq8w"
+path="res://.godot/imported/animal_bear.glb-a40dd054738ff232575864479cc1a0a2.scn"
 
 [deps]
 
-source_file="res://assets/models/hide_cache.glb"
-dest_files=["res://.godot/imported/hide_cache.glb-6f3725a5a4fdcc0596d0f3847a5a0bce.scn"]
+source_file="res://assets/models/animal_bear.glb"
+dest_files=["res://.godot/imported/animal_bear.glb-a40dd054738ff232575864479cc1a0a2.scn"]
 
 [params]
 

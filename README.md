@@ -4,6 +4,7 @@ A first-person survival crafting and territorial control prototype built for **1
 
 ## Core Gameplay
 - **Survival Progression:** You start empty-handed! Pick up fallen **Sticks** and **Loose Stones** (`[E]` or `[LMB]`) to craft your **Stone Axe** (only harvests Trees & Bushes) and **Stone Pickaxe** (only mines Stone, Copper, and Tin).
+- **Forest & Wildlife Hunting:** Explore a dense multi-species forest (Pine, Oak, Birch, and Autumn Maple trees) and hunt roaming **Rabbits** (`+2` Hide), **Deer** (`+4` Hide), and aggressive **Bears** (`+7` Hide) to craft Hide & Leather armor and Light Bows.
 - **5 Strategic Territory Nodes:** Gather Wood and Stone to claim neutral nodes (`base_cost`).
 - **Always-Vulnerable Stealing:** Enemies can steal an owned node at any time by paying **2x** the base resource cost—making perimeter fortifications essential.
 - **14m Buildable Perimeter:** Claimed nodes unlock a 14m build radius around the obelisk where your team can build Wood Palisades, Reinforced Bronze-Stone Walls, and Stone Smelters.
