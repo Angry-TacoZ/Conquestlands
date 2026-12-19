@@ -1,0 +1,8 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://addons/cosmo_tree_gen/textures/bark.png" id="1_lwgc5"]
+
+[resource]
+albedo_color = Color(0.92, 0.9, 0.86, 1)
+albedo_texture = ExtResource("1_lwgc5")
+texture_filter = 0

@@ -10,11 +10,26 @@ const MODEL_PATHS := {
 }
 
 const TREE_VARIANTS := {
-	"pine": "res://assets/models/tree_node.glb",
-	"oak": "res://assets/models/tree_oak.glb",
-	"birch": "res://assets/models/tree_birch.glb",
-	"autumn": "res://assets/models/tree_autumn.glb",
-	"great_oak": "res://assets/models/tree_custom.glb",
+	"pine": [
+		"res://assets/models/cosmo_trees/pine_0.scn",
+		"res://assets/models/cosmo_trees/pine_1.scn",
+		"res://assets/models/cosmo_trees/pine_2.scn",
+	],
+	"oak": [
+		"res://assets/models/cosmo_trees/oak_0.scn",
+		"res://assets/models/cosmo_trees/oak_1.scn",
+		"res://assets/models/cosmo_trees/oak_2.scn",
+	],
+	"birch": [
+		"res://assets/models/cosmo_trees/birch_0.scn",
+		"res://assets/models/cosmo_trees/birch_1.scn",
+		"res://assets/models/cosmo_trees/birch_2.scn",
+	],
+	"autumn": [
+		"res://assets/models/cosmo_trees/autumn_0.scn",
+		"res://assets/models/cosmo_trees/autumn_1.scn",
+		"res://assets/models/cosmo_trees/autumn_2.scn",
+	],
 }
 
 const TREE_LABELS := {
@@ -22,11 +37,6 @@ const TREE_LABELS := {
 	"oak": "Oak Tree (Wood)",
 	"birch": "Birch Tree (Wood)",
 	"autumn": "Maple Tree (Wood)",
-	"great_oak": "Ancient Oak (Wood)",
-}
-
-const TREE_BASE_SCALES := {
-	"great_oak": 0.105,
 }
 
 const NODE_MAX_HP := {
@@ -82,17 +92,17 @@ func _build_visuals() -> void:
 
 	var model_path: String = MODEL_PATHS.get(resource_type, MODEL_PATHS["stone"])
 	if resource_type == "wood":
-		model_path = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["pine"])
+		var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["pine"])
+		var pick_idx: int = absi(node_uid.hash()) % variant_list.size()
+		model_path = String(variant_list[pick_idx])
 	if ResourceLoader.exists(model_path):
 		var packed := load(model_path) as PackedScene
 		if packed:
 			var inst := packed.instantiate()
 			if resource_type == "bush":
 				inst.scale = Vector3(1.35, 1.35, 1.35)
-			elif resource_type == "wood":
-				var model_sc: float = visual_scale * float(TREE_BASE_SCALES.get(tree_variant, 1.0))
-				if model_sc != 1.0:
-					inst.scale = Vector3(model_sc, model_sc, model_sc)
+			elif resource_type == "wood" and visual_scale != 1.0:
+				inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
 			_mesh_holder.add_child(inst)
 
 	if not _collider:

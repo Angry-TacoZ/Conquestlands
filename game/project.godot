@@ -27,6 +27,10 @@ AudioManager="*res://scripts/autoload/AudioManager.gd"
 window/size/viewport_width=1280
 window/size/viewport_height=720
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/cosmo_tree_gen/plugin.cfg")
+
 [input]
 
 move_forward={

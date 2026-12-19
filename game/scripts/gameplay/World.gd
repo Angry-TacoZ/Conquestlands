@@ -267,12 +267,12 @@ func _build_environment_and_terrain() -> void:
 				add_child(cliff)
 				pos_along += cliff_rng.randf_range(4.2, 5.8)
 
-		# Deep mixed-species backdrop forest beyond the arena cliffs (~144 trees batched into 4 MultiMeshes)
+		# Deep mixed-species backdrop forest beyond the arena cliffs (~144 Cosmo LOD2 trees batched into 4 MultiMeshes)
 		var bg_variant_paths: Array[Array] = [
-			["pine", "res://assets/models/tree_node.glb"],
-			["oak", "res://assets/models/tree_oak.glb"],
-			["birch", "res://assets/models/tree_birch.glb"],
-			["autumn", "res://assets/models/tree_autumn.glb"],
+			["pine", "res://assets/models/cosmo_trees/pine_0.scn"],
+			["oak", "res://assets/models/cosmo_trees/oak_0.scn"],
+			["birch", "res://assets/models/cosmo_trees/birch_0.scn"],
+			["autumn", "res://assets/models/cosmo_trees/autumn_0.scn"],
 		]
 		var bg_transforms: Dictionary = {"pine": [], "oak": [], "birch": [], "autumn": []}
 		var bg_rng := RandomNumberGenerator.new()
@@ -298,7 +298,7 @@ func _build_environment_and_terrain() -> void:
 
 		for entry in bg_variant_paths:
 			var v_key: String = str(entry[0])
-			var t_mesh := _extract_first_mesh(str(entry[1]))
+			var t_mesh := _extract_lod_mesh(str(entry[1]), "_LOD2")
 			var t_list: Array = bg_transforms[v_key]
 			if t_mesh == null or t_list.is_empty():
 				continue
@@ -398,6 +398,29 @@ func _extract_first_mesh(glb_path: String) -> Mesh:
 	var found_mesh := _find_mesh_recursive(inst)
 	inst.free()
 	return found_mesh
+
+
+func _extract_lod_mesh(scene_path: String, preferred_suffix: String) -> Mesh:
+	if not ResourceLoader.exists(scene_path):
+		return null
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		return null
+	var inst := packed.instantiate()
+	var preferred := _find_mesh_by_suffix(inst, preferred_suffix)
+	var found_mesh: Mesh = preferred if preferred != null else _find_mesh_recursive(inst)
+	inst.free()
+	return found_mesh
+
+
+func _find_mesh_by_suffix(node: Node, suffix: String) -> Mesh:
+	if node is MeshInstance3D and node.mesh != null and String(node.name).ends_with(suffix):
+		return node.mesh
+	for c in node.get_children():
+		var m := _find_mesh_by_suffix(c, suffix)
+		if m != null:
+			return m
+	return null
 
 
 func _find_mesh_recursive(node: Node) -> Mesh:
@@ -688,15 +711,13 @@ func _is_tree_spot_clear(pos: Vector3, placed_positions: Array[Vector3]) -> bool
 
 func _pick_tree_variant(rng: RandomNumberGenerator) -> String:
 	var roll: float = rng.randf()
-	if roll < 0.28:
+	if roll < 0.32:
 		return "pine"
-	elif roll < 0.52:
+	elif roll < 0.62:
 		return "oak"
-	elif roll < 0.68:
-		return "birch"
 	elif roll < 0.82:
-		return "autumn"
-	return "great_oak"
+		return "birch"
+	return "autumn"
 
 
 func _spawn_resource_nodes() -> void:
@@ -747,19 +768,6 @@ func _spawn_resource_nodes() -> void:
 	tree_rng.seed = 90421
 	var tree_pairs_target: int = 48
 	var tree_pairs_placed: int = 0
-	# Guaranteed symmetric landmark pair of custom Ancient Oak trees near mid-lanes
-	var hero_pos_w := Vector3(-18.5, 0.0, 15.0)
-	if _is_tree_spot_clear(hero_pos_w, placed_positions):
-		var hero_pos_e := Vector3(-hero_pos_w.x, 0.0, -hero_pos_w.z)
-		for entry in [[hero_pos_w, 0.45], [hero_pos_e, 0.45 + PI]]:
-			idx += 1
-			var uid := "res_%03d" % idx
-			var rn: ResourceNode = RESOURCE_SCENE.instantiate()
-			_resources_root.add_child(rn)
-			rn.setup(uid, "wood", entry[0], float(entry[1]), "great_oak", 1.0)
-			resource_nodes[uid] = rn
-			placed_positions.append(entry[0])
-		tree_pairs_placed += 1
 	var attempts: int = 0
 	while tree_pairs_placed < tree_pairs_target and attempts < 2400:
 		attempts += 1

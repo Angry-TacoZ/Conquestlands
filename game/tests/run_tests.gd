@@ -307,15 +307,22 @@ func _test_wildlife_and_forest() -> void:
 
 	_assert_eq(hide_node_count, 0, "Zero static hide cache ResourceNodes exist in world")
 	_assert_true(tree_count >= 70, "Forest spawns >= 70 harvestable wood trees (actual=%d)" % tree_count)
-	for expected_var: String in ["pine", "oak", "birch", "autumn", "great_oak"]:
+	for expected_var: String in ["pine", "oak", "birch", "autumn"]:
 		_assert_true(variants_seen.has(expected_var), "Forest includes tree species variant: " + expected_var)
-	var custom_tree_mesh_count: int = 0
-	for uid in world.resource_nodes:
-		var rn_c: Node = world.resource_nodes[uid]
-		if rn_c.resource_type == "wood" and String(rn_c.tree_variant) == "great_oak":
-			custom_tree_mesh_count = _count_meshes(rn_c)
-			break
-	_assert_true(custom_tree_mesh_count >= 2, "Custom great_oak instantiates >= 2 MeshInstance3D nodes (branches + leaves, actual=%d)" % custom_tree_mesh_count)
+	for sp_name: String in ["pine", "oak", "birch", "autumn"]:
+		for seed_i in range(3):
+			var sc_path: String = "res://assets/models/cosmo_trees/%s_%d.scn" % [sp_name, seed_i]
+			var exists_sc: bool = ResourceLoader.exists(sc_path)
+			_assert_true(exists_sc, "Cosmo tree scene exists: " + sc_path)
+			if exists_sc:
+				var packed_sc := load(sc_path) as PackedScene
+				var inst_sc: Node = packed_sc.instantiate() if packed_sc else null
+				var lod_cnt: int = _count_meshes(inst_sc)
+				_assert_true(lod_cnt >= 3, "Cosmo tree has >= 3 LOD MeshInstance3D nodes: %s (actual=%d)" % [sc_path, lod_cnt])
+				if inst_sc:
+					inst_sc.queue_free()
+		var bg_mmi := world.find_child("BackdropTrees_" + sp_name, true, false) as MultiMeshInstance3D
+		_assert_true(bg_mmi != null and bg_mmi.multimesh != null and bg_mmi.multimesh.instance_count > 0, "Backdrop MultiMesh exists and non-empty: BackdropTrees_" + sp_name)
 	_assert_eq(trees_in_perimeter, 0, "No trees spawn inside any 14m territory node build perimeter")
 
 	# 2. Wildlife species counts & behavior rules
@@ -582,7 +589,6 @@ func _test_glb_models() -> void:
 		"tree_oak.glb",
 		"tree_birch.glb",
 		"tree_autumn.glb",
-		"tree_custom.glb",
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
