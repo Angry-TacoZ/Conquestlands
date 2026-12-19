@@ -14,6 +14,7 @@ const TREE_VARIANTS := {
 	"oak": "res://assets/models/tree_oak.glb",
 	"birch": "res://assets/models/tree_birch.glb",
 	"autumn": "res://assets/models/tree_autumn.glb",
+	"great_oak": "res://assets/models/tree_custom.glb",
 }
 
 const TREE_LABELS := {
@@ -21,6 +22,11 @@ const TREE_LABELS := {
 	"oak": "Oak Tree (Wood)",
 	"birch": "Birch Tree (Wood)",
 	"autumn": "Maple Tree (Wood)",
+	"great_oak": "Ancient Oak (Wood)",
+}
+
+const TREE_BASE_SCALES := {
+	"great_oak": 0.105,
 }
 
 const NODE_MAX_HP := {
@@ -83,8 +89,10 @@ func _build_visuals() -> void:
 			var inst := packed.instantiate()
 			if resource_type == "bush":
 				inst.scale = Vector3(1.35, 1.35, 1.35)
-			elif resource_type == "wood" and visual_scale != 1.0:
-				inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
+			elif resource_type == "wood":
+				var model_sc: float = visual_scale * float(TREE_BASE_SCALES.get(tree_variant, 1.0))
+				if model_sc != 1.0:
+					inst.scale = Vector3(model_sc, model_sc, model_sc)
 			_mesh_holder.add_child(inst)
 
 	if not _collider:

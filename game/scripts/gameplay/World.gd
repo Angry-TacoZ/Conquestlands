@@ -688,13 +688,15 @@ func _is_tree_spot_clear(pos: Vector3, placed_positions: Array[Vector3]) -> bool
 
 func _pick_tree_variant(rng: RandomNumberGenerator) -> String:
 	var roll: float = rng.randf()
-	if roll < 0.35:
+	if roll < 0.28:
 		return "pine"
-	elif roll < 0.65:
+	elif roll < 0.52:
 		return "oak"
-	elif roll < 0.85:
+	elif roll < 0.68:
 		return "birch"
-	return "autumn"
+	elif roll < 0.82:
+		return "autumn"
+	return "great_oak"
 
 
 func _spawn_resource_nodes() -> void:
@@ -745,6 +747,19 @@ func _spawn_resource_nodes() -> void:
 	tree_rng.seed = 90421
 	var tree_pairs_target: int = 48
 	var tree_pairs_placed: int = 0
+	# Guaranteed symmetric landmark pair of custom Ancient Oak trees near mid-lanes
+	var hero_pos_w := Vector3(-18.5, 0.0, 15.0)
+	if _is_tree_spot_clear(hero_pos_w, placed_positions):
+		var hero_pos_e := Vector3(-hero_pos_w.x, 0.0, -hero_pos_w.z)
+		for entry in [[hero_pos_w, 0.45], [hero_pos_e, 0.45 + PI]]:
+			idx += 1
+			var uid := "res_%03d" % idx
+			var rn: ResourceNode = RESOURCE_SCENE.instantiate()
+			_resources_root.add_child(rn)
+			rn.setup(uid, "wood", entry[0], float(entry[1]), "great_oak", 1.0)
+			resource_nodes[uid] = rn
+			placed_positions.append(entry[0])
+		tree_pairs_placed += 1
 	var attempts: int = 0
 	while tree_pairs_placed < tree_pairs_target and attempts < 2400:
 		attempts += 1

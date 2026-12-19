@@ -307,8 +307,15 @@ func _test_wildlife_and_forest() -> void:
 
 	_assert_eq(hide_node_count, 0, "Zero static hide cache ResourceNodes exist in world")
 	_assert_true(tree_count >= 70, "Forest spawns >= 70 harvestable wood trees (actual=%d)" % tree_count)
-	for expected_var: String in ["pine", "oak", "birch", "autumn"]:
+	for expected_var: String in ["pine", "oak", "birch", "autumn", "great_oak"]:
 		_assert_true(variants_seen.has(expected_var), "Forest includes tree species variant: " + expected_var)
+	var custom_tree_mesh_count: int = 0
+	for uid in world.resource_nodes:
+		var rn_c: Node = world.resource_nodes[uid]
+		if rn_c.resource_type == "wood" and String(rn_c.tree_variant) == "great_oak":
+			custom_tree_mesh_count = _count_meshes(rn_c)
+			break
+	_assert_true(custom_tree_mesh_count >= 2, "Custom great_oak instantiates >= 2 MeshInstance3D nodes (branches + leaves, actual=%d)" % custom_tree_mesh_count)
 	_assert_eq(trees_in_perimeter, 0, "No trees spawn inside any 14m territory node build perimeter")
 
 	# 2. Wildlife species counts & behavior rules
@@ -575,6 +582,7 @@ func _test_glb_models() -> void:
 		"tree_oak.glb",
 		"tree_birch.glb",
 		"tree_autumn.glb",
+		"tree_custom.glb",
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
@@ -596,14 +604,18 @@ func _test_glb_models() -> void:
 
 
 func _contains_mesh(n: Node) -> bool:
+	return _count_meshes(n) > 0
+
+
+func _count_meshes(n: Node) -> int:
 	if n == null:
-		return false
+		return 0
+	var count: int = 0
 	if n is MeshInstance3D and n.mesh != null and n.mesh.get_surface_count() > 0:
-		return true
+		count += 1
 	for c in n.get_children():
-		if _contains_mesh(c):
-			return true
-	return false
+		count += _count_meshes(c)
+	return count
 
 
 func _test_world_territory_building_combat_scoring() -> void:
