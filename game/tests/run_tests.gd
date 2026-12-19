@@ -35,6 +35,7 @@ func _run_all() -> void:
 	_test_solo_test_mode()
 	await _test_survival_tools_and_pickups()
 	await _test_wildlife_and_forest()
+	await _test_inventory_and_equipment()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -321,6 +322,104 @@ func _test_wildlife_and_forest() -> void:
 	NetworkManager.leave_game()
 
 
+func _test_inventory_and_equipment() -> void:
+	# 1. All 31 item icons + 7 empty slot icons exist and load as Texture2D
+	for item_id: String in TechTree.ITEM_DATA:
+		var path: String = str(TechTree.ITEM_DATA[item_id]["icon"])
+		_assert_true(ResourceLoader.exists(path), "Item icon exists: " + item_id)
+		if ResourceLoader.exists(path):
+			var tex := load(path) as Texture2D
+			_assert_true(tex != null, "Item icon loads as Texture2D: " + item_id)
+	for s_name: String in TechTree.EQUIP_SLOTS:
+		var spath: String = "res://assets/icons/slot_%s.png" % s_name
+		_assert_true(ResourceLoader.exists(spath), "Slot silhouette exists: " + s_name)
+
+	# 2. Live Solo Test Mode crafting -> bag -> equip -> swap -> unequip -> armor sum
+	var solo_err: int = NetworkManager.start_solo_test("GearTester", GameConfig.TEAM_BLUE, {}, false)
+	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for inventory test")
+	var world_scene: PackedScene = load("res://scenes/world.tscn")
+	var world: Node = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var p1: Node = world.players.get(1, null)
+	_assert_true(p1 != null, "Player 1 spawned for inventory test")
+	if p1 != null:
+		var test_techs: Array[String] = ["stone_tools", "wood_palisade", "spear", "hide_armor", "bronze_smelter", "bronze_tools", "bronze_armor"]
+		p1.unlocked_techs = test_techs
+		p1.inventory["wood"] = 40
+		p1.inventory["stone"] = 40
+		p1.inventory["hide"] = 40
+		p1.inventory["bronze"] = 40
+
+		# Craft full 5-piece hide armor + wood shield into bag
+		for cid: String in ["hide_hood", "hide_tunic", "hide_leggings", "hide_boots", "hide_bracers", "wood_shield"]:
+			p1.request_craft_item(cid)
+			await get_tree().process_frame
+		_assert_eq(p1.bag_items.size(), 6, "All 5 hide armor pieces + wood shield placed in bag")
+
+		# Equip all 6 items into their matching slots
+		for eq_pair: Array in [
+			["hide_hood", "head"],
+			["hide_tunic", "chest"],
+			["hide_leggings", "legs"],
+			["hide_boots", "feet"],
+			["hide_bracers", "wrists"],
+			["wood_shield", "off_hand"],
+		]:
+			var i_name: String = eq_pair[0]
+			var s_target: String = eq_pair[1]
+			var idx: int = p1.bag_items.find(i_name)
+			_assert_true(idx >= 0, "Found crafted item in bag: " + i_name)
+			p1.request_equip_bag_item(idx, s_target)
+			await get_tree().process_frame
+			_assert_eq(String(p1.equipment.get(s_target, "")), i_name, "Equipped %s into %s slot" % [i_name, s_target])
+
+		_assert_eq(p1.bag_items.size(), 0, "Bag empty after equipping all 6 pieces")
+		var dr_hide_shield: float = p1.get_total_armor_reduction()
+		_assert_true(absf(dr_hide_shield - 0.26) < 0.001, "Total armor reduction = 26%% (20%% hide + 6%% wood shield, actual=%.3f)" % dr_hide_shield)
+
+		# Craft bronze_helm & spear, test wrong-slot rejection, valid swap, and unequip
+		p1.request_craft_item("bronze_helm")
+		await get_tree().process_frame
+		p1.request_craft_item("spear")
+		await get_tree().process_frame
+		_assert_eq(String(p1.equipment.get("weapon", "")), "spear", "First weapon auto-equips into weapon slot")
+
+		var helm_idx: int = p1.bag_items.find("bronze_helm")
+		_assert_true(helm_idx >= 0, "bronze_helm crafted into bag")
+		p1.request_equip_bag_item(helm_idx, "feet")
+		await get_tree().process_frame
+		_assert_eq(String(p1.equipment.get("feet", "")), "hide_boots", "Rejects equipping head item into feet slot")
+
+		p1.request_equip_bag_item(helm_idx, "head")
+		await get_tree().process_frame
+		_assert_eq(String(p1.equipment.get("head", "")), "bronze_helm", "Swapping bronze_helm into head succeeds")
+		_assert_true(p1.bag_items.has("hide_hood"), "Swapped-out hide_hood returned safely to bag")
+		var dr_swapped: float = p1.get_total_armor_reduction()
+		_assert_true(absf(dr_swapped - 0.32) < 0.001, "Swapping hide_hood(3%%)->bronze_helm(9%%) raises DR to 32%% (actual=%.3f)" % dr_swapped)
+
+		p1.request_unequip_slot("off_hand")
+		await get_tree().process_frame
+		_assert_eq(String(p1.equipment.get("off_hand", "")), "", "Unequipping off_hand clears slot")
+		_assert_true(p1.bag_items.has("wood_shield"), "Unequipped wood_shield returned to bag")
+		var dr_unequipped: float = p1.get_total_armor_reduction()
+		_assert_true(absf(dr_unequipped - 0.26) < 0.001, "Unequipping wood_shield lowers DR to 26%% (actual=%.3f)" % dr_unequipped)
+
+		# Verify HUD Tab Character & Inventory panel builds cleanly
+		world.hud._inv_panel.visible = true
+		world.hud._rebuild_inventory_panel()
+		await get_tree().process_frame
+		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
+		_assert_eq(world.hud._resource_row.get_child_count(), 7, "Resources pouch displays 7 icon tiles")
+		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
+
+	world.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
+
+
 func _test_tech_tree() -> void:
 	_assert_eq(TechTree.ERAS.size(), 5, "TechTree defines all 5 Eras (Primitive -> Gunpowder)")
 	var era_names := TechTree.ERAS.map(func(e): return e["name"])
@@ -359,6 +458,8 @@ func _test_glb_models() -> void:
 		"fp_spear.glb",
 		"fp_bronze_spear.glb",
 		"fp_bow.glb",
+		"fp_wood_shield.glb",
+		"fp_bronze_buckler.glb",
 		"pickup_stick.glb",
 		"pickup_stone.glb",
 		"clutter_grass_tuft.glb",

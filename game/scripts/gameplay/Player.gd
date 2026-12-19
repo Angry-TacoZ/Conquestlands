@@ -18,6 +18,8 @@ var is_dead: bool = false
 var respawn_timer: float = 0.0
 
 var inventory: Dictionary = {}
+var bag_items: Array[String] = []
+var equipment: Dictionary = {}
 var tech_points: int = GameConfig.STARTING_TECH_POINTS
 var unlocked_techs: Array[String] = []
 var equipped_armor: String = "none"
@@ -50,6 +52,9 @@ var _vm_bronze_pick: Node3D
 var _vm_spear: Node3D
 var _vm_bronze_spear: Node3D
 var _vm_bow: Node3D
+var _offhand_pivot: Node3D
+var _vm_wood_shield: Node3D
+var _vm_bronze_buckler: Node3D
 var _tp_root: Node3D
 var _nameplate: Label3D
 var _ghost_root: Node3D
@@ -65,6 +70,8 @@ func _ready() -> void:
 	collision_mask = 31 # Layers 1..5
 	if inventory.is_empty():
 		inventory = GameConfig.create_empty_inventory()
+	if equipment.is_empty():
+		equipment = TechTree.create_empty_equipment()
 	if unlocked_techs.is_empty():
 		unlocked_techs = TechTree.get_starter_techs()
 	_build_rig()
@@ -79,6 +86,8 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	global_position = spawn_pos
 	_target_pos = spawn_pos
 	inventory = GameConfig.create_empty_inventory()
+	bag_items = []
+	equipment = TechTree.create_empty_equipment()
 	tech_points = GameConfig.STARTING_TECH_POINTS
 	unlocked_techs = TechTree.get_starter_techs()
 	equipped_armor = "none"
@@ -132,6 +141,12 @@ func _build_rig() -> void:
 	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
 	_vm_bow = _load_viewmodel("res://assets/models/fp_bow.glb", Vector3(-0.08, -0.04, -0.08), Vector3(0.0, 0.08, 0.0))
 
+	_offhand_pivot = Node3D.new()
+	_offhand_pivot.position = Vector3(-0.36, -0.26, -0.46)
+	_camera.add_child(_offhand_pivot)
+	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
+	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
+
 	# Third-person body (Layer 2)
 	_tp_root = Node3D.new()
 	add_child(_tp_root)
@@ -183,6 +198,10 @@ func _build_rig() -> void:
 
 
 func _load_viewmodel(path: String, offset: Vector3, rot: Vector3) -> Node3D:
+	return _load_viewmodel_into(_vm_pivot, path, offset, rot)
+
+
+func _load_viewmodel_into(parent_node: Node3D, path: String, offset: Vector3, rot: Vector3) -> Node3D:
 	var holder := Node3D.new()
 	holder.position = offset
 	holder.rotation = rot
@@ -192,7 +211,7 @@ func _load_viewmodel(path: String, offset: Vector3, rot: Vector3) -> Node3D:
 			var inst := packed.instantiate()
 			holder.add_child(inst)
 	_set_layer_recursive(holder, 4) # Layer 3
-	_vm_pivot.add_child(holder)
+	parent_node.add_child(holder)
 	return holder
 
 
@@ -209,6 +228,8 @@ func _update_local_or_remote_setup() -> void:
 		_camera.current = local and not NetworkManager.autotest_mp
 	if _vm_pivot:
 		_vm_pivot.visible = local
+	if _offhand_pivot:
+		_offhand_pivot.visible = local
 	if _nameplate:
 		_nameplate.text = player_name
 		_nameplate.modulate = GameConfig.get_team_color(team).lightened(0.2)
@@ -225,6 +246,11 @@ func _refresh_viewmodel_visibility() -> void:
 	_vm_spear.visible = (active_slot == 2) and (spear_tier_id == "spear") and not is_dead
 	_vm_bronze_spear.visible = (active_slot == 2) and (spear_tier_id == "bronze_spear") and not is_dead
 	_vm_bow.visible = (active_slot == 3) and has_bow and not is_dead
+	var off_hand: String = str(equipment.get("off_hand", ""))
+	if _vm_wood_shield:
+		_vm_wood_shield.visible = (off_hand == "wood_shield") and (active_slot != 3) and not is_dead
+	if _vm_bronze_buckler:
+		_vm_bronze_buckler.visible = (off_hand == "bronze_buckler") and (active_slot != 3) and not is_dead
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -272,6 +298,20 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _select_slot(slot: int) -> void:
 	active_slot = clampi(slot, 0, 5)
+	var target_weapon: String = ""
+	if active_slot == 0:
+		target_weapon = axe_tier_id
+	elif active_slot == 1:
+		target_weapon = pick_tier_id
+	elif active_slot == 2:
+		target_weapon = spear_tier_id
+	elif active_slot == 3 and has_bow:
+		target_weapon = "light_bow"
+	if target_weapon != "" and str(equipment.get("weapon", "")) != target_weapon:
+		if multiplayer.has_multiplayer_peer():
+			request_select_hotbar_weapon.rpc_id(1, target_weapon)
+		else:
+			request_select_hotbar_weapon(target_weapon)
 	_refresh_viewmodel_visibility()
 	AudioManager.play_sfx_2d("ui_click", -10.0, 0.04)
 	if world_ref and world_ref.hud:
@@ -391,6 +431,8 @@ func _physics_process(delta: float) -> void:
 			swing_z = -sin(_swing_anim * PI) * 0.14
 		_vm_pivot.position = Vector3(0.32 + bob_x, -0.28 - bob_y, -0.48 + swing_z)
 		_vm_pivot.rotation.x = swing_x_rot
+		if _offhand_pivot:
+			_offhand_pivot.position = Vector3(-0.36 - bob_x * 0.65, -0.26 - bob_y * 0.85, -0.46)
 
 
 func _process_local_movement(delta: float) -> void:
@@ -548,6 +590,39 @@ func request_unlock_tech(tech_id: String) -> void:
 	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
 
 
+func get_total_armor_reduction() -> float:
+	var eq_dr: float = TechTree.compute_total_armor_reduction(equipment)
+	if eq_dr > 0.0:
+		return eq_dr
+	return TechTree.get_armor_reduction(equipped_armor)
+
+
+func _recompute_derived_gear_from_state() -> void:
+	var owned: Array[String] = []
+	var eq_w: String = str(equipment.get("weapon", ""))
+	if eq_w != "":
+		owned.append(eq_w)
+	for b_id: String in bag_items:
+		owned.append(b_id)
+
+	axe_tier_id = "bronze_axe" if owned.has("bronze_axe") else ("stone_axe" if owned.has("stone_axe") else "")
+	pick_tier_id = "bronze_pickaxe" if owned.has("bronze_pickaxe") else ("stone_pickaxe" if owned.has("stone_pickaxe") else "")
+	spear_tier_id = "bronze_spear" if owned.has("bronze_spear") else ("spear" if owned.has("spear") else "")
+	has_bow = owned.has("light_bow")
+
+
+func _slot_for_weapon_id(w_id: String) -> int:
+	if w_id in ["stone_axe", "bronze_axe"]:
+		return 0
+	elif w_id in ["stone_pickaxe", "bronze_pickaxe"]:
+		return 1
+	elif w_id in ["spear", "bronze_spear"]:
+		return 2
+	elif w_id == "light_bow":
+		return 3
+	return active_slot
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_craft_item(item_id: String) -> void:
 	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
@@ -563,43 +638,102 @@ func request_craft_item(item_id: String) -> void:
 	if not TechTree.can_afford(inventory, cost):
 		notify_toast.rpc_id(peer_id, "Not enough resources.")
 		return
+
+	var cat: String = str(recipe.get("category", ""))
+	if cat == "ammo":
+		TechTree.deduct_cost(inventory, cost)
+		inventory["arrows"] = int(inventory.get("arrows", 0)) + int(recipe.get("grant_arrows", 6))
+		push_player_state()
+		notify_toast.rpc_id(peer_id, "Crafted: %s" % recipe["name"])
+		play_local_ui_sfx.rpc_id(peer_id, "ui_click")
+		return
+
+	var auto_equip_weapon: bool = (cat in ["tool", "weapon"]) and str(equipment.get("weapon", "")) == ""
+	if not auto_equip_weapon and bag_items.size() >= 24:
+		notify_toast.rpc_id(peer_id, "Bag is full (24/24)! Equip or free a slot.")
+		return
+
 	TechTree.deduct_cost(inventory, cost)
+	if item_id == "light_bow":
+		inventory["arrows"] = int(inventory.get("arrows", 0)) + 8
 
-	match item_id:
-		"stone_axe":
-			if axe_tier_id == "":
-				axe_tier_id = "stone_axe"
-				if is_local_player():
-					active_slot = 0
-		"bronze_axe":
-			axe_tier_id = "bronze_axe"
-			if is_local_player():
-				active_slot = 0
-		"stone_pickaxe":
-			if pick_tier_id == "":
-				pick_tier_id = "stone_pickaxe"
-				if is_local_player():
-					active_slot = 1
-		"bronze_pickaxe":
-			pick_tier_id = "bronze_pickaxe"
-			if is_local_player():
-				active_slot = 1
-		"spear":
-			if spear_tier_id == "":
-				spear_tier_id = "spear"
-		"bronze_spear":
-			spear_tier_id = "bronze_spear"
-		"light_bow":
-			has_bow = true
-			inventory["arrows"] = int(inventory.get("arrows", 0)) + 8
-		"arrows":
-			inventory["arrows"] = int(inventory.get("arrows", 0)) + int(recipe.get("grant_arrows", 6))
-		"hide_armor", "reinforced_leather", "bronze_armor":
-			equipped_armor = item_id
+	var toast_msg: String = "Crafted: %s — press [Tab] to equip!" % str(recipe["name"])
+	if auto_equip_weapon:
+		equipment["weapon"] = item_id
+		if is_local_player():
+			active_slot = _slot_for_weapon_id(item_id)
+		toast_msg = "Crafted & Equipped: %s" % str(recipe["name"])
+	else:
+		bag_items.append(item_id)
 
+	_recompute_derived_gear_from_state()
 	push_player_state()
-	notify_toast.rpc_id(peer_id, "Crafted: %s" % recipe["name"])
+	notify_toast.rpc_id(peer_id, toast_msg)
 	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_equip_bag_item(bag_index: int, target_slot: String = "") -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if bag_index < 0 or bag_index >= bag_items.size():
+		return
+	var item_id: String = bag_items[bag_index]
+	var valid_slot: String = TechTree.get_item_slot(item_id)
+	if valid_slot == "":
+		return
+	if target_slot != "" and target_slot != valid_slot:
+		notify_toast.rpc_id(peer_id, "Cannot equip %s in %s slot." % [str(TechTree.get_item_data(item_id).get("name", item_id)), str(TechTree.EQUIP_SLOT_LABELS.get(target_slot, target_slot))])
+		return
+
+	var prev_item: String = str(equipment.get(valid_slot, ""))
+	equipment[valid_slot] = item_id
+	bag_items.remove_at(bag_index)
+	if prev_item != "":
+		bag_items.insert(mini(bag_index, bag_items.size()), prev_item)
+
+	if valid_slot == "weapon" and is_local_player():
+		active_slot = _slot_for_weapon_id(item_id)
+	_recompute_derived_gear_from_state()
+	push_player_state()
+	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_unequip_slot(slot_name: String) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if not TechTree.EQUIP_SLOTS.has(slot_name):
+		return
+	var cur_item: String = str(equipment.get(slot_name, ""))
+	if cur_item == "":
+		return
+	if bag_items.size() >= 24:
+		notify_toast.rpc_id(peer_id, "Bag is full (24/24)!")
+		return
+	equipment[slot_name] = ""
+	bag_items.append(cur_item)
+	_recompute_derived_gear_from_state()
+	push_player_state()
+	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_select_hotbar_weapon(item_id: String) -> void:
+	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
+		return
+	if str(equipment.get("weapon", "")) == item_id:
+		return
+	var idx: int = bag_items.find(item_id)
+	if idx == -1 or TechTree.get_item_slot(item_id) != "weapon":
+		return
+	var prev_w: String = str(equipment.get("weapon", ""))
+	equipment["weapon"] = item_id
+	bag_items.remove_at(idx)
+	if prev_w != "":
+		bag_items.append(prev_w)
+	_recompute_derived_gear_from_state()
+	push_player_state()
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -624,7 +758,9 @@ func push_player_state() -> void:
 		axe_tier_id,
 		pick_tier_id,
 		spear_tier_id,
-		has_bow
+		has_bow,
+		bag_items.duplicate(),
+		equipment.duplicate(true)
 	)
 
 
@@ -639,7 +775,9 @@ func sync_player_state(
 	p_axe: String,
 	p_pick: String,
 	p_spear: String,
-	p_bow: bool
+	p_bow: bool,
+	p_bag: Array,
+	p_equip: Dictionary
 ) -> void:
 	hp = p_hp
 	is_dead = p_dead
@@ -656,6 +794,11 @@ func sync_player_state(
 	pick_tier_id = p_pick
 	spear_tier_id = p_spear
 	has_bow = p_bow
+	var next_bag: Array[String] = []
+	for b in p_bag:
+		next_bag.append(str(b))
+	bag_items = next_bag
+	equipment = p_equip.duplicate(true)
 	if is_local_player():
 		if prev_axe == "" and axe_tier_id != "":
 			active_slot = 0

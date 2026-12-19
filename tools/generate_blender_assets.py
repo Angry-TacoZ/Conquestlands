@@ -462,6 +462,29 @@ def build_fp_bow(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "fp_bow")
 
 
+def build_fp_wood_shield(mats: dict) -> bpy.types.Object:
+    """Round timber plank shield facing outward (+Y -> Godot -Z) with rear leather grip."""
+    parts = []
+    parts.append(create_mesh_part("rim", bm_cylinder(0.305, 0.305, 0.038, 16, 0.0), mats["wood_bark"], (0.0, -0.010, 0.0), (math.pi * 0.5, 0.0, 0.0)))
+    parts.append(create_mesh_part("face", bm_cylinder(0.270, 0.270, 0.032, 16, 0.0), mats["wood_plank"], (0.0, 0.006, 0.0), (math.pi * 0.5, 0.0, 0.0)))
+    parts.append(create_mesh_part("boss", bm_icosphere(0.082, 2, (1.0, 0.55, 1.0)), mats["bronze"], (0.0, 0.030, 0.0)))
+    parts.append(create_mesh_part("brace_a", bm_beveled_box(0.49, 0.022, 0.055, 0.006, 0.0), mats["wood_bark"], (0.0, 0.026, 0.11)))
+    parts.append(create_mesh_part("brace_b", bm_beveled_box(0.49, 0.022, 0.055, 0.006, 0.0), mats["wood_bark"], (0.0, 0.026, -0.11)))
+    parts.append(create_mesh_part("grip", bm_beveled_box(0.045, 0.085, 0.16, 0.008, 0.0), mats["hide"], (0.0, -0.062, 0.0)))
+    return join_parts(parts, "fp_wood_shield")
+
+
+def build_fp_bronze_buckler(mats: dict) -> bpy.types.Object:
+    """Reinforced round bronze-plated buckler facing outward (+Y -> Godot -Z)."""
+    parts = []
+    parts.append(create_mesh_part("backing", bm_cylinder(0.275, 0.275, 0.032, 18, 0.0), mats["wood_bark"], (0.0, -0.012, 0.0), (math.pi * 0.5, 0.0, 0.0)))
+    parts.append(create_mesh_part("plate", bm_cylinder(0.248, 0.248, 0.028, 18, 0.0), mats["bronze"], (0.0, 0.008, 0.0), (math.pi * 0.5, 0.0, 0.0)))
+    parts.append(create_mesh_part("inner_ring", bm_cylinder(0.185, 0.185, 0.018, 18, 0.0), mats["wood_bark"], (0.0, 0.020, 0.0), (math.pi * 0.5, 0.0, 0.0)))
+    parts.append(create_mesh_part("boss", bm_icosphere(0.090, 2, (1.0, 0.62, 1.0)), mats["bronze"], (0.0, 0.034, 0.0)))
+    parts.append(create_mesh_part("grip", bm_beveled_box(0.042, 0.082, 0.15, 0.008, 0.0), mats["hide"], (0.0, -0.060, 0.0)))
+    return join_parts(parts, "fp_bronze_buckler")
+
+
 def build_tree_node(mats: dict) -> bpy.types.Object:
     parts = []
     # Root flare + tapered bark trunk
@@ -814,6 +837,8 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
         "fp_spear",
         "fp_bronze_spear",
         "fp_bow",
+        "fp_wood_shield",
+        "fp_bronze_buckler",
         "pickup_stick",
         "pickup_stone",
     ]
@@ -836,6 +861,10 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
     objs_by_name["fp_bronze_spear"].rotation_euler = (1.15, 0.0, -1.10)
     objs_by_name["fp_bow"].location = (2.45, 0.0, 0.88)
     objs_by_name["fp_bow"].rotation_euler = (0.0, 0.0, -1.20)
+    objs_by_name["fp_wood_shield"].location = (1.35, -1.2, 0.42)
+    objs_by_name["fp_wood_shield"].rotation_euler = (0.0, 0.0, math.pi)
+    objs_by_name["fp_bronze_buckler"].location = (2.25, -1.2, 0.42)
+    objs_by_name["fp_bronze_buckler"].rotation_euler = (0.0, 0.0, math.pi)
     objs_by_name["pickup_stick"].location = (-0.85, -1.2, 0.0)
     objs_by_name["pickup_stone"].location = (0.15, -1.2, 0.0)
 
@@ -927,9 +956,11 @@ def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
         "fp_spear": (-5.5, -4.5, 0.7),
         "fp_bronze_spear": (-3.5, -4.5, 0.7),
         "fp_bow": (-1.5, -4.5, 0.7),
-        "pickup_stick": (0.2, -4.5, 0.0),
-        "pickup_stone": (1.6, -4.5, 0.0),
-        "clutter_grass_tuft": (3.0, -4.5, 0.0),
+        "fp_wood_shield": (-0.2, -4.5, 0.45),
+        "fp_bronze_buckler": (0.8, -4.5, 0.45),
+        "pickup_stick": (1.9, -4.5, 0.0),
+        "pickup_stone": (3.1, -4.5, 0.0),
+        "clutter_grass_tuft": (4.3, -4.5, 0.0),
         "clutter_bush": (4.8, -4.5, 0.0),
         "clutter_pebbles": (6.6, -4.5, 0.0),
         "animal_rabbit": (8.5, -4.5, 0.0),
@@ -1010,6 +1041,8 @@ def main() -> None:
         ("fp_spear.glb", lambda: build_fp_spear(mats)),
         ("fp_bronze_spear.glb", lambda: build_fp_bronze_spear(mats)),
         ("fp_bow.glb", lambda: build_fp_bow(mats)),
+        ("fp_wood_shield.glb", lambda: build_fp_wood_shield(mats)),
+        ("fp_bronze_buckler.glb", lambda: build_fp_bronze_buckler(mats)),
         ("pickup_stick.glb", lambda: build_pickup_stick(mats)),
         ("pickup_stone.glb", lambda: build_pickup_stone(mats)),
         ("clutter_grass_tuft.glb", lambda: build_clutter_grass_tuft(mats)),

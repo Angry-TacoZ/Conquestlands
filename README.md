@@ -20,7 +20,7 @@ A first-person survival crafting and territorial control prototype built for **1
 - `LMB` — Harvest / Attack / Shoot Bow / Place Structure
 - `E` — Pick up Ground Sticks/Stones or Claim/Steal nearby Territory Node
 - `R` — Rotate Structure Ghost (when holding a buildable slot)
-- `T` — Tech Tree | `C` — Crafting & Smelting | `Esc` — Toggle Mouse / Pause
+- `T` — Tech Tree | `C` — Crafting & Smelting | `Tab` — Character & Inventory (7 gear slots + 24-slot bag) | `Esc` — Toggle Mouse / Pause
 
 ## Running & Multiplayer Testing
 ### On One PC (2 Windows)

@@ -109,6 +109,30 @@ func _capture() -> void:
 	w_img.save_png(w_path)
 	print("[CAPTURE] Saved ", w_path)
 
+	# Character & Inventory [Tab] panel screenshot with populated gear & resources
+	if p1 and world.hud:
+		p1.inventory = {"wood": 24, "stone": 18, "hide": 11, "copper": 6, "tin": 4, "bronze": 5, "arrows": 14}
+		p1.equipment = {
+			"head": "bronze_helm",
+			"chest": "hide_tunic",
+			"legs": "leather_trousers",
+			"feet": "hide_boots",
+			"wrists": "bronze_vambraces",
+			"weapon": "bronze_spear",
+			"off_hand": "bronze_buckler",
+		}
+		p1.bag_items = ["stone_axe", "stone_pickaxe", "light_bow", "wood_shield", "hide_hood", "bronze_cuirass", "leather_boots"]
+		world.hud.visible = true
+		world.hud._inv_panel.visible = true
+		world.hud.refresh_player(p1)
+		world.hud._rebuild_inventory_panel()
+		for _i in range(4):
+			await get_tree().process_frame
+		var inv_img := get_viewport().get_texture().get_image()
+		var inv_path := out_dir.path_join("%s_inventory.png" % _prefix)
+		inv_img.save_png(inv_path)
+		print("[CAPTURE] Saved ", inv_path)
+
 	world.queue_free()
 	await get_tree().process_frame
 	get_tree().quit(0)

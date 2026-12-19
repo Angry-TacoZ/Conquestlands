@@ -23,6 +23,11 @@ var _tech_panel: PanelContainer
 var _tech_grid: HBoxContainer
 var _craft_panel: PanelContainer
 var _craft_list: VBoxContainer
+var _inv_panel: PanelContainer
+var _inv_stats_lbl: Label
+var _equip_slots: Dictionary = {} # slot_name -> InventorySlot
+var _resource_row: HBoxContainer
+var _bag_grid: GridContainer
 var _smelt_status_lbl: Label
 var _smelt_btn: Button
 var _end_panel: PanelContainer
@@ -48,7 +53,18 @@ func bind_world(w: World) -> void:
 
 
 func is_modal_open() -> bool:
-	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
+	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_inv_panel != null and _inv_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
+
+
+func _input(event: InputEvent) -> void:
+	if _world and _world.match_over:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("toggle_inventory"):
+		if _inv_panel:
+			_toggle_modal(_inv_panel)
+			if _inv_panel.visible:
+				_rebuild_inventory_panel()
+			get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -67,6 +83,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if is_modal_open():
 				_tech_panel.visible = false
 				_craft_panel.visible = false
+				_inv_panel.visible = false
 				_pause_panel.visible = false
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			else:
@@ -79,6 +96,7 @@ func _toggle_modal(target: PanelContainer) -> void:
 	var was_open := target.visible
 	_tech_panel.visible = false
 	_craft_panel.visible = false
+	_inv_panel.visible = false
 	_pause_panel.visible = false
 	target.visible = not was_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED
@@ -275,6 +293,146 @@ func _build_hud() -> void:
 	_craft_list.add_theme_constant_override("separation", 8)
 	c_scroll.add_child(_craft_list)
 
+	# --- CHARACTER & INVENTORY MODAL (Tab) ---
+	_inv_panel = _make_modal("CHARACTER & INVENTORY [TAB]", Vector2(980, 560))
+	var inv_root: VBoxContainer = _inv_panel.get_child(0)
+	var inv_cols := HBoxContainer.new()
+	inv_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	inv_cols.add_theme_constant_override("separation", 20)
+	inv_root.add_child(inv_cols)
+
+	# Left Column: Character Paper-Doll & Stats
+	var char_panel := PanelContainer.new()
+	char_panel.custom_minimum_size = Vector2(360, 0)
+	var char_sb := StyleBoxFlat.new()
+	char_sb.bg_color = Color(0.08, 0.09, 0.12, 0.94)
+	char_sb.border_color = Color(0.38, 0.34, 0.28, 1.0)
+	char_sb.set_border_width_all(1)
+	char_sb.set_corner_radius_all(6)
+	char_sb.set_content_margin_all(14)
+	char_panel.add_theme_stylebox_override("panel", char_sb)
+	inv_cols.add_child(char_panel)
+
+	var char_vb := VBoxContainer.new()
+	char_vb.add_theme_constant_override("separation", 10)
+	char_panel.add_child(char_vb)
+
+	var char_hdr := Label.new()
+	char_hdr.text = "EQUIPPED GEAR (Drag or Click)"
+	char_hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	char_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	char_hdr.add_theme_font_size_override("font_size", 14)
+	char_vb.add_child(char_hdr)
+
+	var doll_hb := HBoxContainer.new()
+	doll_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	doll_hb.add_theme_constant_override("separation", 14)
+	char_vb.add_child(doll_hb)
+
+	var left_col := VBoxContainer.new()
+	left_col.add_theme_constant_override("separation", 10)
+	doll_hb.add_child(left_col)
+	for s_name: String in ["head", "chest", "wrists"]:
+		left_col.add_child(_create_equip_slot_widget(s_name))
+
+	var figure_card := PanelContainer.new()
+	figure_card.custom_minimum_size = Vector2(130, 248)
+	var fig_sb := StyleBoxFlat.new()
+	fig_sb.bg_color = Color(0.11, 0.12, 0.16, 0.92)
+	fig_sb.border_color = Color(0.32, 0.36, 0.44, 0.9)
+	fig_sb.set_border_width_all(1)
+	fig_sb.set_corner_radius_all(8)
+	fig_sb.set_content_margin_all(10)
+	figure_card.add_theme_stylebox_override("panel", fig_sb)
+	doll_hb.add_child(figure_card)
+
+	var fig_vb := VBoxContainer.new()
+	fig_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	fig_vb.add_theme_constant_override("separation", 6)
+	figure_card.add_child(fig_vb)
+
+	var fig_title := Label.new()
+	fig_title.text = "SURVIVOR"
+	fig_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	fig_title.add_theme_color_override("font_color", Color(0.82, 0.78, 0.68))
+	fig_title.add_theme_font_size_override("font_size", 12)
+	fig_vb.add_child(fig_title)
+
+	# Stylized minimal survivor silhouette emblem inside the paper doll card
+	var head_dot := ColorRect.new()
+	head_dot.custom_minimum_size = Vector2(28, 28)
+	head_dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	head_dot.color = Color(0.34, 0.38, 0.46, 0.85)
+	fig_vb.add_child(head_dot)
+
+	var body_rect := ColorRect.new()
+	body_rect.custom_minimum_size = Vector2(54, 62)
+	body_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	body_rect.color = Color(0.28, 0.32, 0.40, 0.85)
+	fig_vb.add_child(body_rect)
+
+	var leg_row := HBoxContainer.new()
+	leg_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	leg_row.add_theme_constant_override("separation", 8)
+	fig_vb.add_child(leg_row)
+	for _l in range(2):
+		var leg_r := ColorRect.new()
+		leg_r.custom_minimum_size = Vector2(18, 56)
+		leg_r.color = Color(0.24, 0.28, 0.35, 0.85)
+		leg_row.add_child(leg_r)
+
+	var right_col := VBoxContainer.new()
+	right_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	right_col.add_theme_constant_override("separation", 10)
+	doll_hb.add_child(right_col)
+	for s_name: String in ["legs", "feet"]:
+		right_col.add_child(_create_equip_slot_widget(s_name))
+
+	var hand_row := HBoxContainer.new()
+	hand_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hand_row.add_theme_constant_override("separation", 24)
+	char_vb.add_child(hand_row)
+	hand_row.add_child(_create_equip_slot_widget("weapon"))
+	hand_row.add_child(_create_equip_slot_widget("off_hand"))
+
+	_inv_stats_lbl = Label.new()
+	_inv_stats_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_inv_stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_inv_stats_lbl.add_theme_font_size_override("font_size", 13)
+	_inv_stats_lbl.add_theme_color_override("font_color", Color(0.90, 0.92, 0.96))
+	char_vb.add_child(_inv_stats_lbl)
+
+	# Right Column: Resources Pouch + 24-Slot Gear Bag Grid
+	var bag_panel := VBoxContainer.new()
+	bag_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bag_panel.add_theme_constant_override("separation", 10)
+	inv_cols.add_child(bag_panel)
+
+	var res_hdr := Label.new()
+	res_hdr.text = "RESOURCES POUCH"
+	res_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	res_hdr.add_theme_font_size_override("font_size", 14)
+	bag_panel.add_child(res_hdr)
+
+	_resource_row = HBoxContainer.new()
+	_resource_row.add_theme_constant_override("separation", 6)
+	bag_panel.add_child(_resource_row)
+
+	var bag_sep := HSeparator.new()
+	bag_panel.add_child(bag_sep)
+
+	var bag_hdr := Label.new()
+	bag_hdr.text = "GEAR BAG (24 Slots — Drag or Click to Equip / Drop Here to Unequip)"
+	bag_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	bag_hdr.add_theme_font_size_override("font_size", 14)
+	bag_panel.add_child(bag_hdr)
+
+	_bag_grid = GridContainer.new()
+	_bag_grid.columns = 6
+	_bag_grid.add_theme_constant_override("h_separation", 8)
+	_bag_grid.add_theme_constant_override("v_separation", 8)
+	bag_panel.add_child(_bag_grid)
+
 	# --- MATCH END OVERLAY ---
 	_end_panel = _make_modal("MATCH COMPLETE", Vector2(460, 260))
 	var end_vb: VBoxContainer = _end_panel.get_child(0)
@@ -458,7 +616,7 @@ func _update_context_prompt(p: Player) -> void:
 		_prompt_lbl.text = "Gather Sticks & Stones [E], then craft Stone Axe & Pickaxe [C]!"
 		return
 
-	_prompt_lbl.text = "[T] Tech Tree  |  [C] Craft & Smelt  |  [1-6] Hotbar"
+	_prompt_lbl.text = "[Tab] Gear & Inventory  |  [T] Tech Tree  |  [C] Craft & Smelt  |  [1-6] Hotbar"
 
 
 func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary) -> void:
@@ -475,13 +633,8 @@ func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary
 func refresh_player(p: Player) -> void:
 	_hp_bar.value = p.hp
 	_tp_lbl.text = "TP: %d" % p.tech_points
-	var armor_names := {
-		"none": "None (0%)",
-		"hide_armor": "Hide (20%)",
-		"reinforced_leather": "Leather+ (35%)",
-		"bronze_armor": "Bronze (50%)",
-	}
-	_armor_lbl.text = "Armor: %s" % armor_names.get(p.equipped_armor, p.equipped_armor)
+	var dr_pct: int = int(round(p.get_total_armor_reduction() * 100.0))
+	_armor_lbl.text = "Armor: %d%%" % dr_pct
 	var inv := p.inventory
 	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Bronze:%d  Arrows:%d" % [
 		int(inv.get("wood", 0)),
@@ -497,6 +650,8 @@ func refresh_player(p: Player) -> void:
 		_rebuild_tech_tree()
 	if _craft_panel.visible:
 		_rebuild_crafting()
+	if _inv_panel and _inv_panel.visible:
+		_rebuild_inventory_panel()
 
 
 func refresh_hotbar(p: Player) -> void:
@@ -627,9 +782,100 @@ func _rebuild_crafting() -> void:
 		row.add_child(btn)
 
 
+func _create_equip_slot_widget(slot_name: String) -> InventorySlot:
+	var s := InventorySlot.new()
+	s.slot_clicked.connect(_on_inventory_slot_clicked)
+	s.gear_dropped.connect(_on_inventory_gear_dropped)
+	s.setup_slot(
+		"equip",
+		slot_name,
+		-1,
+		"",
+		0,
+		"res://assets/icons/slot_%s.png" % slot_name,
+		str(TechTree.EQUIP_SLOT_LABELS.get(slot_name, slot_name.capitalize()))
+	)
+	_equip_slots[slot_name] = s
+	return s
+
+
+func _rebuild_inventory_panel() -> void:
+	if not _world or not _world.local_player or not _resource_row or not _bag_grid:
+		return
+	var p: Player = _world.local_player
+
+	# 1. Refresh 7 character equipment slots
+	for s_name: String in TechTree.EQUIP_SLOTS:
+		if _equip_slots.has(s_name):
+			var slot_w: InventorySlot = _equip_slots[s_name]
+			var eq_item: String = str(p.equipment.get(s_name, ""))
+			slot_w.setup_slot(
+				"equip",
+				s_name,
+				-1,
+				eq_item,
+				0,
+				"res://assets/icons/slot_%s.png" % s_name,
+				str(TechTree.EQUIP_SLOT_LABELS.get(s_name, s_name.capitalize()))
+			)
+
+	# Live character summary
+	var dr_pct: int = int(round(p.get_total_armor_reduction() * 100.0))
+	var w_id: String = str(p.equipment.get("weapon", ""))
+	var w_name: String = str(TechTree.get_item_data(w_id).get("name", "Empty Hands")) if w_id != "" else "Empty Hands"
+	var w_dmg: int = int(TechTree.get_weapon_stats(w_id if w_id != "" else "hands")["damage"])
+	var off_id: String = str(p.equipment.get("off_hand", ""))
+	var off_name: String = str(TechTree.get_item_data(off_id).get("name", "None")) if off_id != "" else "None"
+	_inv_stats_lbl.text = "HP: %d/%d   |   Armor DR: %d%%\nWeapon: %s (%d DMG)   |   Off-Hand: %s" % [p.hp, p.max_hp, dr_pct, w_name, w_dmg, off_name]
+
+	# 2. Refresh 7 Resources Pouch icon tiles
+	for c in _resource_row.get_children():
+		_resource_row.remove_child(c)
+		c.queue_free()
+	for r_id: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows"]:
+		var r_slot := InventorySlot.new()
+		r_slot.setup_slot("resource", "", -1, r_id, int(p.inventory.get(r_id, 0)), "", str(GameConfig.RESOURCE_LABELS.get(r_id, r_id)))
+		_resource_row.add_child(r_slot)
+
+	# 3. Refresh 24-slot Gear Bag grid
+	for c in _bag_grid.get_children():
+		_bag_grid.remove_child(c)
+		c.queue_free()
+	for idx in range(24):
+		var b_slot := InventorySlot.new()
+		b_slot.slot_clicked.connect(_on_inventory_slot_clicked)
+		b_slot.gear_dropped.connect(_on_inventory_gear_dropped)
+		var b_item: String = p.bag_items[idx] if idx < p.bag_items.size() else ""
+		b_slot.setup_slot("bag", "", idx, b_item, 0, "", "")
+		_bag_grid.add_child(b_slot)
+
+
+func _on_inventory_slot_clicked(slot_kind: String, slot_name: String, bag_index: int, item_id: String) -> void:
+	if not _world or not _world.local_player or item_id == "":
+		return
+	var p: Player = _world.local_player
+	if slot_kind == "bag":
+		p.request_equip_bag_item.rpc_id(1, bag_index, "")
+	elif slot_kind == "equip":
+		p.request_unequip_slot.rpc_id(1, slot_name)
+
+
+func _on_inventory_gear_dropped(payload: Dictionary, target_kind: String, target_slot: String) -> void:
+	if not _world or not _world.local_player:
+		return
+	var p: Player = _world.local_player
+	var src_kind: String = str(payload.get("source_kind", ""))
+	if target_kind == "equip" and src_kind == "bag":
+		p.request_equip_bag_item.rpc_id(1, int(payload.get("bag_index", -1)), target_slot)
+	elif target_kind == "bag" and src_kind == "equip":
+		p.request_unequip_slot.rpc_id(1, str(payload.get("source_slot", "")))
+
+
 func show_match_over(win_team: int, final_scores: Dictionary) -> void:
 	_tech_panel.visible = false
 	_craft_panel.visible = false
+	if _inv_panel:
+		_inv_panel.visible = false
 	_end_panel.visible = true
 	if win_team == GameConfig.TEAM_NONE:
 		_end_title_lbl.text = "DRAW!"

@@ -28,7 +28,7 @@ const TECHS: Dictionary = {
 		"prereqs": [],
 		"starter": true,
 		"implemented": true,
-		"desc": "Starter defensive timber wall (180 HP) placed inside claimed node perimeters.",
+		"desc": "Starter timber wall (180 HP) and Wooden Round Shield (off-hand, 6% DR).",
 	},
 	"spear": {
 		"id": "spear",
@@ -58,7 +58,7 @@ const TECHS: Dictionary = {
 		"prereqs": ["stone_tools"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Light sewn hide armor reducing incoming player damage by 20%.",
+		"desc": "Unlocks 5 individual hide armor pieces (Head, Chest, Legs, Feet, Wrists — 20% DR total).",
 	},
 
 	# --- AGE 2: BRONZE AGE ---
@@ -74,13 +74,13 @@ const TECHS: Dictionary = {
 	},
 	"bronze_tools": {
 		"id": "bronze_tools",
-		"name": "Bronze Tools",
+		"name": "Bronze Tools & Buckler",
 		"era": 2,
 		"cost_tp": 1,
 		"prereqs": ["bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Unlocks Bronze Axe & Bronze Pickaxe for 2x wood, bush, stone, and ore yield.",
+		"desc": "Unlocks Bronze Axe, Bronze Pickaxe (2x yield), and Bronze Buckler (off-hand, 12% DR).",
 	},
 	"bronze_spear": {
 		"id": "bronze_spear",
@@ -100,7 +100,7 @@ const TECHS: Dictionary = {
 		"prereqs": ["hide_armor"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Treated light leather armor: 35% damage reduction with full sprint speed.",
+		"desc": "Unlocks 5 treated leather pieces (Head, Chest, Legs, Feet, Wrists — 35% DR total).",
 	},
 	"bronze_armor": {
 		"id": "bronze_armor",
@@ -110,7 +110,7 @@ const TECHS: Dictionary = {
 		"prereqs": ["bronze_smelter", "hide_armor"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Heavy bronze chest & pauldrons: 50% damage reduction.",
+		"desc": "Unlocks 5 bronze plate pieces (Head, Chest, Legs, Feet, Wrists — 50% DR total).",
 	},
 	"reinforced_wall": {
 		"id": "reinforced_wall",
@@ -260,6 +260,63 @@ const TECHS: Dictionary = {
 	},
 }
 
+const EQUIP_SLOTS: Array[String] = ["head", "chest", "legs", "feet", "wrists", "weapon", "off_hand"]
+
+const EQUIP_SLOT_LABELS: Dictionary = {
+	"head": "Head",
+	"chest": "Chest",
+	"legs": "Legs",
+	"feet": "Feet",
+	"wrists": "Wrists",
+	"weapon": "Weapon",
+	"off_hand": "Off-Hand",
+}
+
+const ITEM_DATA: Dictionary = {
+	# Resources (7)
+	"wood": {"id": "wood", "name": "Wood", "short": "Wood", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/wood.png", "desc": "Timber used for tools, structures, and shields."},
+	"stone": {"id": "stone", "name": "Stone", "short": "Stone", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone.png", "desc": "Quarried rock for starter tools, smelters, and walls."},
+	"hide": {"id": "hide", "name": "Animal Hide", "short": "Hide", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/hide.png", "desc": "Hunted from Rabbits, Deer, and Bears for armor and bows."},
+	"copper": {"id": "copper", "name": "Copper Ore", "short": "Copper", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/copper.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
+	"tin": {"id": "tin", "name": "Tin Ore", "short": "Tin", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/tin.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
+	"bronze": {"id": "bronze", "name": "Bronze Ingot", "short": "Bronze", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze.png", "desc": "Smelted Age 2 alloy for weapons, armor, and masonry."},
+	"arrows": {"id": "arrows", "name": "Arrows", "short": "Arrows", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/arrows.png", "desc": "Ammunition for the Light Bow."},
+
+	# Tools & Weapons (7)
+	"stone_axe": {"id": "stone_axe", "name": "Stone Axe", "short": "S.Axe", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_axe.png", "desc": "Harvests Trees & Bushes. 16 DMG."},
+	"bronze_axe": {"id": "bronze_axe", "name": "Bronze Axe", "short": "B.Axe", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_axe.png", "desc": "2x Tree & Bush yield. 22 DMG."},
+	"stone_pickaxe": {"id": "stone_pickaxe", "name": "Stone Pickaxe", "short": "S.Pick", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_pickaxe.png", "desc": "Mines Stone, Copper & Tin. 15 DMG."},
+	"bronze_pickaxe": {"id": "bronze_pickaxe", "name": "Bronze Pickaxe", "short": "B.Pick", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_pickaxe.png", "desc": "2x Stone & Ore yield. 22 DMG."},
+	"spear": {"id": "spear", "name": "Stone Spear", "short": "Spear", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/spear.png", "desc": "Long-reach melee spear. 28 DMG."},
+	"bronze_spear": {"id": "bronze_spear", "name": "Bronze Spear", "short": "B.Spear", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_spear.png", "desc": "Heavy siege melee spear. 42 DMG."},
+	"light_bow": {"id": "light_bow", "name": "Light Bow", "short": "Bow", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/light_bow.png", "desc": "Ranged bow (two-handed). 24 DMG."},
+
+	# Off-Hand Shields (2)
+	"wood_shield": {"id": "wood_shield", "name": "Wooden Shield", "short": "W.Shield", "kind": "gear", "slot": "off_hand", "tier": 1, "armor_pct": 0.06, "icon": "res://assets/icons/wood_shield.png", "desc": "Off-Hand wooden round shield (+6% Armor DR)."},
+	"bronze_buckler": {"id": "bronze_buckler", "name": "Bronze Buckler", "short": "Buckler", "kind": "gear", "slot": "off_hand", "tier": 2, "armor_pct": 0.12, "icon": "res://assets/icons/bronze_buckler.png", "desc": "Off-Hand reinforced buckler (+12% Armor DR)."},
+
+	# Hide Armor Set (5 — sum = 20% DR)
+	"hide_hood": {"id": "hide_hood", "name": "Hide Hood", "short": "H.Hood", "kind": "gear", "slot": "head", "tier": 1, "armor_pct": 0.03, "icon": "res://assets/icons/hide_hood.png", "desc": "Headgear sewn from animal hide (+3% Armor DR)."},
+	"hide_tunic": {"id": "hide_tunic", "name": "Hide Tunic", "short": "H.Tunic", "kind": "gear", "slot": "chest", "tier": 1, "armor_pct": 0.07, "icon": "res://assets/icons/hide_tunic.png", "desc": "Chest armor sewn from animal hide (+7% Armor DR)."},
+	"hide_leggings": {"id": "hide_leggings", "name": "Hide Leggings", "short": "H.Legs", "kind": "gear", "slot": "legs", "tier": 1, "armor_pct": 0.05, "icon": "res://assets/icons/hide_leggings.png", "desc": "Leggings sewn from animal hide (+5% Armor DR)."},
+	"hide_boots": {"id": "hide_boots", "name": "Hide Boots", "short": "H.Boots", "kind": "gear", "slot": "feet", "tier": 1, "armor_pct": 0.03, "icon": "res://assets/icons/hide_boots.png", "desc": "Boots sewn from animal hide (+3% Armor DR)."},
+	"hide_bracers": {"id": "hide_bracers", "name": "Hide Bracers", "short": "H.Wrists", "kind": "gear", "slot": "wrists", "tier": 1, "armor_pct": 0.02, "icon": "res://assets/icons/hide_bracers.png", "desc": "Wrist wraps sewn from animal hide (+2% Armor DR)."},
+
+	# Improved Leather Set (5 — sum = 35% DR)
+	"leather_helm": {"id": "leather_helm", "name": "Leather Cap", "short": "L.Cap", "kind": "gear", "slot": "head", "tier": 2, "armor_pct": 0.06, "icon": "res://assets/icons/leather_helm.png", "desc": "Hardened leather cap (+6% Armor DR)."},
+	"leather_jerkin": {"id": "leather_jerkin", "name": "Leather Jerkin", "short": "L.Jerkin", "kind": "gear", "slot": "chest", "tier": 2, "armor_pct": 0.12, "icon": "res://assets/icons/leather_jerkin.png", "desc": "Reinforced leather jerkin (+12% Armor DR)."},
+	"leather_trousers": {"id": "leather_trousers", "name": "Leather Trousers", "short": "L.Legs", "kind": "gear", "slot": "legs", "tier": 2, "armor_pct": 0.08, "icon": "res://assets/icons/leather_trousers.png", "desc": "Sturdy leather trousers (+8% Armor DR)."},
+	"leather_boots": {"id": "leather_boots", "name": "Leather Boots", "short": "L.Boots", "kind": "gear", "slot": "feet", "tier": 2, "armor_pct": 0.05, "icon": "res://assets/icons/leather_boots.png", "desc": "Treated leather boots (+5% Armor DR)."},
+	"leather_bracers": {"id": "leather_bracers", "name": "Leather Bracers", "short": "L.Wrists", "kind": "gear", "slot": "wrists", "tier": 2, "armor_pct": 0.04, "icon": "res://assets/icons/leather_bracers.png", "desc": "Treated leather wrist guards (+4% Armor DR)."},
+
+	# Bronze Plate Set (5 — sum = 50% DR)
+	"bronze_helm": {"id": "bronze_helm", "name": "Bronze Helm", "short": "B.Helm", "kind": "gear", "slot": "head", "tier": 2, "armor_pct": 0.09, "icon": "res://assets/icons/bronze_helm.png", "desc": "Cast bronze helmet (+9% Armor DR)."},
+	"bronze_cuirass": {"id": "bronze_cuirass", "name": "Bronze Cuirass", "short": "B.Chest", "kind": "gear", "slot": "chest", "tier": 2, "armor_pct": 0.17, "icon": "res://assets/icons/bronze_cuirass.png", "desc": "Heavy bronze chestplate (+17% Armor DR)."},
+	"bronze_greaves": {"id": "bronze_greaves", "name": "Bronze Greaves", "short": "B.Legs", "kind": "gear", "slot": "legs", "tier": 2, "armor_pct": 0.11, "icon": "res://assets/icons/bronze_greaves.png", "desc": "Bronze leg armor (+11% Armor DR)."},
+	"bronze_boots": {"id": "bronze_boots", "name": "Bronze Sabatons", "short": "B.Boots", "kind": "gear", "slot": "feet", "tier": 2, "armor_pct": 0.07, "icon": "res://assets/icons/bronze_boots.png", "desc": "Bronze-plated boots (+7% Armor DR)."},
+	"bronze_vambraces": {"id": "bronze_vambraces", "name": "Bronze Vambraces", "short": "B.Wrists", "kind": "gear", "slot": "wrists", "tier": 2, "armor_pct": 0.06, "icon": "res://assets/icons/bronze_vambraces.png", "desc": "Heavy bronze wrist guards (+6% Armor DR)."},
+}
+
 const RECIPES: Dictionary = {
 	"stone_axe": {
 		"id": "stone_axe",
@@ -267,7 +324,7 @@ const RECIPES: Dictionary = {
 		"tech": "stone_tools",
 		"category": "tool",
 		"cost": {"wood": 2, "stone": 2},
-		"desc": "Equips Stone Axe in Slot 1 (harvests Trees & Bushes only).",
+		"desc": "Weapon slot / Hotbar 1 (harvests Trees & Bushes only).",
 	},
 	"stone_pickaxe": {
 		"id": "stone_pickaxe",
@@ -275,7 +332,7 @@ const RECIPES: Dictionary = {
 		"tech": "stone_tools",
 		"category": "tool",
 		"cost": {"wood": 2, "stone": 2},
-		"desc": "Equips Stone Pickaxe in Slot 2 (mines Stone & Ore only).",
+		"desc": "Weapon slot / Hotbar 2 (mines Stone & Ore only).",
 	},
 	"spear": {
 		"id": "spear",
@@ -283,7 +340,7 @@ const RECIPES: Dictionary = {
 		"tech": "spear",
 		"category": "weapon",
 		"cost": {"wood": 3, "stone": 2},
-		"desc": "Equips/upgrades your Spear slot to Stone Spear (28 DMG).",
+		"desc": "Weapon slot / Hotbar 3 (28 DMG melee spear).",
 	},
 	"light_bow": {
 		"id": "light_bow",
@@ -291,7 +348,7 @@ const RECIPES: Dictionary = {
 		"tech": "light_bow",
 		"category": "weapon",
 		"cost": {"wood": 4, "hide": 2},
-		"desc": "Unlocks Bow combat and grants 8 starter arrows.",
+		"desc": "Weapon slot / Hotbar 4 (24 DMG ranged bow + 8 arrows).",
 	},
 	"arrows": {
 		"id": "arrows",
@@ -302,21 +359,26 @@ const RECIPES: Dictionary = {
 		"grant_arrows": 6,
 		"desc": "Crafts 6 arrows for the Light Bow.",
 	},
-	"hide_armor": {
-		"id": "hide_armor",
-		"name": "Animal Hide Armor",
-		"tech": "hide_armor",
-		"category": "armor",
-		"cost": {"hide": 4, "wood": 1},
-		"desc": "Equips Light Hide Armor (20% damage reduction).",
+	"wood_shield": {
+		"id": "wood_shield",
+		"name": "Wooden Shield",
+		"tech": "wood_palisade",
+		"category": "off_hand",
+		"cost": {"wood": 4, "hide": 1},
+		"desc": "Off-Hand slot — adds +6% damage reduction.",
 	},
+	"hide_hood": {"id": "hide_hood", "name": "Hide Hood", "tech": "hide_armor", "category": "armor", "cost": {"hide": 2}, "desc": "Head slot (+3% Armor DR)."},
+	"hide_tunic": {"id": "hide_tunic", "name": "Hide Tunic", "tech": "hide_armor", "category": "armor", "cost": {"hide": 3, "wood": 1}, "desc": "Chest slot (+7% Armor DR)."},
+	"hide_leggings": {"id": "hide_leggings", "name": "Hide Leggings", "tech": "hide_armor", "category": "armor", "cost": {"hide": 2}, "desc": "Legs slot (+5% Armor DR)."},
+	"hide_boots": {"id": "hide_boots", "name": "Hide Boots", "tech": "hide_armor", "category": "armor", "cost": {"hide": 2}, "desc": "Feet slot (+3% Armor DR)."},
+	"hide_bracers": {"id": "hide_bracers", "name": "Hide Bracers", "tech": "hide_armor", "category": "armor", "cost": {"hide": 1, "wood": 1}, "desc": "Wrists slot (+2% Armor DR)."},
 	"bronze_axe": {
 		"id": "bronze_axe",
 		"name": "Bronze Axe",
 		"tech": "bronze_tools",
 		"category": "tool",
 		"cost": {"bronze": 2, "wood": 2},
-		"desc": "Upgrades Slot 1 to Bronze Axe (2x Tree & Bush yield).",
+		"desc": "Weapon slot / Hotbar 1 (2x Tree & Bush yield).",
 	},
 	"bronze_pickaxe": {
 		"id": "bronze_pickaxe",
@@ -324,7 +386,15 @@ const RECIPES: Dictionary = {
 		"tech": "bronze_tools",
 		"category": "tool",
 		"cost": {"bronze": 3, "wood": 2},
-		"desc": "Upgrades Slot 2 to Bronze Pickaxe (2x Stone & Ore yield).",
+		"desc": "Weapon slot / Hotbar 2 (2x Stone & Ore yield).",
+	},
+	"bronze_buckler": {
+		"id": "bronze_buckler",
+		"name": "Bronze Buckler",
+		"tech": "bronze_tools",
+		"category": "off_hand",
+		"cost": {"bronze": 3, "wood": 2},
+		"desc": "Off-Hand slot — adds +12% damage reduction.",
 	},
 	"bronze_spear": {
 		"id": "bronze_spear",
@@ -332,24 +402,18 @@ const RECIPES: Dictionary = {
 		"tech": "bronze_spear",
 		"category": "weapon",
 		"cost": {"bronze": 3, "wood": 2},
-		"desc": "Upgrades your Spear slot to Bronze Spear (42 DMG).",
+		"desc": "Weapon slot / Hotbar 3 (42 DMG melee spear).",
 	},
-	"reinforced_leather": {
-		"id": "reinforced_leather",
-		"name": "Improved Leather Armor",
-		"tech": "reinforced_leather",
-		"category": "armor",
-		"cost": {"hide": 5, "bronze": 1},
-		"desc": "Equips Improved Leather Armor (35% damage reduction).",
-	},
-	"bronze_armor": {
-		"id": "bronze_armor",
-		"name": "Bronze Plate Armor",
-		"tech": "bronze_armor",
-		"category": "armor",
-		"cost": {"bronze": 5, "hide": 2},
-		"desc": "Equips Heavy Bronze Armor (50% damage reduction).",
-	},
+	"leather_helm": {"id": "leather_helm", "name": "Leather Cap", "tech": "reinforced_leather", "category": "armor", "cost": {"hide": 2, "bronze": 1}, "desc": "Head slot (+6% Armor DR)."},
+	"leather_jerkin": {"id": "leather_jerkin", "name": "Leather Jerkin", "tech": "reinforced_leather", "category": "armor", "cost": {"hide": 4, "bronze": 1}, "desc": "Chest slot (+12% Armor DR)."},
+	"leather_trousers": {"id": "leather_trousers", "name": "Leather Trousers", "tech": "reinforced_leather", "category": "armor", "cost": {"hide": 3, "bronze": 1}, "desc": "Legs slot (+8% Armor DR)."},
+	"leather_boots": {"id": "leather_boots", "name": "Leather Boots", "tech": "reinforced_leather", "category": "armor", "cost": {"hide": 2, "bronze": 1}, "desc": "Feet slot (+5% Armor DR)."},
+	"leather_bracers": {"id": "leather_bracers", "name": "Leather Bracers", "tech": "reinforced_leather", "category": "armor", "cost": {"hide": 2}, "desc": "Wrists slot (+4% Armor DR)."},
+	"bronze_helm": {"id": "bronze_helm", "name": "Bronze Helm", "tech": "bronze_armor", "category": "armor", "cost": {"bronze": 2, "hide": 1}, "desc": "Head slot (+9% Armor DR)."},
+	"bronze_cuirass": {"id": "bronze_cuirass", "name": "Bronze Cuirass", "tech": "bronze_armor", "category": "armor", "cost": {"bronze": 4, "hide": 2}, "desc": "Chest slot (+17% Armor DR)."},
+	"bronze_greaves": {"id": "bronze_greaves", "name": "Bronze Greaves", "tech": "bronze_armor", "category": "armor", "cost": {"bronze": 3, "hide": 1}, "desc": "Legs slot (+11% Armor DR)."},
+	"bronze_boots": {"id": "bronze_boots", "name": "Bronze Sabatons", "tech": "bronze_armor", "category": "armor", "cost": {"bronze": 2, "hide": 1}, "desc": "Feet slot (+7% Armor DR)."},
+	"bronze_vambraces": {"id": "bronze_vambraces", "name": "Bronze Vambraces", "tech": "bronze_armor", "category": "armor", "cost": {"bronze": 2}, "desc": "Wrists slot (+6% Armor DR)."},
 }
 
 const STRUCTURE_DATA: Dictionary = {
@@ -479,3 +543,28 @@ static func can_tool_harvest_node(tool_id: String, node_type: String) -> Diction
 
 static func get_structure_stats(struct_id: String) -> Dictionary:
 	return STRUCTURE_DATA.get(struct_id, {})
+
+
+static func create_empty_equipment() -> Dictionary:
+	var out: Dictionary = {}
+	for s: String in EQUIP_SLOTS:
+		out[s] = ""
+	return out
+
+
+static func get_item_data(item_id: String) -> Dictionary:
+	return ITEM_DATA.get(item_id, {})
+
+
+static func get_item_slot(item_id: String) -> String:
+	var d: Dictionary = ITEM_DATA.get(item_id, {})
+	return str(d.get("slot", ""))
+
+
+static func compute_total_armor_reduction(equipment: Dictionary) -> float:
+	var total: float = 0.0
+	for s: String in ["head", "chest", "legs", "feet", "wrists", "off_hand"]:
+		var item_id: String = str(equipment.get(s, ""))
+		if item_id != "" and ITEM_DATA.has(item_id):
+			total += float(ITEM_DATA[item_id].get("armor_pct", 0.0))
+	return clampf(total, 0.0, 0.65)

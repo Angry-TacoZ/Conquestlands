@@ -1049,7 +1049,7 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 	var target: Player = players[target_peer]
 	if target.is_dead:
 		return
-	var reduction := TechTree.get_armor_reduction(target.equipped_armor)
+	var reduction: float = target.get_total_armor_reduction()
 	var final_dmg := maxi(1, int(round(float(raw_damage) * (1.0 - reduction))))
 	target.hp = maxi(0, target.hp - final_dmg)
 	_emit_world_sfx("hit_flesh", target.global_position + Vector3(0, 1.1, 0), 0.0)
