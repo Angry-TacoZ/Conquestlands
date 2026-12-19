@@ -74,31 +74,52 @@ func _capture() -> void:
 	ov_img.save_png(ov_path)
 	print("[CAPTURE] Saved ", ov_path)
 
-	# Close-up wildlife & forest shot: stage one rabbit, deer, and bear in front of camera
-	var staged: Dictionary = {}
+	# Close-up wildlife & forest shot: stage 2 rabbits (crouch + mid-air hop) and 2 deer (walk stride + gallop bound)
+	var deer_list: Array[Animal] = []
+	var rabbit_list: Array[Animal] = []
+	var bear_inst: Animal = null
 	for uid in world.animals:
 		var an: Animal = world.animals[uid]
-		if not staged.has(an.species):
-			staged[an.species] = an
-	if staged.has("rabbit"):
-		staged["rabbit"].set_physics_process(false)
-		staged["rabbit"].global_position = Vector3(-24.2, 0.0, 12.2)
-		staged["rabbit"].rotation.y = 0.75
-	if staged.has("deer"):
-		staged["deer"].set_physics_process(false)
-		staged["deer"].global_position = Vector3(-22.0, 0.0, 11.4)
-		staged["deer"].rotation.y = 0.65
-	if staged.has("bear"):
-		staged["bear"].set_physics_process(false)
-		staged["bear"].global_position = Vector3(-19.0, 0.0, 10.6)
-		staged["bear"].rotation.y = 0.55
+		if an.species == "deer":
+			deer_list.append(an)
+		elif an.species == "rabbit":
+			rabbit_list.append(an)
+		elif an.species == "bear" and bear_inst == null:
+			bear_inst = an
+
+	if rabbit_list.size() >= 2:
+		# Rabbit 1: grounded crouch preparing to spring
+		rabbit_list[0].set_physics_process(false)
+		rabbit_list[0].global_position = Vector3(-25.0, 0.0, 12.6)
+		rabbit_list[0].rotation.y = 1.35
+		rabbit_list[0].set_animation_pose(0.11, false)
+		# Rabbit 2: mid-air hop apex with kicked-back hind legs & swept ears
+		rabbit_list[1].set_physics_process(false)
+		rabbit_list[1].global_position = Vector3(-23.7, 0.0, 12.1)
+		rabbit_list[1].rotation.y = 1.40
+		rabbit_list[1].set_animation_pose(0.46, true)
+	if deer_list.size() >= 2:
+		# Deer 1: classic diagonal walking stride
+		deer_list[0].set_physics_process(false)
+		deer_list[0].global_position = Vector3(-21.8, 0.0, 11.4)
+		deer_list[0].rotation.y = 1.45
+		deer_list[0].set_animation_pose(PI * 0.5, false)
+		# Deer 2: fleeing bounding gallop
+		deer_list[1].set_physics_process(false)
+		deer_list[1].global_position = Vector3(-19.2, 0.0, 10.7)
+		deer_list[1].rotation.y = 1.45
+		deer_list[1].set_animation_pose(PI * 0.35, true)
+	if bear_inst:
+		bear_inst.set_physics_process(false)
+		bear_inst.global_position = Vector3(-16.5, 0.0, 10.1)
+		bear_inst.rotation.y = 0.85
 
 	var w_cam := Camera3D.new()
 	w_cam.fov = 52.0
 	w_cam.far = 260.0
 	world.add_child(w_cam)
-	w_cam.global_position = Vector3(-24.8, 2.3, 18.0)
-	w_cam.look_at(Vector3(-21.6, 1.1, 11.2), Vector3.UP)
+	w_cam.global_position = Vector3(-21.2, 1.85, 17.6)
+	w_cam.look_at(Vector3(-21.2, 0.95, 11.4), Vector3.UP)
 	w_cam.current = true
 
 	for _i in range(4):

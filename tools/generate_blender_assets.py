@@ -321,11 +321,60 @@ def join_parts(parts: list[bpy.types.Object], final_name: str, origin_at_z0: boo
     return obj
 
 
+def join_parts_at_pivot(
+    parts: list[bpy.types.Object],
+    name: str,
+    pivot: tuple[float, float, float],
+) -> bpy.types.Object:
+    bpy.ops.object.select_all(action="DESELECT")
+    for p in parts:
+        p.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    obj = bpy.context.active_object
+    obj.name = name
+    obj.data.name = name
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    pv = Vector(pivot)
+    for v in obj.data.vertices:
+        v.co -= pv
+    obj.location = pv
+    return obj
+
+
+def make_empty_root(name: str, location=(0.0, 0.0, 0.0)) -> bpy.types.Object:
+    empty = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(empty)
+    empty.location = location
+    return empty
+
+
+def attach_child(child: bpy.types.Object, parent: bpy.types.Object) -> None:
+    bpy.context.view_layer.update()
+    world_loc = child.matrix_world.translation.copy()
+    parent_loc = parent.matrix_world.translation.copy()
+    child.parent = parent
+    child.location = world_loc - parent_loc
+    bpy.context.view_layer.update()
+
+
+def iter_hierarchy(obj: bpy.types.Object):
+    yield obj
+    for child in obj.children:
+        yield from iter_hierarchy(child)
+
+
+def set_hide_render_recursive(obj: bpy.types.Object, hidden: bool) -> None:
+    for node in iter_hierarchy(obj):
+        node.hide_render = hidden
+
+
 def export_glb(obj: bpy.types.Object, filename: str) -> None:
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     out_path = MODEL_DIR / filename
     bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
+    for node in iter_hierarchy(obj):
+        node.select_set(True)
     bpy.context.view_layer.objects.active = obj
     saved_loc = obj.location.copy()
     obj.location = (0.0, 0.0, 0.0)
@@ -573,65 +622,113 @@ def build_tree_autumn(mats: dict) -> bpy.types.Object:
 
 
 def build_animal_rabbit(mats: dict) -> bpy.types.Object:
-    """Compact cottontail rabbit facing +Y (~0.58m long, ~0.48m tall)."""
-    parts = []
-    # Plump oval torso & haunch + fluffy white chest/belly
-    parts.append(create_mesh_part("haunch", bm_icosphere(0.155, 2, (0.92, 1.15, 0.95)), mats["rabbit_fur"], (0.0, -0.07, 0.16)))
-    parts.append(create_mesh_part("chest", bm_icosphere(0.125, 2, (0.86, 1.05, 0.88)), mats["rabbit_fur"], (0.0, 0.10, 0.19)))
-    parts.append(create_mesh_part("belly", bm_icosphere(0.105, 1, (0.80, 1.25, 0.55)), mats["fur_white"], (0.0, 0.03, 0.10)))
-    # Folded strong hind legs & compact front paws
-    for sx in (-0.115, 0.115):
-        parts.append(create_mesh_part("hind_thigh", bm_icosphere(0.085, 1, (0.68, 1.28, 0.95)), mats["rabbit_fur"], (sx, -0.10, 0.11)))
-        parts.append(create_mesh_part("hind_foot", bm_beveled_box(0.055, 0.155, 0.042, 0.015, 0.021), mats["rabbit_fur"], (sx, -0.01, 0.0)))
-        parts.append(create_mesh_part("front_leg", bm_cylinder(0.026, 0.032, 0.14, 8, 0.07), mats["rabbit_fur"], (sx * 0.62, 0.15, 0.0)))
-        parts.append(create_mesh_part("front_paw", bm_icosphere(0.032, 1, (0.90, 1.20, 0.60)), mats["fur_white"], (sx * 0.62, 0.17, 0.022)))
-    # Fluffy white cottontail at -Y
-    parts.append(create_mesh_part("tail", bm_icosphere(0.068, 1, (0.95, 1.00, 1.05)), mats["fur_white"], (0.0, -0.24, 0.17)))
-    # Rounded head facing +Y + pink nose + dark eyes
-    parts.append(create_mesh_part("head", bm_icosphere(0.098, 2, (0.90, 1.15, 0.92)), mats["rabbit_fur"], (0.0, 0.21, 0.27)))
-    parts.append(create_mesh_part("nose", bm_icosphere(0.022, 1, (1.1, 0.9, 0.85)), mats["pink_nose"], (0.0, 0.315, 0.265)))
+    """Articulated cottontail rabbit facing +Y (~0.58m long, ~0.48m tall) with hop rig."""
+    root = make_empty_root("animal_rabbit", (0.0, 0.0, 0.0))
+
+    # Torso / haunch / belly pivoted at body center
+    body_parts = [
+        create_mesh_part("haunch", bm_icosphere(0.155, 2, (0.92, 1.15, 0.95)), mats["rabbit_fur"], (0.0, -0.07, 0.16)),
+        create_mesh_part("chest", bm_icosphere(0.125, 2, (0.86, 1.05, 0.88)), mats["rabbit_fur"], (0.0, 0.10, 0.19)),
+        create_mesh_part("belly", bm_icosphere(0.105, 1, (0.80, 1.25, 0.55)), mats["fur_white"], (0.0, 0.03, 0.10)),
+    ]
+    body_root = join_parts_at_pivot(body_parts, "rabbit_body", (0.0, 0.0, 0.16))
+    attach_child(body_root, root)
+
+    # Head pivoted at base of neck
+    head_parts = [
+        create_mesh_part("head_mesh", bm_icosphere(0.098, 2, (0.90, 1.15, 0.92)), mats["rabbit_fur"], (0.0, 0.21, 0.27)),
+        create_mesh_part("nose", bm_icosphere(0.022, 1, (1.1, 0.9, 0.85)), mats["pink_nose"], (0.0, 0.315, 0.265)),
+    ]
     for sx in (-0.068, 0.068):
-        parts.append(create_mesh_part("eye", bm_icosphere(0.018, 1), mats["animal_eye"], (sx, 0.275, 0.295)))
-        # Tall upright/angled ears
+        head_parts.append(create_mesh_part("eye", bm_icosphere(0.018, 1), mats["animal_eye"], (sx, 0.275, 0.295)))
+    head_obj = join_parts_at_pivot(head_parts, "rabbit_head", (0.0, 0.16, 0.24))
+    attach_child(head_obj, body_root)
+
+    # Ears pivoted at base on skull
+    for sx, e_name in ((-0.068, "rabbit_ear_l"), (0.068, "rabbit_ear_r")):
         tilt_y = -0.14 if sx < 0 else 0.14
-        parts.append(create_mesh_part("ear", bm_icosphere(0.036, 1, (0.55, 0.38, 2.75)), mats["rabbit_fur"], (sx * 0.72, 0.18, 0.41), (-0.18, tilt_y, 0.0)))
-        parts.append(create_mesh_part("ear_inner", bm_icosphere(0.022, 1, (0.45, 0.22, 2.25)), mats["pink_nose"], (sx * 0.72, 0.194, 0.41), (-0.18, tilt_y, 0.0)))
-    return join_parts(parts, "animal_rabbit", origin_at_z0=True)
+        ear_parts = [
+            create_mesh_part("ear", bm_icosphere(0.036, 1, (0.55, 0.38, 2.75)), mats["rabbit_fur"], (sx * 0.72, 0.18, 0.41), (-0.18, tilt_y, 0.0)),
+            create_mesh_part("ear_inner", bm_icosphere(0.022, 1, (0.45, 0.22, 2.25)), mats["pink_nose"], (sx * 0.72, 0.194, 0.41), (-0.18, tilt_y, 0.0)),
+        ]
+        ear_obj = join_parts_at_pivot(ear_parts, e_name, (sx * 0.72, 0.185, 0.32))
+        attach_child(ear_obj, head_obj)
+
+    # Fluffy white cottontail at -Y
+    tail_obj = join_parts_at_pivot(
+        [create_mesh_part("tail_mesh", bm_icosphere(0.068, 1, (0.95, 1.00, 1.05)), mats["fur_white"], (0.0, -0.24, 0.17))],
+        "rabbit_tail",
+        (0.0, -0.20, 0.17),
+    )
+    attach_child(tail_obj, body_root)
+
+    # Hind legs pivoted at hip, front legs pivoted at shoulder (feet rest at exact z=0.0)
+    for sx, h_name, f_name in ((-0.115, "rabbit_hind_l", "rabbit_front_l"), (0.115, "rabbit_hind_r", "rabbit_front_r")):
+        hind_obj = join_parts_at_pivot([
+            create_mesh_part("hind_thigh", bm_icosphere(0.085, 1, (0.68, 1.28, 0.95)), mats["rabbit_fur"], (sx, -0.10, 0.11)),
+            create_mesh_part("hind_foot", bm_beveled_box(0.055, 0.155, 0.042, 0.015, 0.021), mats["rabbit_fur"], (sx, -0.01, 0.0)),
+        ], h_name, (sx, -0.09, 0.12))
+        attach_child(hind_obj, body_root)
+
+        front_obj = join_parts_at_pivot([
+            create_mesh_part("front_leg", bm_cylinder(0.026, 0.032, 0.14, 8, 0.07), mats["rabbit_fur"], (sx * 0.62, 0.15, 0.0)),
+            create_mesh_part("front_paw", bm_icosphere(0.032, 1, (0.90, 1.20, 0.60)), mats["fur_white"], (sx * 0.62, 0.17, 0.022)),
+        ], f_name, (sx * 0.62, 0.15, 0.13))
+        attach_child(front_obj, body_root)
+
+    return root
 
 
 def build_animal_deer(mats: dict) -> bpy.types.Object:
-    """Graceful woodland stag facing +Y (~1.55m long, ~1.55m tall with antlers)."""
-    parts = []
-    # Slender tawny torso + white belly + rump patch + short white-under tail
-    parts.append(create_mesh_part("torso", bm_icosphere(0.32, 2, (0.86, 1.78, 0.88)), mats["deer_fur"], (0.0, 0.0, 0.84)))
-    parts.append(create_mesh_part("chest_mus", bm_icosphere(0.24, 1, (0.90, 1.15, 1.05)), mats["deer_fur"], (0.0, 0.36, 0.88)))
-    parts.append(create_mesh_part("belly", bm_icosphere(0.23, 1, (0.76, 1.80, 0.50)), mats["fur_white"], (0.0, 0.0, 0.66)))
-    parts.append(create_mesh_part("rump_patch", bm_icosphere(0.15, 1, (0.88, 0.55, 0.90)), mats["fur_white"], (0.0, -0.52, 0.83)))
-    parts.append(create_mesh_part("tail", bm_icosphere(0.065, 1, (0.75, 0.65, 1.85)), mats["fur_white"], (0.0, -0.56, 0.89), (0.35, 0.0, 0.0)))
-    # 4 slender two-segment legs with dark hooves
-    for sx in (-0.16, 0.16):
-        for sy, is_rear in ((0.38, False), (-0.36, True)):
+    """Articulated woodland stag facing +Y (~1.55m long, ~1.55m tall with antlers)."""
+    root = make_empty_root("animal_deer", (0.0, 0.0, 0.0))
+
+    # Slender tawny torso + white belly + rump patch pivoted at center of mass
+    body_obj = join_parts_at_pivot([
+        create_mesh_part("torso", bm_icosphere(0.32, 2, (0.86, 1.78, 0.88)), mats["deer_fur"], (0.0, 0.0, 0.84)),
+        create_mesh_part("chest_mus", bm_icosphere(0.24, 1, (0.90, 1.15, 1.05)), mats["deer_fur"], (0.0, 0.36, 0.88)),
+        create_mesh_part("belly", bm_icosphere(0.23, 1, (0.76, 1.80, 0.50)), mats["fur_white"], (0.0, 0.0, 0.66)),
+        create_mesh_part("rump_patch", bm_icosphere(0.15, 1, (0.88, 0.55, 0.90)), mats["fur_white"], (0.0, -0.52, 0.83)),
+    ], "deer_body", (0.0, 0.0, 0.84))
+    attach_child(body_obj, root)
+
+    # Tail pivoted at rump
+    tail_obj = join_parts_at_pivot(
+        [create_mesh_part("tail_mesh", bm_icosphere(0.065, 1, (0.75, 0.65, 1.85)), mats["fur_white"], (0.0, -0.56, 0.89), (0.35, 0.0, 0.0))],
+        "deer_tail",
+        (0.0, -0.54, 0.87),
+    )
+    attach_child(tail_obj, body_obj)
+
+    # 4 slender two-segment legs with dark hooves pivoted at shoulder/hip
+    for sx, x_tag in ((-0.16, "l"), (0.16, "r")):
+        for sy, is_rear, y_tag in ((0.38, False, "f"), (-0.36, True, "b")):
             up_tilt = 0.08 if is_rear else -0.05
-            parts.append(create_mesh_part("upper_leg", bm_cylinder(0.052, 0.088, 0.42, 8, 0.0), mats["deer_fur"], (sx, sy, 0.56), (up_tilt, 0.0, 0.0)))
-            parts.append(create_mesh_part("lower_leg", bm_cylinder(0.036, 0.050, 0.38, 8, 0.0), mats["deer_fur"], (sx, sy + (0.02 if is_rear else -0.01), 0.22)))
-            parts.append(create_mesh_part("hoof", bm_cylinder(0.044, 0.036, 0.07, 8, 0.035), mats["animal_eye"], (sx, sy + (0.02 if is_rear else -0.01), 0.0)))
-    # Angled graceful neck + sculpted head & muzzle facing +Y
-    parts.append(create_mesh_part("neck", bm_cylinder(0.13, 0.095, 0.52, 9, 0.0), mats["deer_fur"], (0.0, 0.48, 1.09), (-0.42, 0.0, 0.0)))
-    parts.append(create_mesh_part("head", bm_icosphere(0.125, 2, (0.78, 1.18, 0.82)), mats["deer_fur"], (0.0, 0.62, 1.32)))
-    parts.append(create_mesh_part("muzzle", bm_cylinder(0.052, 0.075, 0.18, 8, 0.0), mats["deer_fur"], (0.0, 0.76, 1.29), (-math.pi * 0.46, 0.0, 0.0)))
-    parts.append(create_mesh_part("nose", bm_icosphere(0.036, 1, (1.05, 0.9, 0.82)), mats["animal_eye"], (0.0, 0.85, 1.29)))
+            leg_obj = join_parts_at_pivot([
+                create_mesh_part("upper_leg", bm_cylinder(0.052, 0.088, 0.42, 8, 0.0), mats["deer_fur"], (sx, sy, 0.56), (up_tilt, 0.0, 0.0)),
+                create_mesh_part("lower_leg", bm_cylinder(0.036, 0.050, 0.38, 8, 0.0), mats["deer_fur"], (sx, sy + (0.02 if is_rear else -0.01), 0.22)),
+                create_mesh_part("hoof", bm_cylinder(0.044, 0.036, 0.07, 8, 0.035), mats["animal_eye"], (sx, sy + (0.02 if is_rear else -0.01), 0.0)),
+            ], f"deer_leg_{y_tag}{x_tag}", (sx, sy, 0.76))
+            attach_child(leg_obj, body_obj)
+
+    # Angled graceful neck + head + muzzle + ears + connected forked antlers pivoted at chest base
+    nh_parts = [
+        create_mesh_part("neck", bm_cylinder(0.13, 0.095, 0.52, 9, 0.0), mats["deer_fur"], (0.0, 0.48, 1.09), (-0.42, 0.0, 0.0)),
+        create_mesh_part("head", bm_icosphere(0.125, 2, (0.78, 1.18, 0.82)), mats["deer_fur"], (0.0, 0.62, 1.32)),
+        create_mesh_part("muzzle", bm_cylinder(0.052, 0.075, 0.18, 8, 0.0), mats["deer_fur"], (0.0, 0.76, 1.29), (-math.pi * 0.46, 0.0, 0.0)),
+        create_mesh_part("nose", bm_icosphere(0.036, 1, (1.05, 0.9, 0.82)), mats["animal_eye"], (0.0, 0.85, 1.29)),
+    ]
     for sx in (-0.088, 0.088):
-        parts.append(create_mesh_part("eye", bm_icosphere(0.022, 1), mats["animal_eye"], (sx, 0.68, 1.34)))
+        nh_parts.append(create_mesh_part("eye", bm_icosphere(0.022, 1), mats["animal_eye"], (sx, 0.68, 1.34)))
         tilt_y = -0.68 if sx < 0 else 0.68
-        parts.append(create_mesh_part("ear", bm_icosphere(0.055, 1, (0.48, 0.35, 1.65)), mats["deer_fur"], (sx * 1.48, 0.54, 1.41), (-0.25, tilt_y, 0.0)))
-        # Branching forked antlers (exact vector math so every tine joins seamlessly)
+        nh_parts.append(create_mesh_part("ear", bm_icosphere(0.055, 1, (0.48, 0.35, 1.65)), mats["deer_fur"], (sx * 1.48, 0.54, 1.41), (-0.25, tilt_y, 0.0)))
         side = -1.0 if sx < 0 else 1.0
         base_start = Vector((side * 0.06, 0.58, 1.38))
         main_end = Vector((side * 0.24, 0.48, 1.72))
         main_mid = (base_start + main_end) * 0.5
         main_vec = main_end - base_start
         main_rot = main_vec.normalized().to_track_quat("Z", "Y").to_euler()
-        parts.append(create_mesh_part("antler_main", bm_cylinder(0.025, 0.014, main_vec.length + 0.04, 6, 0.0), mats["antler"], main_mid, main_rot))
+        nh_parts.append(create_mesh_part("antler_main", bm_cylinder(0.025, 0.014, main_vec.length + 0.04, 6, 0.0), mats["antler"], main_mid, main_rot))
         for tine_frac, tine_tip in [
             (0.42, Vector((side * 0.20, 0.68, 1.67))),
             (0.66, Vector((side * 0.34, 0.46, 1.82))),
@@ -641,8 +738,11 @@ def build_animal_deer(mats: dict) -> bpy.types.Object:
             t_vec = tine_tip - t_start
             t_mid = (t_start + tine_tip) * 0.5
             t_rot = t_vec.normalized().to_track_quat("Z", "Y").to_euler()
-            parts.append(create_mesh_part("antler_tine", bm_cylinder(0.016, 0.008, t_vec.length + 0.02, 6, 0.0), mats["antler"], t_mid, t_rot))
-    return join_parts(parts, "animal_deer", origin_at_z0=True)
+            nh_parts.append(create_mesh_part("antler_tine", bm_cylinder(0.016, 0.008, t_vec.length + 0.02, 6, 0.0), mats["antler"], t_mid, t_rot))
+    nh_obj = join_parts_at_pivot(nh_parts, "deer_neck_head", (0.0, 0.42, 0.90))
+    attach_child(nh_obj, body_obj)
+
+    return root
 
 
 def build_animal_bear(mats: dict) -> bpy.types.Object:
@@ -843,7 +943,7 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
         "pickup_stone",
     ]
     for name, obj in objs_by_name.items():
-        obj.hide_render = name not in focus_names
+        set_hide_render_recursive(obj, name not in focus_names)
 
     objs_by_name["player_character"].location = (-2.35, 0.0, 0.0)
     objs_by_name["player_character"].rotation_euler = (0.0, 0.0, math.pi + 0.35)
@@ -889,7 +989,7 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
 
     # Restore visibility and rotations for full showcase
     for obj in objs_by_name.values():
-        obj.hide_render = False
+        set_hide_render_recursive(obj, False)
         obj.rotation_euler = (0.0, 0.0, 0.0)
 
 
@@ -904,7 +1004,7 @@ def render_closeup_animals_and_trees(objs_by_name: dict[str, bpy.types.Object]) 
         "tree_autumn",
     ]
     for name, obj in objs_by_name.items():
-        obj.hide_render = name not in focus_names
+        set_hide_render_recursive(obj, name not in focus_names)
 
     # Animals in foreground, angled 3/4 so faces, ears, antlers, tails, and claws are clear
     objs_by_name["animal_rabbit"].location = (-3.1, -3.2, 0.0)
@@ -935,7 +1035,7 @@ def render_closeup_animals_and_trees(objs_by_name: dict[str, bpy.types.Object]) 
     bpy.ops.render.render(write_still=True)
 
     for obj in objs_by_name.values():
-        obj.hide_render = False
+        set_hide_render_recursive(obj, False)
         obj.rotation_euler = (0.0, 0.0, 0.0)
 
 

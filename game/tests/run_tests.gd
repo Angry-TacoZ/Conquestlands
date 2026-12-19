@@ -35,6 +35,7 @@ func _run_all() -> void:
 	_test_solo_test_mode()
 	await _test_survival_tools_and_pickups()
 	await _test_wildlife_and_forest()
+	await _test_animal_animations()
 	await _test_inventory_and_equipment()
 	await _test_world_territory_building_combat_scoring()
 
@@ -316,6 +317,66 @@ func _test_wildlife_and_forest() -> void:
 		var b_res: Dictionary = world.apply_damage_to_animal(String(sample_uid["bear"]), 999, 1)
 		_assert_true(bool(b_res.get("killed", false)), "Bear dies from lethal hit")
 		_assert_eq(int(p1.inventory["hide"]), 13, "Killing bear yields +7 Hide (total 13)")
+
+	world.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
+
+
+func _test_animal_animations() -> void:
+	# 1. Verify exported articulated joint hierarchies exist with exact names (no .001 suffixes)
+	var deer_scene: PackedScene = load("res://assets/models/animal_deer.glb") as PackedScene
+	var deer_inst: Node = deer_scene.instantiate() if deer_scene else null
+	_assert_true(deer_inst != null, "animal_deer.glb instantiates for rig check")
+	if deer_inst:
+		for joint: String in ["deer_body", "deer_neck_head", "deer_tail", "deer_leg_fl", "deer_leg_fr", "deer_leg_bl", "deer_leg_br"]:
+			_assert_true(deer_inst.find_child(joint, true, false) != null, "Deer rig contains joint: " + joint)
+		deer_inst.queue_free()
+
+	var rabbit_scene: PackedScene = load("res://assets/models/animal_rabbit.glb") as PackedScene
+	var rabbit_inst: Node = rabbit_scene.instantiate() if rabbit_scene else null
+	_assert_true(rabbit_inst != null, "animal_rabbit.glb instantiates for rig check")
+	if rabbit_inst:
+		for joint: String in ["rabbit_body", "rabbit_head", "rabbit_ear_l", "rabbit_ear_r", "rabbit_tail", "rabbit_hind_l", "rabbit_hind_r", "rabbit_front_l", "rabbit_front_r"]:
+			_assert_true(rabbit_inst.find_child(joint, true, false) != null, "Rabbit rig contains joint: " + joint)
+		rabbit_inst.queue_free()
+
+	# 2. Live Animal pose tests (deer diagonal walk gait + rabbit hop arc)
+	var solo_err: int = NetworkManager.start_solo_test("AnimTester", GameConfig.TEAM_BLUE, {}, false)
+	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for animation test")
+	var world_scene: PackedScene = load("res://scenes/world.tscn")
+	var world: Node = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var deer: Animal = null
+	var rabbit: Animal = null
+	for uid in world.animals:
+		var an: Animal = world.animals[uid]
+		if an.species == "deer" and deer == null:
+			deer = an
+		elif an.species == "rabbit" and rabbit == null:
+			rabbit = an
+
+	_assert_true(deer != null and deer._rig_body != null, "Live deer has bound articulated rig")
+	if deer and deer._rig_body:
+		deer.set_animation_pose(PI * 0.5, false)
+		_assert_true(deer._rig_leg_fl.rotation.x > 0.35, "Deer walk swings front-left leg forward")
+		_assert_true(deer._rig_leg_fr.rotation.x < -0.35, "Deer walk swings front-right leg backward")
+		_assert_true(deer._rig_leg_br.rotation.x > 0.30, "Deer walk moves back-right leg diagonally with front-left")
+		for _i in range(45):
+			deer.update_procedural_animation(0.05, 0.0, false)
+		_assert_true(absf(deer._rig_leg_fl.rotation.x) < 0.05, "Deer legs settle smoothly toward rest when idle")
+
+	_assert_true(rabbit != null and rabbit._rig_body != null, "Live rabbit has bound articulated rig")
+	if rabbit and rabbit._rig_body:
+		rabbit.set_animation_pose(0.45, true)
+		_assert_true(rabbit._rig_body.position.y > rabbit._body_rest_pos.y + 0.25, "Rabbit hop apex lifts body clearly airborne")
+		_assert_true(absf(rabbit._rig_hind_l.rotation.x) > 0.20, "Rabbit hop swings hind legs dynamically")
+		_assert_true(rabbit._rig_ear_l.rotation.x > 0.20, "Rabbit hop sweeps ears back midair")
+		rabbit.set_animation_pose(0.10, false)
+		_assert_true(rabbit._rig_body.position.y <= rabbit._body_rest_pos.y + 0.01, "Rabbit crouch keeps body grounded before takeoff")
 
 	world.queue_free()
 	await get_tree().process_frame
