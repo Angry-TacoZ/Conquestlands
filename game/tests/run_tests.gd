@@ -37,6 +37,7 @@ func _run_all() -> void:
 	await _test_wildlife_and_forest()
 	await _test_animal_animations()
 	await _test_inventory_and_equipment()
+	await _test_tactical_map()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -236,6 +237,7 @@ func _test_survival_tools_and_pickups() -> void:
 	var grass_chunk_count: int = 0
 	var grass_total_instances: int = 0
 	var grass_all_shader_ok: bool = true
+	var grass_vis_ok: bool = true
 	if grass_root != null:
 		for child: Node in grass_root.get_children():
 			var chunk_mmi: MultiMeshInstance3D = child as MultiMeshInstance3D
@@ -244,25 +246,39 @@ func _test_survival_tools_and_pickups() -> void:
 				grass_total_instances += chunk_mmi.multimesh.instance_count
 				if not (chunk_mmi.material_override is ShaderMaterial) or chunk_mmi.extra_cull_margin < 2.0:
 					grass_all_shader_ok = false
-	_assert_true(grass_root != null and grass_chunk_count >= 25, "GrassClutter uses dynamic 5x5 streaming (25 MultiMesh chunks)")
-	_assert_true(grass_total_instances >= 14000, "Dynamic GrassClutter streams >= 14000 active instances (actual=%d)" % grass_total_instances)
+				if chunk_mmi.visibility_range_end < 112.0:
+					grass_vis_ok = false
+	_assert_eq(grass_chunk_count, 81, "GrassClutter uses dynamic 9x9 streaming (81 MultiMesh chunks)")
+	_assert_true(grass_total_instances >= 40000, "Dynamic GrassClutter streams >= 40000 active instances (actual=%d)" % grass_total_instances)
 	_assert_true(grass_chunk_count > 0 and grass_all_shader_ok, "Every GrassClutter chunk uses GPU wind ShaderMaterial and extra_cull_margin >= 2.0")
+	_assert_true(grass_vis_ok, "Every GrassClutter chunk doubles visibility_range_end to >= 112m")
 	var fern_root: Node = world.find_child("FernClutter", true, false)
 	var fern_total: int = 0
+	var fern_vis_ok: bool = true
 	if fern_root != null:
 		for child: Node in fern_root.get_children():
 			var fm := child as MultiMeshInstance3D
 			if fm != null and fm.multimesh != null:
 				fern_total += fm.multimesh.instance_count
-	_assert_true(fern_total >= 600, "Dynamic FernClutter streams >= 600 active instances (actual=%d)" % fern_total)
+				if fm.visibility_range_end < 136.0:
+					fern_vis_ok = false
+	_assert_true(fern_total >= 1800, "Dynamic FernClutter streams >= 1800 active instances (actual=%d)" % fern_total)
+	_assert_true(fern_vis_ok, "Every FernClutter chunk doubles visibility_range_end to >= 136m")
 	var flower_root: Node = world.find_child("WildflowerClutter", true, false)
 	var flower_total: int = 0
+	var flower_vis_ok: bool = true
 	if flower_root != null:
 		for child: Node in flower_root.get_children():
 			var flm := child as MultiMeshInstance3D
 			if flm != null and flm.multimesh != null:
 				flower_total += flm.multimesh.instance_count
-	_assert_true(flower_total >= 500, "Dynamic WildflowerClutter streams >= 500 active instances (actual=%d)" % flower_total)
+				if flm.visibility_range_end < 124.0:
+					flower_vis_ok = false
+	_assert_true(flower_total >= 1500, "Dynamic WildflowerClutter streams >= 1500 active instances (actual=%d)" % flower_total)
+	_assert_true(flower_vis_ok, "Every WildflowerClutter chunk doubles visibility_range_end to >= 124m")
+	# Move camera center by 1 chunk to verify incremental slot recycling stays intact
+	world._update_clutter_streaming(Vector3(-368.0, 10.5, 0.0))
+	_assert_eq(world._chunk_slot_by_coord.size(), 81, "Clutter slot recycling keeps all 81 chunk slots mapped after shifting center")
 	var all_pickups_labeled: bool = true
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
@@ -667,6 +683,58 @@ func _count_meshes(n: Node) -> int:
 	for c in n.get_children():
 		count += _count_meshes(c)
 	return count
+
+
+func _test_tactical_map() -> void:
+	_assert_true(InputMap.has_action("toggle_map"), "InputMap defines toggle_map action")
+	var has_m_key: bool = false
+	if InputMap.has_action("toggle_map"):
+		for ev in InputMap.action_get_events("toggle_map"):
+			if ev is InputEventKey and (ev.physical_keycode == KEY_M or ev.keycode == KEY_M):
+				has_m_key = true
+	_assert_true(has_m_key, "toggle_map action binds physical key M")
+
+	var solo_err: int = NetworkManager.start_solo_test("MapTester", GameConfig.TEAM_RED, {}, false)
+	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for tactical map test")
+	var world_scene: PackedScene = load("res://scenes/world.tscn") as PackedScene
+	var world: World = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	_assert_true(world.hud != null and world.hud._map_panel != null, "HUD creates Tactical Map modal panel")
+	_assert_true(world.hud._map_view != null, "HUD creates WorldMapView renderer")
+	_assert_true(not world.hud._map_panel.visible, "Tactical Map starts hidden")
+
+	world.hud.toggle_map_panel()
+	_assert_true(world.hud._map_panel.visible, "toggle_map_panel opens Tactical Map modal")
+	_assert_true(world.hud.is_modal_open(), "is_modal_open returns true while Tactical Map is open")
+	world.hud.toggle_map_panel()
+	_assert_true(not world.hud._map_panel.visible, "toggle_map_panel closes Tactical Map modal")
+	_assert_true(not world.hud.is_modal_open(), "is_modal_open returns false after closing Tactical Map")
+
+	var map_view: WorldMapView = world.hud._map_view
+	var tex: ImageTexture = map_view.get_map_texture()
+	_assert_true(tex != null and tex.get_width() == 256 and tex.get_height() == 256, "WorldMapView bakes 256x256 terrain ImageTexture")
+	_assert_true(map_view.grassland_pixel_count > 5000, "Map texture contains grassland pixels (actual=%d)" % map_view.grassland_pixel_count)
+	_assert_true(map_view.forest_pixel_count > 3000, "Map texture contains forest canopy pixels (actual=%d)" % map_view.forest_pixel_count)
+	_assert_true(map_view.river_pixel_count > 1000, "Map texture contains river water pixels (actual=%d)" % map_view.river_pixel_count)
+
+	_assert_eq(world.hud._map_node_rows.size(), 5, "Tactical Map sidebar lists all 5 Territory Nodes")
+	var citadel_row: Dictionary = world.hud._map_node_rows["citadel"]
+	var east_row: Dictionary = world.hud._map_node_rows["east_outpost"]
+	_assert_true(String(citadel_row["status"].text).contains("Neutral") and String(citadel_row["status"].text).contains("12"), "Initial Citadel map status shows Neutral and base cost 12")
+	_assert_true(String(east_row["status"].text).contains("Neutral") and String(east_row["status"].text).contains("8"), "Initial East Outpost map status shows Neutral and base cost 8")
+
+	world.territory_nodes["citadel"].set_owner_team(GameConfig.TEAM_RED)
+	world.territory_nodes["east_outpost"].set_owner_team(GameConfig.TEAM_BLUE)
+	world.hud._refresh_map_panel()
+	_assert_true(String(citadel_row["status"].text).contains("Crimson") and String(citadel_row["status"].text).contains("24"), "Claimed Citadel updates map sidebar to Crimson with 2x steal cost 24")
+	_assert_true(String(east_row["status"].text).contains("Cobalt") and String(east_row["status"].text).contains("16"), "Claimed East Outpost updates map sidebar to Cobalt with 2x steal cost 16")
+
+	world.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
 
 
 func _test_world_territory_building_combat_scoring() -> void:

@@ -11,8 +11,8 @@ const HUD_SCENE := preload("res://scenes/hud.tscn")
 const WIND_SHADER := preload("res://assets/shaders/wind_foliage.gdshader")
 const WATER_SHADER := preload("res://assets/shaders/river_water.gdshader")
 
-const CLUTTER_CHUNK_SIZE: float = 28.0
-const CLUTTER_GRID_RADIUS: int = 2 # 5x5 = 25 active chunks around camera (140m x 140m)
+const CLUTTER_CHUNK_SIZE: float = 32.0
+const CLUTTER_GRID_RADIUS: int = 4 # 9x9 = 81 active chunks around camera (288m x 288m, +-144m)
 
 var terrain: Terrain3D = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
@@ -31,6 +31,8 @@ var _flower_mesh: Mesh = null
 var _grass_mat: ShaderMaterial = null
 var _fern_mat: ShaderMaterial = null
 var _last_clutter_chunk := Vector2i(99999, 99999)
+var _chunk_slot_by_coord: Dictionary = {} # Vector2i -> int
+var _slot_coord: Array[Vector2i] = []
 var _grass_chunks: Array[MultiMeshInstance3D] = []
 var _fern_chunks: Array[MultiMeshInstance3D] = []
 var _flower_chunks: Array[MultiMeshInstance3D] = []
@@ -587,7 +589,7 @@ func _apply_per_surface_wind(mesh: Mesh, height_m: float, strength: float, speed
 
 
 func _spawn_ground_clutter() -> void:
-	# Dynamic camera-centered 5x5 streaming grid (140m x 140m lush meadow carpet following the player)
+	# Dynamic camera-centered 9x9 streaming grid (288m x 288m lush meadow carpet following the player)
 	_grass_mesh = _extract_first_mesh("res://assets/models/clutter_grass_tuft.glb")
 	_fern_mesh = _extract_first_mesh("res://assets/models/clutter_fern.glb")
 	var raw_flower_mesh := _extract_first_mesh("res://assets/models/clutter_wildflower.glb")
@@ -630,8 +632,11 @@ func _spawn_ground_clutter() -> void:
 	_grass_chunks.clear()
 	_fern_chunks.clear()
 	_flower_chunks.clear()
+	_chunk_slot_by_coord.clear()
+	_slot_coord.clear()
 	var total_chunks: int = (CLUTTER_GRID_RADIUS * 2 + 1) * (CLUTTER_GRID_RADIUS * 2 + 1)
 	for i in range(total_chunks):
+		_slot_coord.append(Vector2i(999999, 999999))
 		if _grass_mesh != null:
 			var g_mm := MultiMesh.new()
 			g_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -642,8 +647,8 @@ func _spawn_ground_clutter() -> void:
 			g_mmi.multimesh = g_mm
 			g_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			g_mmi.extra_cull_margin = 2.5
-			g_mmi.visibility_range_end = 56.0
-			g_mmi.visibility_range_end_margin = 12.0
+			g_mmi.visibility_range_end = 112.0
+			g_mmi.visibility_range_end_margin = 24.0
 			g_mmi.material_override = _grass_mat
 			_clutter_root.add_child(g_mmi)
 			_grass_chunks.append(g_mmi)
@@ -657,8 +662,8 @@ func _spawn_ground_clutter() -> void:
 			f_mmi.multimesh = f_mm
 			f_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			f_mmi.extra_cull_margin = 2.5
-			f_mmi.visibility_range_end = 68.0
-			f_mmi.visibility_range_end_margin = 12.0
+			f_mmi.visibility_range_end = 136.0
+			f_mmi.visibility_range_end_margin = 24.0
 			f_mmi.material_override = _fern_mat
 			_fern_root.add_child(f_mmi)
 			_fern_chunks.append(f_mmi)
@@ -671,14 +676,17 @@ func _spawn_ground_clutter() -> void:
 			fl_mmi.multimesh = fl_mm
 			fl_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			fl_mmi.extra_cull_margin = 2.5
-			fl_mmi.visibility_range_end = 62.0
-			fl_mmi.visibility_range_end_margin = 10.0
+			fl_mmi.visibility_range_end = 124.0
+			fl_mmi.visibility_range_end_margin = 20.0
 			_flower_root.add_child(fl_mmi)
 			_flower_chunks.append(fl_mmi)
 
 
 func force_refresh_clutter_around(center_pos: Vector3) -> void:
 	_last_clutter_chunk = Vector2i(99999, 99999)
+	_chunk_slot_by_coord.clear()
+	for i in range(_slot_coord.size()):
+		_slot_coord[i] = Vector2i(999999, 999999)
 	_update_clutter_streaming(center_pos)
 
 
@@ -692,11 +700,27 @@ func _update_clutter_streaming(center_pos: Vector3) -> void:
 		return
 	_last_clutter_chunk = chunk_key
 
-	var slot: int = 0
+	var desired: Dictionary = {}
 	for dz in range(-CLUTTER_GRID_RADIUS, CLUTTER_GRID_RADIUS + 1):
 		for dx in range(-CLUTTER_GRID_RADIUS, CLUTTER_GRID_RADIUS + 1):
-			_populate_clutter_slot(slot, cx + dx, cz + dz)
-			slot += 1
+			desired[Vector2i(cx + dx, cz + dz)] = true
+
+	var free_slots: Array[int] = []
+	for slot in range(_slot_coord.size()):
+		var cur_coord: Vector2i = _slot_coord[slot]
+		if not desired.has(cur_coord):
+			_chunk_slot_by_coord.erase(cur_coord)
+			free_slots.append(slot)
+
+	for coord in desired.keys():
+		var c_vec: Vector2i = coord
+		if not _chunk_slot_by_coord.has(c_vec):
+			if free_slots.is_empty():
+				break
+			var slot_idx: int = free_slots.pop_back()
+			_slot_coord[slot_idx] = c_vec
+			_chunk_slot_by_coord[c_vec] = slot_idx
+			_populate_clutter_slot(slot_idx, c_vec.x, c_vec.y)
 
 
 func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
@@ -705,11 +729,11 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(cx * 73856093) ^ int(cz * 19349663) ^ 20261217
 
-	# 1. Grass tufts (~680 per dry chunk -> ~16-17k active tufts around camera)
+	# 1. Grass tufts (~720 per dry 32m x 32m chunk)
 	if slot < _grass_chunks.size():
 		var g_transforms: Array[Transform3D] = []
 		var g_tints: Array[Color] = []
-		var g_target: int = 680
+		var g_target: int = 720
 		var g_attempts: int = 0
 		while g_transforms.size() < g_target and g_attempts < g_target * 2:
 			g_attempts += 1
@@ -733,11 +757,11 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			g_mm.set_instance_transform(i, g_transforms[i])
 			g_mm.set_instance_color(i, g_tints[i])
 
-	# 2. Ferns (~52 per dry chunk)
+	# 2. Ferns (~56 per dry chunk)
 	if slot < _fern_chunks.size():
 		var f_transforms: Array[Transform3D] = []
 		var f_tints: Array[Color] = []
-		var f_target: int = 52
+		var f_target: int = 56
 		var f_attempts: int = 0
 		while f_transforms.size() < f_target and f_attempts < f_target * 2:
 			f_attempts += 1
@@ -758,10 +782,10 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			f_mm.set_instance_transform(i, f_transforms[i])
 			f_mm.set_instance_color(i, f_tints[i])
 
-	# 3. Wildflowers (~44 per dry chunk)
+	# 3. Wildflowers (~48 per dry chunk)
 	if slot < _flower_chunks.size():
 		var fl_transforms: Array[Transform3D] = []
-		var fl_target: int = 44
+		var fl_target: int = 48
 		var fl_attempts: int = 0
 		while fl_transforms.size() < fl_target and fl_attempts < fl_target * 2:
 			fl_attempts += 1

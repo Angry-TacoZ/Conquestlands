@@ -171,6 +171,26 @@ func _capture() -> void:
 		inv_img.save_png(inv_path)
 		print("[CAPTURE] Saved ", inv_path)
 
+		# Tactical Map [M] screenshot with Neutral, Crimson, and Cobalt nodes
+		world.hud._inv_panel.visible = false
+		if world.territory_nodes.has("citadel"):
+			world.territory_nodes["citadel"].set_owner_team(GameConfig.TEAM_RED)
+		if world.territory_nodes.has("west_outpost"):
+			world.territory_nodes["west_outpost"].set_owner_team(GameConfig.TEAM_RED)
+		if world.territory_nodes.has("east_outpost"):
+			world.territory_nodes["east_outpost"].set_owner_team(GameConfig.TEAM_BLUE)
+		world.scores = {GameConfig.TEAM_RED: 64, GameConfig.TEAM_BLUE: 42}
+		world.hud.toggle_map_panel()
+		world.hud._refresh_map_panel()
+		if world.hud._map_view:
+			world.hud._map_view.queue_redraw()
+		for _i in range(4):
+			await get_tree().process_frame
+		var map_img := get_viewport().get_texture().get_image()
+		var map_path := out_dir.path_join("%s_map.png" % _prefix)
+		map_img.save_png(map_path)
+		print("[CAPTURE] Saved ", map_path)
+
 	world.queue_free()
 	await get_tree().process_frame
 	get_tree().quit(0)

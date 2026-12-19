@@ -42,6 +42,11 @@ var _perf_panel: PanelContainer
 var _perf_lbl: Label
 var _perf_accum: float = 0.0
 
+var _map_panel: PanelContainer
+var _map_view: WorldMapView
+var _map_score_lbl: Label
+var _map_node_rows: Dictionary = {} # node_id -> {"swatch": ColorRect, "status": Label, "name": Label}
+
 
 func _ready() -> void:
 	_build_hud()
@@ -49,6 +54,9 @@ func _ready() -> void:
 
 func bind_world(w: World) -> void:
 	_world = w
+	if _map_view != null:
+		_map_view.bake_from_world(w)
+	_refresh_map_panel()
 	refresh_match_bar(w.scores, w.time_remaining, w.territory_nodes)
 	if w.local_player:
 		refresh_player(w.local_player)
@@ -56,7 +64,17 @@ func bind_world(w: World) -> void:
 
 
 func is_modal_open() -> bool:
-	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_inv_panel != null and _inv_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
+	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_inv_panel != null and _inv_panel.visible) or (_map_panel != null and _map_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
+
+
+func toggle_map_panel() -> void:
+	if _map_panel == null:
+		return
+	_toggle_modal(_map_panel)
+	if _map_panel.visible:
+		_refresh_map_panel()
+		if _map_view != null:
+			_map_view.queue_redraw()
 
 
 func _input(event: InputEvent) -> void:
@@ -72,6 +90,10 @@ func _input(event: InputEvent) -> void:
 				_toggle_modal(_inv_panel)
 				if _inv_panel.visible:
 					_rebuild_inventory_panel()
+				get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("toggle_map"):
+			if _map_panel:
+				toggle_map_panel()
 				get_viewport().set_input_as_handled()
 
 
@@ -99,6 +121,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_tech_panel.visible = false
 				_craft_panel.visible = false
 				_inv_panel.visible = false
+				if _map_panel:
+					_map_panel.visible = false
 				_pause_panel.visible = false
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			else:
@@ -112,6 +136,8 @@ func _toggle_modal(target: PanelContainer) -> void:
 	_tech_panel.visible = false
 	_craft_panel.visible = false
 	_inv_panel.visible = false
+	if _map_panel:
+		_map_panel.visible = false
 	_pause_panel.visible = false
 	target.visible = not was_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED
@@ -469,6 +495,123 @@ func _build_hud() -> void:
 	_bag_grid.add_theme_constant_override("v_separation", 8)
 	bag_panel.add_child(_bag_grid)
 
+	# --- TACTICAL MAP MODAL (M) ---
+	_map_panel = _make_modal("TACTICAL MAP [M] — 1 km × 1 km Valley", Vector2(920, 565))
+	var map_root: VBoxContainer = _map_panel.get_child(0)
+	var map_cols := HBoxContainer.new()
+	map_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_cols.add_theme_constant_override("separation", 18)
+	map_root.add_child(map_cols)
+
+	var map_frame := PanelContainer.new()
+	map_frame.custom_minimum_size = Vector2(496, 496)
+	var map_sb := StyleBoxFlat.new()
+	map_sb.bg_color = Color(0.06, 0.07, 0.09, 0.96)
+	map_sb.border_color = Color(0.45, 0.38, 0.25, 1.0)
+	map_sb.set_border_width_all(1)
+	map_sb.set_corner_radius_all(4)
+	map_sb.set_content_margin_all(3)
+	map_frame.add_theme_stylebox_override("panel", map_sb)
+	map_cols.add_child(map_frame)
+
+	_map_view = WorldMapView.new()
+	_map_view.custom_minimum_size = Vector2(490, 490)
+	map_frame.add_child(_map_view)
+
+	var map_side := VBoxContainer.new()
+	map_side.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	map_side.add_theme_constant_override("separation", 7)
+	map_cols.add_child(map_side)
+
+	_map_score_lbl = Label.new()
+	_map_score_lbl.text = "CRIMSON: 0  |  COBALT: 0  |  10:00"
+	_map_score_lbl.add_theme_font_size_override("font_size", 14)
+	_map_score_lbl.add_theme_color_override("font_color", Color(0.95, 0.88, 0.65))
+	map_side.add_child(_map_score_lbl)
+
+	var nodes_hdr := Label.new()
+	nodes_hdr.text = "STRATEGIC TERRITORY NODES (5)"
+	nodes_hdr.add_theme_font_size_override("font_size", 13)
+	nodes_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	map_side.add_child(nodes_hdr)
+
+	_map_node_rows.clear()
+	for def in GameConfig.NODE_DEFINITIONS:
+		var nid: String = str(def["id"])
+		var card := PanelContainer.new()
+		var card_sb := StyleBoxFlat.new()
+		card_sb.bg_color = Color(0.08, 0.09, 0.12, 0.94)
+		card_sb.border_color = Color(0.28, 0.30, 0.36, 0.85)
+		card_sb.set_border_width_all(1)
+		card_sb.set_corner_radius_all(4)
+		card_sb.set_content_margin_all(6)
+		card.add_theme_stylebox_override("panel", card_sb)
+		map_side.add_child(card)
+
+		var row_hb := HBoxContainer.new()
+		row_hb.add_theme_constant_override("separation", 10)
+		card.add_child(row_hb)
+
+		var swatch := ColorRect.new()
+		swatch.custom_minimum_size = Vector2(10, 38)
+		swatch.color = GameConfig.get_team_color(GameConfig.TEAM_NONE)
+		row_hb.add_child(swatch)
+
+		var text_vb := VBoxContainer.new()
+		text_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_vb.add_theme_constant_override("separation", 1)
+		row_hb.add_child(text_vb)
+
+		var n_lbl := Label.new()
+		n_lbl.text = str(def["name"])
+		n_lbl.add_theme_font_size_override("font_size", 14)
+		text_vb.add_child(n_lbl)
+
+		var s_lbl := Label.new()
+		var res_label: String = str(GameConfig.RESOURCE_LABELS.get(def["resource"], def["resource"]))
+		s_lbl.text = "Neutral — Claim: %d %s" % [int(def["base_cost"]), res_label]
+		s_lbl.add_theme_font_size_override("font_size", 12)
+		s_lbl.add_theme_color_override("font_color", Color(0.78, 0.81, 0.86))
+		s_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text_vb.add_child(s_lbl)
+
+		_map_node_rows[nid] = {"swatch": swatch, "name": n_lbl, "status": s_lbl}
+
+	map_side.add_child(HSeparator.new())
+
+	var legend_hdr := Label.new()
+	legend_hdr.text = "MAP LEGEND"
+	legend_hdr.add_theme_font_size_override("font_size", 13)
+	legend_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	map_side.add_child(legend_hdr)
+
+	var legend_grid := GridContainer.new()
+	legend_grid.columns = 2
+	legend_grid.add_theme_constant_override("h_separation", 14)
+	legend_grid.add_theme_constant_override("v_separation", 5)
+	map_side.add_child(legend_grid)
+
+	var legend_items: Array = [
+		[Color(0.47, 0.66, 0.30), "Grasslands"],
+		[Color(0.12, 0.31, 0.14), "Forests"],
+		[Color(0.18, 0.49, 0.78), "River & Banks"],
+		[Color(0.75, 0.64, 0.44), "Dirt Trails"],
+		[Color(0.62, 0.42, 0.20), "Timber Bridges"],
+		[Color(1.0, 0.88, 0.25), "You / Base Camps"],
+	]
+	for item in legend_items:
+		var l_hb := HBoxContainer.new()
+		l_hb.add_theme_constant_override("separation", 6)
+		var l_sw := ColorRect.new()
+		l_sw.custom_minimum_size = Vector2(14, 14)
+		l_sw.color = item[0]
+		l_hb.add_child(l_sw)
+		var l_lbl := Label.new()
+		l_lbl.text = str(item[1])
+		l_lbl.add_theme_font_size_override("font_size", 12)
+		l_hb.add_child(l_lbl)
+		legend_grid.add_child(l_hb)
+
 	# --- MATCH END OVERLAY ---
 	_end_panel = _make_modal("MATCH COMPLETE", Vector2(460, 260))
 	var end_vb: VBoxContainer = _end_panel.get_child(0)
@@ -621,6 +764,11 @@ func _process(delta: float) -> void:
 			_perf_accum = 0.0
 			_refresh_perf_overlay()
 
+	if _map_panel and _map_panel.visible:
+		if _map_view:
+			_map_view.queue_redraw()
+		_refresh_map_panel()
+
 	if _world and _world.local_player:
 		var p := _world.local_player
 		_stam_bar.value = p.stamina
@@ -676,7 +824,39 @@ func _update_context_prompt(p: Player) -> void:
 		_prompt_lbl.text = "Gather Sticks & Stones [E], then craft Stone Axe & Pickaxe [C]!"
 		return
 
-	_prompt_lbl.text = "[Tab] Gear & Inventory  |  [T] Tech Tree  |  [C] Craft & Smelt  |  [1-6] Hotbar"
+	_prompt_lbl.text = "[M] Map  |  [Tab] Inventory  |  [T] Tech Tree  |  [C] Craft & Smelt  |  [1-6] Hotbar"
+
+
+func _refresh_map_panel() -> void:
+	if _map_panel == null or _world == null:
+		return
+	var cap: int = _world.point_cap
+	var r_pts: int = int(_world.scores.get(GameConfig.TEAM_RED, 0))
+	var b_pts: int = int(_world.scores.get(GameConfig.TEAM_BLUE, 0))
+	var secs: int = int(ceil(maxf(0.0, _world.time_remaining)))
+	if _map_score_lbl:
+		_map_score_lbl.text = "CRIMSON: %d/%d  |  COBALT: %d/%d  |  %02d:%02d" % [r_pts, cap, b_pts, cap, secs / 60, secs % 60]
+
+	var local_team: int = _world.local_player.team if _world.local_player else GameConfig.TEAM_NONE
+	for nid in _world.territory_nodes:
+		if not _map_node_rows.has(nid):
+			continue
+		var tn: TerritoryNode = _world.territory_nodes[nid]
+		var row: Dictionary = _map_node_rows[nid]
+		var sw: ColorRect = row["swatch"]
+		var s_lbl: Label = row["status"]
+		var t_col: Color = GameConfig.get_team_color(tn.owner_team)
+		sw.color = t_col
+		var res_label: String = str(GameConfig.RESOURCE_LABELS.get(tn.required_resource, tn.required_resource))
+		if tn.owner_team == GameConfig.TEAM_NONE:
+			s_lbl.text = "Neutral — Claim: %d %s" % [tn.base_cost, res_label]
+			s_lbl.add_theme_color_override("font_color", Color(0.80, 0.83, 0.88))
+		elif tn.owner_team == local_team:
+			s_lbl.text = "%s (ALLIED) — +1 pt/s | Steal: %d %s" % [GameConfig.get_team_name(tn.owner_team), tn.base_cost * 2, res_label]
+			s_lbl.add_theme_color_override("font_color", t_col.lightened(0.35))
+		else:
+			s_lbl.text = "%s (ENEMY) — Steal: %d %s (2x)" % [GameConfig.get_team_name(tn.owner_team), tn.base_cost * 2, res_label]
+			s_lbl.add_theme_color_override("font_color", t_col.lightened(0.35))
 
 
 func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary) -> void:
@@ -688,6 +868,8 @@ func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary
 	for nid in t_nodes:
 		if _node_pills.has(nid):
 			_node_pills[nid].color = GameConfig.get_team_color(t_nodes[nid].owner_team)
+	if _map_panel != null:
+		_refresh_map_panel()
 
 
 func refresh_player(p: Player) -> void:
@@ -936,6 +1118,8 @@ func show_match_over(win_team: int, final_scores: Dictionary) -> void:
 	_craft_panel.visible = false
 	if _inv_panel:
 		_inv_panel.visible = false
+	if _map_panel:
+		_map_panel.visible = false
 	_end_panel.visible = true
 	if win_team == GameConfig.TEAM_NONE:
 		_end_title_lbl.text = "DRAW!"
