@@ -476,6 +476,14 @@ func _test_inventory_and_equipment() -> void:
 		_assert_eq(world.hud._resource_row.get_child_count(), 7, "Resources pouch displays 7 icon tiles")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 
+		_assert_true(world.hud._perf_panel != null, "HUD creates F3 performance overlay panel")
+		_assert_true(world.hud._perf_panel.visible, "Performance overlay starts visible on launch")
+		_assert_true(world.hud._perf_lbl.text.contains("FPS:"), "Performance overlay displays FPS readout")
+		world.hud.toggle_perf_overlay()
+		_assert_true(not world.hud._perf_panel.visible, "toggle_perf_overlay hides panel")
+		world.hud.toggle_perf_overlay()
+		_assert_true(world.hud._perf_panel.visible, "toggle_perf_overlay shows panel again")
+
 	world.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()

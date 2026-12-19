@@ -38,6 +38,9 @@ var _sfx_slider: HSlider
 var _sfx_pct_lbl: Label
 var _mus_slider: HSlider
 var _mus_pct_lbl: Label
+var _perf_panel: PanelContainer
+var _perf_lbl: Label
+var _perf_accum: float = 0.0
 
 
 func _ready() -> void:
@@ -57,14 +60,26 @@ func is_modal_open() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	if _world and _world.match_over:
-		return
-	if event is InputEventKey and event.pressed and not event.echo and event.is_action_pressed("toggle_inventory"):
-		if _inv_panel:
-			_toggle_modal(_inv_panel)
-			if _inv_panel.visible:
-				_rebuild_inventory_panel()
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F3 or event.physical_keycode == KEY_F3:
+			toggle_perf_overlay()
 			get_viewport().set_input_as_handled()
+			return
+		if _world and _world.match_over:
+			return
+		if event.is_action_pressed("toggle_inventory"):
+			if _inv_panel:
+				_toggle_modal(_inv_panel)
+				if _inv_panel.visible:
+					_rebuild_inventory_panel()
+				get_viewport().set_input_as_handled()
+
+
+func toggle_perf_overlay() -> void:
+	if _perf_panel:
+		_perf_panel.visible = not _perf_panel.visible
+		if _perf_panel.visible:
+			_refresh_perf_overlay()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -124,6 +139,27 @@ func _build_hud() -> void:
 	top_bar.offset_bottom = 62
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(top_bar)
+
+	# Top-Left Compact Performance Overlay (toggle with F3)
+	_perf_panel = PanelContainer.new()
+	_perf_panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_perf_panel.offset_left = 14
+	_perf_panel.offset_top = 10
+	_perf_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var perf_sb := StyleBoxFlat.new()
+	perf_sb.bg_color = Color(0.06, 0.07, 0.09, 0.78)
+	perf_sb.border_color = Color(0.32, 0.36, 0.42, 0.75)
+	perf_sb.set_border_width_all(1)
+	perf_sb.set_corner_radius_all(4)
+	perf_sb.set_content_margin_all(6)
+	_perf_panel.add_theme_stylebox_override("panel", perf_sb)
+	add_child(_perf_panel)
+
+	_perf_lbl = Label.new()
+	_perf_lbl.add_theme_font_size_override("font_size", 12)
+	_perf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perf_panel.add_child(_perf_lbl)
+	_refresh_perf_overlay()
 
 	var top_hb := HBoxContainer.new()
 	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -579,10 +615,34 @@ func _process(delta: float) -> void:
 		if _toast_timer <= 0.0:
 			_toast_lbl.text = ""
 
+	if _perf_panel and _perf_panel.visible:
+		_perf_accum += delta
+		if _perf_accum >= 0.25:
+			_perf_accum = 0.0
+			_refresh_perf_overlay()
+
 	if _world and _world.local_player:
 		var p := _world.local_player
 		_stam_bar.value = p.stamina
 		_update_context_prompt(p)
+
+
+func _refresh_perf_overlay() -> void:
+	if not _perf_lbl:
+		return
+	var fps: int = Engine.get_frames_per_second()
+	var frame_ms: float = Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	var draws: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	var tris: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var nodes: int = int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
+	var tris_str: String = ("%dk" % int(round(tris / 1000.0))) if tris >= 1000 else str(tris)
+	_perf_lbl.text = "FPS: %d (%.1fms) [F3]\nD:%d T:%s N:%d" % [fps, frame_ms, draws, tris_str, nodes]
+	if fps >= 55:
+		_perf_lbl.add_theme_color_override("font_color", Color(0.45, 0.95, 0.55))
+	elif fps >= 30:
+		_perf_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.35))
+	else:
+		_perf_lbl.add_theme_color_override("font_color", Color(0.98, 0.38, 0.35))
 
 
 func _update_context_prompt(p: Player) -> void:
