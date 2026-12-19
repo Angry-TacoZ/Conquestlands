@@ -2,7 +2,7 @@ extends StaticBody3D
 class_name ResourceNode
 
 const MODEL_PATHS := {
-	"wood": "res://assets/models/tree_node.glb",
+	"wood": "res://assets/models/cosmo_trees/pine_0.scn",
 	"bush": "res://assets/models/clutter_bush.glb",
 	"stone": "res://assets/models/stone_node.glb",
 	"copper": "res://assets/models/copper_node.glb",

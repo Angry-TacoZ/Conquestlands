@@ -1,6 +1,7 @@
 extends SceneTree
 
 const OUT_DIR: String = "res://assets/models/cosmo_trees"
+const WIND_DIR := Vector3(0.85, 0.0, 0.52)
 
 
 func _init() -> void:
@@ -13,29 +14,69 @@ func _init() -> void:
 	ProjectSettings.set_setting("cosmo_tree_gen/generator/lod2_ratio", 0.16)
 	ProjectSettings.set_setting("cosmo_tree_gen/generator/lod_end_distance", 0.0)
 
-	# Build 2 lightweight shared material variants reusing Cosmo's existing textures & shader
-	var bark_base: StandardMaterial3D = load("res://addons/cosmo_tree_gen/materials/bark.tres") as StandardMaterial3D
-	var bark_birch_path: String = OUT_DIR + "/bark_birch.tres"
-	var bark_birch: StandardMaterial3D = bark_base.duplicate() as StandardMaterial3D
-	bark_birch.albedo_color = Color(0.92, 0.90, 0.86)
-	var b_err := ResourceSaver.save(bark_birch, bark_birch_path)
-	if b_err != OK:
-		push_error("Failed saving %s: %s" % [bark_birch_path, error_string(b_err)])
-		quit(1)
-		return
-	var saved_bark_birch: Material = load(bark_birch_path) as Material
+	# 1. Shared crisp 512x512 PBR bark materials (replaces Cosmo's 128x128 nearest-neighbor bark)
+	var wood_bark_tex: Texture2D = load("res://assets/textures/wood_bark.png") as Texture2D
+	var wood_bark_nrm: Texture2D = load("res://assets/textures/wood_bark_normal.png") as Texture2D
+	var birch_bark_tex: Texture2D = load(OUT_DIR + "/bark_birch.png") as Texture2D
+	var autumn_leaf_tex: Texture2D = load(OUT_DIR + "/branchlet_autumn.png") as Texture2D
 
-	var leaves_base: ShaderMaterial = load("res://addons/cosmo_tree_gen/materials/leaves_01.tres") as ShaderMaterial
-	var leaves_autumn_path: String = OUT_DIR + "/leaves_autumn.tres"
-	var leaves_autumn: ShaderMaterial = leaves_base.duplicate() as ShaderMaterial
-	leaves_autumn.set_shader_parameter("albedo", Color(1.0, 0.62, 0.24, 1.0))
-	leaves_autumn.set_shader_parameter("backlight", Color(0.65, 0.35, 0.12))
-	var l_err := ResourceSaver.save(leaves_autumn, leaves_autumn_path)
-	if l_err != OK:
-		push_error("Failed saving %s: %s" % [leaves_autumn_path, error_string(l_err)])
+	var bark_woodland := StandardMaterial3D.new()
+	bark_woodland.albedo_texture = wood_bark_tex
+	bark_woodland.albedo_color = Color(0.92, 0.88, 0.82)
+	bark_woodland.normal_enabled = true
+	bark_woodland.normal_texture = wood_bark_nrm
+	bark_woodland.normal_scale = 0.85
+	bark_woodland.roughness = 0.90
+	bark_woodland.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var saved_bark_woodland := _save_and_load_mat(bark_woodland, OUT_DIR + "/bark_woodland.tres")
+	if saved_bark_woodland == null:
 		quit(1)
 		return
-	var saved_leaves_autumn: Material = load(leaves_autumn_path) as Material
+
+	var bark_birch := StandardMaterial3D.new()
+	bark_birch.albedo_texture = birch_bark_tex
+	bark_birch.normal_enabled = true
+	bark_birch.normal_texture = wood_bark_nrm
+	bark_birch.normal_scale = 0.45
+	bark_birch.roughness = 0.84
+	bark_birch.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var saved_bark_birch := _save_and_load_mat(bark_birch, OUT_DIR + "/bark_birch.tres")
+	if saved_bark_birch == null:
+		quit(1)
+		return
+
+	# 2. Shared wind-aligned foliage materials (matching grass gust wind direction)
+	var leaves_pine := (load("res://addons/cosmo_tree_gen/materials/leaves_06.tres") as ShaderMaterial).duplicate() as ShaderMaterial
+	leaves_pine.set_shader_parameter("wind_direction", WIND_DIR)
+	var saved_leaves_pine := _save_and_load_mat(leaves_pine, OUT_DIR + "/leaves_pine.tres")
+	if saved_leaves_pine == null:
+		quit(1)
+		return
+
+	var leaves_oak := (load("res://addons/cosmo_tree_gen/materials/leaves_01.tres") as ShaderMaterial).duplicate() as ShaderMaterial
+	leaves_oak.set_shader_parameter("wind_direction", WIND_DIR)
+	var saved_leaves_oak := _save_and_load_mat(leaves_oak, OUT_DIR + "/leaves_oak.tres")
+	if saved_leaves_oak == null:
+		quit(1)
+		return
+
+	var leaves_birch := (load("res://addons/cosmo_tree_gen/materials/leaves_04.tres") as ShaderMaterial).duplicate() as ShaderMaterial
+	leaves_birch.set_shader_parameter("wind_direction", WIND_DIR)
+	leaves_birch.set_shader_parameter("albedo", Color(1.06, 1.08, 0.92, 1.0))
+	var saved_leaves_birch := _save_and_load_mat(leaves_birch, OUT_DIR + "/leaves_birch.tres")
+	if saved_leaves_birch == null:
+		quit(1)
+		return
+
+	var leaves_autumn := (load("res://addons/cosmo_tree_gen/materials/leaves_01.tres") as ShaderMaterial).duplicate() as ShaderMaterial
+	leaves_autumn.set_shader_parameter("albedo_texture", autumn_leaf_tex)
+	leaves_autumn.set_shader_parameter("albedo", Color(1.0, 1.0, 1.0, 1.0))
+	leaves_autumn.set_shader_parameter("backlight", Color(0.85, 0.48, 0.14))
+	leaves_autumn.set_shader_parameter("wind_direction", WIND_DIR)
+	var saved_leaves_autumn := _save_and_load_mat(leaves_autumn, OUT_DIR + "/leaves_autumn.tres")
+	if saved_leaves_autumn == null:
+		quit(1)
+		return
 
 	var specs: Array[Dictionary] = [
 		{
@@ -45,8 +86,8 @@ func _init() -> void:
 			"h_min": 0.84,
 			"h_max": 1.05,
 			"sink_depth": 0.14,
-			"trunk_mat": null,
-			"foliage_mat": null,
+			"trunk_mat": saved_bark_woodland,
+			"foliage_mat": saved_leaves_pine,
 		},
 		{
 			"species": "oak",
@@ -55,8 +96,8 @@ func _init() -> void:
 			"h_min": 1.02,
 			"h_max": 1.24,
 			"sink_depth": 0.16,
-			"trunk_mat": null,
-			"foliage_mat": null,
+			"trunk_mat": saved_bark_woodland,
+			"foliage_mat": saved_leaves_oak,
 		},
 		{
 			"species": "birch",
@@ -66,7 +107,7 @@ func _init() -> void:
 			"h_max": 1.62,
 			"sink_depth": 0.14,
 			"trunk_mat": saved_bark_birch,
-			"foliage_mat": null,
+			"foliage_mat": saved_leaves_birch,
 		},
 		{
 			"species": "autumn",
@@ -75,12 +116,12 @@ func _init() -> void:
 			"h_min": 0.96,
 			"h_max": 1.18,
 			"sink_depth": 0.16,
-			"trunk_mat": null,
+			"trunk_mat": saved_bark_woodland,
 			"foliage_mat": saved_leaves_autumn,
 		},
 	]
 
-	print("=== COSMO TREE GEN BATCH EXPORT ===")
+	print("=== COSMO TREE GEN BATCH EXPORT (LOCKED MATERIALS) ===")
 	var total_saved: int = 0
 	for spec: Dictionary in specs:
 		var species: String = String(spec["species"])
@@ -120,11 +161,8 @@ func _init() -> void:
 
 			tree.generate_lod = true
 			tree.combine_trunk_and_foliage = true
-
-			if spec["trunk_mat"] != null:
-				tree.trunk_material = spec["trunk_mat"]
-			if spec["foliage_mat"] != null:
-				tree.foliage_material = spec["foliage_mat"]
+			tree.trunk_material = spec["trunk_mat"]
+			tree.foliage_material = spec["foliage_mat"]
 
 			tree.generate()
 			var gen_ms: float = (Time.get_ticks_usec() - t0) / 1000.0
@@ -171,6 +209,14 @@ func _init() -> void:
 
 	print("=== GENERATED %d COSMO TREE SCENES ===" % total_saved)
 	quit(0)
+
+
+func _save_and_load_mat(mat: Material, path: String) -> Material:
+	var err := ResourceSaver.save(mat, path)
+	if err != OK:
+		push_error("Failed saving %s: %s" % [path, error_string(err)])
+		return null
+	return load(path) as Material
 
 
 func _count_mesh_tris(m: Mesh) -> int:

@@ -323,6 +323,17 @@ func _test_wildlife_and_forest() -> void:
 					inst_sc.queue_free()
 		var bg_mmi := world.find_child("BackdropTrees_" + sp_name, true, false) as MultiMeshInstance3D
 		_assert_true(bg_mmi != null and bg_mmi.multimesh != null and bg_mmi.multimesh.instance_count > 0, "Backdrop MultiMesh exists and non-empty: BackdropTrees_" + sp_name)
+	for mat_path: String in [
+		"res://assets/models/cosmo_trees/bark_woodland.tres",
+		"res://assets/models/cosmo_trees/bark_birch.tres",
+		"res://assets/models/cosmo_trees/leaves_pine.tres",
+		"res://assets/models/cosmo_trees/leaves_oak.tres",
+		"res://assets/models/cosmo_trees/leaves_birch.tres",
+		"res://assets/models/cosmo_trees/leaves_autumn.tres",
+		"res://assets/models/cosmo_trees/bark_birch.png",
+		"res://assets/models/cosmo_trees/branchlet_autumn.png",
+	]:
+		_assert_true(ResourceLoader.exists(mat_path) and load(mat_path) != null, "Cosmo asset exists and loads: " + mat_path)
 	_assert_eq(trees_in_perimeter, 0, "No trees spawn inside any 14m territory node build perimeter")
 
 	# 2. Wildlife species counts & behavior rules
@@ -585,10 +596,6 @@ func _test_glb_models() -> void:
 		"animal_deer.glb",
 		"animal_bear.glb",
 		"smelter.glb",
-		"tree_node.glb",
-		"tree_oak.glb",
-		"tree_birch.glb",
-		"tree_autumn.glb",
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
