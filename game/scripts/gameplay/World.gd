@@ -123,7 +123,16 @@ func _build_environment_and_terrain() -> void:
 	env.glow_strength = 0.75
 	env.glow_bloom = 0.12
 	env.glow_hdr_threshold = 1.15
+	env.ssao_enabled = true
+	env.ssao_radius = 1.0
+	env.ssao_intensity = 1.65
+	env.ssao_power = 1.5
+	env.ssao_detail = 0.5
+	env.ssao_horizon = 0.06
+	env.ssao_sharpness = 0.98
+	env.ssao_light_affect = 0.15
 	var world_env := WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
 	world_env.environment = env
 	add_child(world_env)
 

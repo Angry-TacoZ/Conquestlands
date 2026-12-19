@@ -210,6 +210,9 @@ func _test_survival_tools_and_pickups() -> void:
 		_assert_true(p1.unlocked_techs.has("stone_tools"), "stone_tools remains unlocked after crafting Stone Axe")
 
 	_assert_true(world.ground_pickups.size() >= 32, "World spawns >= 32 ground stick/stone pickups")
+	_assert_eq(String(ProjectSettings.get_setting("rendering/renderer/rendering_method", "")), "forward_plus", "Project uses Forward+ renderer")
+	var world_env: WorldEnvironment = world.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	_assert_true(world_env != null and world_env.environment != null and world_env.environment.ssao_enabled, "WorldEnvironment enables real-time SSAO")
 	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
 	var grass_root: Node = world.find_child("GrassClutter", true, false)
 	var grass_chunk_count: int = 0
