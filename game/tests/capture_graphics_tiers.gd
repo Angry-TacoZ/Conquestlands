@@ -56,7 +56,7 @@ func _run() -> void:
 		var img := get_viewport().get_texture().get_image()
 		var p_out: String = out_dir.path_join(fname)
 		img.save_png(p_out)
-		print("[GFX_VISTA_%s] FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d grass=%d -> %s" % [
+		print("[GFX_VISTA_%s] FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d grass=%d vram=%.1fMB(tex=%.1f buf=%.1f) -> %s" % [
 			label,
 			float(m["fps"]),
 			float(m["avg_ms"]),
@@ -65,6 +65,9 @@ func _run() -> void:
 			int(m["draws"]),
 			int(m["prims"]),
 			grass_cnt,
+			float(m["vram_mb"]),
+			float(m["tex_mb"]),
+			float(m["buf_mb"]),
 			fname,
 		])
 
@@ -86,7 +89,7 @@ func _run() -> void:
 		world.force_refresh_clutter_around(Vector3(f_cam_x, f_cam_y, f_cam_z))
 		var mf: Dictionary = await PerfTestUtil.measure_steady_fps(get_tree(), 30, 60, 500000)
 		var f_grass_cnt: int = _sum_mmi(world.find_child("GrassClutter", true, false))
-		print("[GFX_FOREST_%s] FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d grass=%d" % [
+		print("[GFX_FOREST_%s] FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d grass=%d vram=%.1fMB(tex=%.1f buf=%.1f)" % [
 			label_f,
 			float(mf["fps"]),
 			float(mf["avg_ms"]),
@@ -95,6 +98,9 @@ func _run() -> void:
 			int(mf["draws"]),
 			int(mf["prims"]),
 			f_grass_cnt,
+			float(mf["vram_mb"]),
+			float(mf["tex_mb"]),
+			float(mf["buf_mb"]),
 		])
 
 	# Restore High preset and Vista camera pose for clean Graphics Settings modal screenshot

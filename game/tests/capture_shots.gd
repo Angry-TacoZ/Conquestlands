@@ -84,7 +84,7 @@ func _capture() -> void:
 	var ov_path := out_dir.path_join("%s_overview.png" % _prefix)
 	ov_img.save_png(ov_path)
 	var ov_m: Dictionary = await PerfTestUtil.measure_steady_fps(get_tree(), 15, 60, 500000)
-	print("[CAPTURE] Saved %s | steady FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d" % [
+	print("[CAPTURE] Saved %s | steady FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d vram=%.1fMB" % [
 		ov_path,
 		float(ov_m["fps"]),
 		float(ov_m["avg_ms"]),
@@ -92,6 +92,7 @@ func _capture() -> void:
 		int(ov_m["frames"]),
 		int(ov_m["draws"]),
 		int(ov_m["prims"]),
+		float(ov_m["vram_mb"]),
 	])
 
 	# Dense NE Appalachian forest interior view (1.7m eye height, nudged clear of trunks/saplings/shrubs)
@@ -117,7 +118,7 @@ func _capture() -> void:
 	var f_path := out_dir.path_join("%s_forest.png" % _prefix)
 	f_img.save_png(f_path)
 	var f_can: float = world.forest_ecosystem.sample_canopy(f_cam_x, f_cam_z) * 100.0 if world.forest_ecosystem != null else 0.0
-	print("[CAPTURE] Saved %s | canopy=%.1f%% steady FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d" % [
+	print("[CAPTURE] Saved %s | canopy=%.1f%% steady FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d vram=%.1fMB" % [
 		f_path,
 		f_can,
 		float(f_m["fps"]),
@@ -126,6 +127,7 @@ func _capture() -> void:
 		int(f_m["frames"]),
 		int(f_m["draws"]),
 		int(f_m["prims"]),
+		float(f_m["vram_mb"]),
 	])
 
 	# Upward canopy shot inside dense NE forest at 1.7m eye height

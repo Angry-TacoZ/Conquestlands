@@ -488,7 +488,7 @@ func _run_test() -> void:
 		var img := get_viewport().get_texture().get_image()
 		var p_out: String = out_dir.path_join(String(s["name"]))
 		img.save_png(p_out)
-		print("[SHOT] %s | cam_canopy=%.1f%% | FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draw_calls=%d prims=%d" % [
+		print("[SHOT] %s | cam_canopy=%.1f%% | FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draw_calls=%d prims=%d vram=%.1fMB" % [
 			String(s["name"]),
 			ecosystem.sample_canopy(sp.x, sp.z) * 100.0,
 			float(m["fps"]),
@@ -497,6 +497,7 @@ func _run_test() -> void:
 			int(m["frames"]),
 			int(m["draws"]),
 			int(m["prims"]),
+			float(m["vram_mb"]),
 		])
 
 	get_tree().quit(0)

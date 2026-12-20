@@ -44,8 +44,12 @@ static func measure_steady_fps(
 	var p95_idx: int = clampi(int(floor(float(sorted.size() - 1) * 0.95)), 0, sorted.size() - 1)
 	var p95_ms: float = float(sorted[p95_idx]) / 1000.0
 
+	const MIB: float = 1048576.0
 	var draws: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	var prims: int = int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+	var vram_mb: float = float(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) / MIB
+	var tex_mb: float = float(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)) / MIB
+	var buf_mb: float = float(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)) / MIB
 
 	return {
 		"fps": fps,
@@ -54,4 +58,7 @@ static func measure_steady_fps(
 		"frames": deltas.size(),
 		"draws": draws,
 		"prims": prims,
+		"vram_mb": vram_mb,
+		"tex_mb": tex_mb,
+		"buf_mb": buf_mb,
 	}

@@ -14,7 +14,8 @@ Performance benchmark log for **Conquestlands** (`Forward+` Vulkan renderer). Al
 - **Warmup & sampling window:**
   - `30` warmup frames after preset/biome changes (`15` on overview camera moves, `10` on standalone forest test shots).
   - Timed loop runs until **at least `60` frames and `500 ms`** have elapsed (capped at `2000 ms`).
-  - Reports average FPS, average frame time (`Avg ms`), 95th-percentile frame time (`P95 ms`), sampled frame count (`n`), draw calls, primitives, and active grass instances.
+  - Reports average FPS, average frame time (`Avg ms`), 95th-percentile frame time (`P95 ms`), sampled frame count (`n`), draw calls, primitives, active grass instances, and Godot engine-reported VRAM (`RENDER_VIDEO_MEM_USED`, `RENDER_TEXTURE_MEM_USED`, `RENDER_BUFFER_MEM_USED` in MiB).
+  - Windows WDDM process **Dedicated GPU Memory** is sampled externally via `Get-Counter "\GPU Process Memory(pid_<id>_*)\Dedicated Usage"` on the direct Godot `win64.exe` process every `400 ms` (includes Vulkan allocator pools, swapchain, MSAA/SSAO/SSIL render targets, and shadow atlas).
 - **Metrics notes:** `P95 ms` captures occasional frame spikes within the 500 ms window (such as background GPU/OS scheduling or scene transitions), so compare `Avg ms` and draw/primitive counts alongside `P95 ms` when evaluating single-run deltas.
 
 ### Reproduction Commands
@@ -107,6 +108,24 @@ Includes 2 player rigs and full scene capture state.
 | **Full clutter refresh** | `714.8` | Full streaming window rebuild around camera |
 | **Single clutter chunk step** | `77.8` | One `32 m` chunk boundary step |
 
+### 6. VRAM Usage (`1280×720`, `Forward+` Vulkan, `capture_graphics_tiers.tscn`)
+
+Godot's engine-reported allocations reflect exact texture/buffer/total resource usage, while Windows WDDM Dedicated GPU Memory reflects total process VRAM including Vulkan driver/VMA block allocations (`256 MiB` slabs), swapchain, MSAA/SSAO/SSIL render targets, and directional shadow atlases.
+
+| Scene | Tier | Engine Total (MiB) | Textures (MiB) | Buffers (MiB) | % of 24,564 MiB |
+|---|---|---:|---:|---:|---:|
+| **Open Scenic Vista** | Low | `375.2` | `270.7` | `35.8` | 1.5% |
+| **Open Scenic Vista** | Medium | `413.9` | `308.5` | `36.7` | 1.7% |
+| **Open Scenic Vista** | High | `472.7` | `366.2` | `37.8` | 1.9% |
+| **Dense Forest Interior** | Low | `374.7` | `270.7` | `35.4` | 1.5% |
+| **Dense Forest Interior** | Medium | `413.1` | `308.5` | `35.9` | 1.7% |
+| **Dense Forest Interior** | High | `471.5` | `366.2` | `36.6` | 1.9% |
+
+- **Windows WDDM Dedicated GPU Memory** (`win64.exe`, 17 samples @ `400 ms` across Low -> Medium -> High sweep):
+  - **Steady average** (last 65%, `n=12`): **`706.7 MiB`** (`2.9%` of RTX 4090 VRAM)
+  - **Peak (High preset):** **`933.6 MiB`** (`3.8%` of RTX 4090 VRAM)
+  - **Range across full run:** `149.9 MiB` (boot) -> `675.6–677.7 MiB` (Low/Medium plateau) -> `933.6 MiB` (High plateau)
+
 ### Notable Observations & Limits
 - **Open Vista scaling is steep:** `Low` is **3.96× faster** than `High` (`585.8` vs `147.8` FPS) and `Medium` is **1.92× faster** (`283.4` vs `147.8` FPS).
 - **Dense Forest scaling is moderate on RTX 4090:** Average FPS scales `1.38×` (`326.4` vs `235.9` FPS) even though `Low` cuts primitives by **93%** (`319k` vs `4.59M`). The `P95 ms` tail in `capture_graphics_tiers.tscn` (`8.44–14.31 ms`) is noticeably noisier than the isolated `forest_test_area.tscn` (`2.60–4.38 ms`), indicating occasional full-world CPU/frame-time spikes worth investigating alongside lower-end GPU testing.
@@ -134,12 +153,12 @@ Copy and fill out this section when logging a new hardware test or optimization 
 - **Environment:** Godot `<ver>` | GPU `<model>` | CPU `<model>` | RAM `<GB>` | OS `<os>` | Resolution `<WxH>`
 - **Mode verified:** `vsync=0 max_fps=0`
 
-| Scene / View | Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| Vista | Low | | | | | | | |
-| Vista | Medium | | | | | | | |
-| Vista | High | | | | | | | |
-| Forest | Low | | | | | | | |
-| Forest | Medium | | | | | | | |
-| Forest | High | | | | | | | |
+| Scene / View | Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass | VRAM (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Vista | Low | | | | | | | | |
+| Vista | Medium | | | | | | | | |
+| Vista | High | | | | | | | | |
+| Forest | Low | | | | | | | | |
+| Forest | Medium | | | | | | | | |
+| Forest | High | | | | | | | | |
 ```
