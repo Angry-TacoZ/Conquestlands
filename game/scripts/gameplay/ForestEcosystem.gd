@@ -684,7 +684,13 @@ func _compute_telemetry(clearing_centers: Array) -> void:
 
 
 func sample_canopy(wx: float, wz: float) -> float:
-	return _sample_grid(canopy_map, wx, wz)
+	var dx: float = maxf(0.0, maxf(bounds_min.x - wx, wx - bounds_max.x))
+	var dz: float = maxf(0.0, maxf(bounds_min.y - wz, wz - bounds_max.y))
+	var out_d: float = maxf(dx, dz)
+	if out_d >= 6.0:
+		return 0.0
+	var base_c: float = _sample_grid(canopy_map, wx, wz)
+	return base_c * (1.0 - out_d / 6.0) if out_d > 0.0 else base_c
 
 
 func sample_sunlight(wx: float, wz: float) -> float:

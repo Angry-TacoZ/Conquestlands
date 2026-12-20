@@ -1050,6 +1050,23 @@ func _test_graphics_settings() -> void:
 	_assert_true(low_chunks == 25 and med_chunks == 49 and high_chunks == 81, "Clutter active chunks scale by draw distance (25 / 49 / 81, actual=%d/%d/%d)" % [low_chunks, med_chunks, high_chunks])
 	_assert_true(low_grass < med_grass and med_grass < high_grass, "Total streamed grass scales by distance Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])
 
+	# Verify grass & clutter extend smoothly beyond +-500m playable border across the outer visual hills
+	_assert_true(not world._is_clutter_excluded(Vector3(-540.0, 18.0, 50.0), false), "Clutter allowed beyond +-500m playable border on outer visual hills")
+	_assert_true(world._is_clutter_excluded(Vector3(-638.0, 18.0, 50.0), false), "Clutter still bounded inside Terrain3D +-640m edge")
+	_assert_true(absf(world.forest_ecosystem.sample_canopy(-540.0, 50.0)) < 0.001, "Canopy fades to 0.0 on open hills outside forest map bounds")
+	var border_pos := Vector3(-495.0, world.get_terrain_height(-495.0, 50.0) + 1.5, 50.0)
+	if world.local_player != null:
+		world.local_player.global_position = border_pos
+	world.force_refresh_clutter_around(border_pos)
+	await get_tree().process_frame
+	var outer_border_grass: int = 0
+	for c_coord in world._chunk_slot_by_coord.keys():
+		var cv: Vector2i = c_coord
+		if float(cv.x) * World.CLUTTER_CHUNK_SIZE < -500.0:
+			var sl: int = int(world._chunk_slot_by_coord[cv])
+			outer_border_grass += world._grass_chunks[sl].multimesh.instance_count
+	_assert_true(outer_border_grass > 0, "Outer border chunks beyond x=-500m populate real grass instances (actual=%d)" % outer_border_grass)
+
 	world.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()

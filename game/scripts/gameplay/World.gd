@@ -14,6 +14,7 @@ const SKY_SHADER := preload("res://assets/shaders/sky_clouds.gdshader")
 
 const CLUTTER_CHUNK_SIZE: float = 32.0
 const CLUTTER_GRID_RADIUS: int = 4 # 9x9 = 81 active chunks around camera (288m x 288m, +-144m)
+const TERRAIN_VISUAL_HALF_EXTENT: float = 634.0 # Visual Terrain3D skirt ([-640..+640] minus 6m safety margin)
 
 var terrain: Terrain3D = null
 var forest_ecosystem: ForestEcosystem = null
@@ -555,11 +556,13 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 
 
 func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
-	if absf(pos.x) > GameConfig.ARENA_HALF_EXTENT - 4.0 or absf(pos.z) > GameConfig.ARENA_HALF_EXTENT - 4.0:
+	if absf(pos.x) > TERRAIN_VISUAL_HALF_EXTENT or absf(pos.z) > TERRAIN_VISUAL_HALF_EXTENT:
 		return true
-	# Exclude river channel and wet lower banks (sloped watershed)
+	# Exclude river channel, wet lower banks, and high bare alpine rock peaks (sloped watershed)
 	var h: float = get_terrain_height(pos.x, pos.z)
 	if h < TerrainMath.get_water_level(pos.x, pos.z) + 0.65:
+		return true
+	if h > 42.0:
 		return true
 	# Exclude team spawn camps
 	if Vector2(pos.x + GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < 9.5 or Vector2(pos.x - GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < 9.5:
@@ -793,10 +796,10 @@ func _build_horizon_grass_layer() -> void:
 	add_child(_horizon_grass_root)
 
 	var far_mesh := _build_far_grass_mesh()
-	var grid_n: int = 16
-	var world_min: float = -495.0
-	var world_span: float = 990.0
-	var cell_sz: float = world_span / float(grid_n) # 61.875m
+	var grid_n: int = 20
+	var world_min: float = -TERRAIN_VISUAL_HALF_EXTENT
+	var world_span: float = TERRAIN_VISUAL_HALF_EXTENT * 2.0
+	var cell_sz: float = world_span / float(grid_n) # 63.4m
 
 	for gz in range(grid_n):
 		for gx in range(grid_n):
