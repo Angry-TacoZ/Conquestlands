@@ -80,15 +80,24 @@ func _capture() -> void:
 	var ov_img := get_viewport().get_texture().get_image()
 	var ov_path := out_dir.path_join("%s_overview.png" % _prefix)
 	ov_img.save_png(ov_path)
-	print("[CAPTURE] Saved ", ov_path)
+	var ov_t0: int = Time.get_ticks_usec()
+	for _i in range(15):
+		await get_tree().process_frame
+	var ov_ms: float = float(Time.get_ticks_usec() - ov_t0) / (1000.0 * 15.0)
+	print("[CAPTURE] Saved %s | steady FPS=%.1f (%.2fms) draws=%d prims=%d" % [
+		ov_path, 1000.0 / maxf(ov_ms, 0.01), ov_ms,
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	])
 
-	# Dense NE mixed forest interior view (canopy-to-canopy mixed forest feel)
-	var f_cam_x: float = 135.0
-	var f_cam_z: float = -175.0
-	var f_cam_y: float = world.get_terrain_height(f_cam_x, f_cam_z) + 2.2
-	var f_tgt_x: float = 175.0
-	var f_tgt_z: float = -225.0
-	var f_tgt_y: float = world.get_terrain_height(f_tgt_x, f_tgt_z) + 4.0
+	# Dense NE Appalachian forest interior view (1.7m eye height, nudged clear of trunks/saplings/shrubs)
+	var f_pt: Vector2 = _nudge_clear_of_forest(world.forest_ecosystem, Vector2(135.0, -175.0), 2.3)
+	var f_cam_x: float = f_pt.x
+	var f_cam_z: float = f_pt.y
+	var f_cam_y: float = world.get_terrain_height(f_cam_x, f_cam_z) + 1.7
+	var f_tgt_x: float = f_cam_x + 28.0
+	var f_tgt_z: float = f_cam_z - 36.0
+	var f_tgt_y: float = world.get_terrain_height(f_tgt_x, f_tgt_z) + 2.2
 	var f_cam := Camera3D.new()
 	f_cam.fov = 68.0
 	f_cam.far = 1400.0
@@ -98,13 +107,46 @@ func _capture() -> void:
 	f_cam.current = true
 	world.force_refresh_clutter_around(Vector3(f_cam_x, f_cam_y, f_cam_z))
 
-	for _i in range(6):
+	for _i in range(30):
 		await get_tree().process_frame
+	var f_t0: int = Time.get_ticks_usec()
+	for _i in range(15):
+		await get_tree().process_frame
+	var f_ms: float = float(Time.get_ticks_usec() - f_t0) / (1000.0 * 15.0)
 
 	var f_img := get_viewport().get_texture().get_image()
 	var f_path := out_dir.path_join("%s_forest.png" % _prefix)
 	f_img.save_png(f_path)
-	print("[CAPTURE] Saved ", f_path)
+	var f_can: float = world.forest_ecosystem.sample_canopy(f_cam_x, f_cam_z) * 100.0 if world.forest_ecosystem != null else 0.0
+	print("[CAPTURE] Saved %s | canopy=%.1f%% steady FPS=%.1f (%.2fms) draws=%d prims=%d" % [
+		f_path, f_can, 1000.0 / maxf(f_ms, 0.01), f_ms,
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
+		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	])
+
+	# Upward canopy shot inside dense NE forest at 1.7m eye height
+	f_cam.look_at(Vector3(f_cam_x + 0.5, f_cam_y + 18.0, f_cam_z - 1.5), Vector3.UP)
+	for _i in range(6):
+		await get_tree().process_frame
+	var fu_img := get_viewport().get_texture().get_image()
+	var fu_path := out_dir.path_join("%s_forest_upward.png" % _prefix)
+	fu_img.save_png(fu_path)
+	print("[CAPTURE] Saved ", fu_path)
+
+	# Forest edge view from sunlit open meadow looking into the dark NE Appalachian forest wall
+	var fe_pt: Vector2 = _nudge_clear_of_forest(world.forest_ecosystem, Vector2(6.0, -76.0), 3.5)
+	var fe_x: float = fe_pt.x
+	var fe_z: float = fe_pt.y
+	var fe_y: float = world.get_terrain_height(fe_x, fe_z) + 1.7
+	f_cam.global_position = Vector3(fe_x, fe_y, fe_z)
+	f_cam.look_at(Vector3(105.0, world.get_terrain_height(105.0, -180.0) + 9.0, -180.0), Vector3.UP)
+	world.force_refresh_clutter_around(Vector3(fe_x, fe_y, fe_z))
+	for _i in range(6):
+		await get_tree().process_frame
+	var fe_img := get_viewport().get_texture().get_image()
+	var fe_path := out_dir.path_join("%s_forest_edge.png" % _prefix)
+	fe_img.save_png(fe_path)
+	print("[CAPTURE] Saved ", fe_path)
 
 	# Close-up wildlife & forest shot: stage 2 rabbits (crouch + mid-air hop) and 2 deer (walk stride + gallop bound)
 	var deer_list: Array[Animal] = []
@@ -218,3 +260,42 @@ func _capture() -> void:
 	world.queue_free()
 	await get_tree().process_frame
 	get_tree().quit(0)
+
+
+func _nudge_clear_of_forest(eco: ForestEcosystem, target: Vector2, min_d: float = 2.3) -> Vector2:
+	if eco == null:
+		return target
+	var p: Vector2 = target
+	for _iter in range(6):
+		var moved: bool = false
+		for rec: Dictionary in eco.layer1_trees:
+			var tp := Vector2((rec["pos"] as Vector3).x, (rec["pos"] as Vector3).z)
+			var d: float = p.distance_to(tp)
+			if d < min_d:
+				var dir: Vector2 = (p - tp).normalized() if d > 0.01 else Vector2(1.0, 0.0)
+				p = tp + dir * (min_d + 0.25)
+				moved = true
+		for rec: Dictionary in eco.layer2_trees:
+			var tp := Vector2((rec["pos"] as Vector3).x, (rec["pos"] as Vector3).z)
+			var d: float = p.distance_to(tp)
+			if d < min_d * 0.85:
+				var dir: Vector2 = (p - tp).normalized() if d > 0.01 else Vector2(0.0, 1.0)
+				p = tp + dir * (min_d * 0.85 + 0.20)
+				moved = true
+		for rec: Dictionary in eco.layer3_saplings:
+			var tp := Vector2((rec["pos"] as Vector3).x, (rec["pos"] as Vector3).z)
+			var d: float = p.distance_to(tp)
+			if d < 1.9:
+				var dir: Vector2 = (p - tp).normalized() if d > 0.01 else Vector2(-1.0, 0.0)
+				p = tp + dir * 2.2
+				moved = true
+		for rec: Dictionary in eco.layer4_shrubs:
+			var tp := Vector2((rec["pos"] as Vector3).x, (rec["pos"] as Vector3).z)
+			var d: float = p.distance_to(tp)
+			if d < 2.2:
+				var dir: Vector2 = (p - tp).normalized() if d > 0.01 else Vector2(0.0, -1.0)
+				p = tp + dir * 2.5
+				moved = true
+		if not moved:
+			break
+	return p

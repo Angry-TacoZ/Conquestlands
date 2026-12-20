@@ -4,10 +4,10 @@
 [ext_resource type="Texture2D" path="res://assets/textures/wood_bark_normal.png" id="2_yhxgj"]
 
 [resource]
-albedo_color = Color(0.92, 0.88, 0.82, 1)
+albedo_color = Color(0.68, 0.62, 0.56, 1)
 albedo_texture = ExtResource("1_h0v1s")
-roughness = 0.9
+roughness = 0.92
 normal_enabled = true
-normal_scale = 0.85
+normal_scale = 0.9
 normal_texture = ExtResource("2_yhxgj")
 texture_filter = 5

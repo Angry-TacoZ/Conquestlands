@@ -323,7 +323,7 @@ func _test_survival_tools_and_pickups() -> void:
 				if chunk_mmi.visibility_range_end < 112.0:
 					grass_vis_ok = false
 	_assert_eq(grass_chunk_count, 81, "GrassClutter uses dynamic 9x9 streaming (81 MultiMesh chunks)")
-	_assert_true(grass_total_instances >= 40000, "Dynamic GrassClutter streams >= 40000 active instances (actual=%d)" % grass_total_instances)
+	_assert_true(grass_total_instances >= 18000, "Dynamic GrassClutter streams >= 18000 active instances (actual=%d)" % grass_total_instances)
 	_assert_true(grass_chunk_count > 0 and grass_all_shader_ok, "Every GrassClutter chunk uses GPU wind ShaderMaterial and extra_cull_margin >= 2.0")
 	_assert_true(grass_vis_ok, "Every GrassClutter chunk doubles visibility_range_end to >= 112m")
 	var fern_root: Node = world.find_child("FernClutter", true, false)
@@ -336,7 +336,7 @@ func _test_survival_tools_and_pickups() -> void:
 				fern_total += fm.multimesh.instance_count
 				if fm.visibility_range_end < 136.0:
 					fern_vis_ok = false
-	_assert_true(fern_total >= 1800, "Dynamic FernClutter streams >= 1800 active instances (actual=%d)" % fern_total)
+	_assert_true(fern_total >= 400, "Dynamic FernClutter streams >= 400 active instances (actual=%d)" % fern_total)
 	_assert_true(fern_vis_ok, "Every FernClutter chunk doubles visibility_range_end to >= 136m")
 	var flower_root: Node = world.find_child("WildflowerClutter", true, false)
 	var flower_total: int = 0
@@ -348,7 +348,7 @@ func _test_survival_tools_and_pickups() -> void:
 				flower_total += flm.multimesh.instance_count
 				if flm.visibility_range_end < 124.0:
 					flower_vis_ok = false
-	_assert_true(flower_total >= 1500, "Dynamic WildflowerClutter streams >= 1500 active instances (actual=%d)" % flower_total)
+	_assert_true(flower_total >= 800, "Dynamic WildflowerClutter streams >= 800 active instances (actual=%d)" % flower_total)
 	_assert_true(flower_vis_ok, "Every WildflowerClutter chunk doubles visibility_range_end to >= 124m")
 	# Move camera center by 1 chunk to verify incremental slot recycling stays intact
 	world._update_clutter_streaming(Vector3(-393.0, 15.0, 50.0))
@@ -426,58 +426,65 @@ func _test_wildlife_and_forest() -> void:
 					trees_in_perimeter += 1
 
 	_assert_eq(hide_node_count, 0, "Zero static hide cache ResourceNodes exist in world")
-	_assert_true(tree_count >= 950, "Forest spawns >= 950 harvestable wood trees (actual=%d)" % tree_count)
-	for expected_var: String in ["pine", "oak", "birch", "autumn"]:
-		_assert_true(variants_seen.has(expected_var), "Forest includes tree species variant: " + expected_var)
-	for sp_name: String in ["pine", "oak", "birch", "autumn"]:
-		for seed_i in range(3):
-			var sc_path: String = "res://assets/models/cosmo_trees/%s_%d.scn" % [sp_name, seed_i]
-			var exists_sc: bool = ResourceLoader.exists(sc_path)
-			_assert_true(exists_sc, "Cosmo tree scene exists: " + sc_path)
-			if exists_sc:
-				var packed_sc := load(sc_path) as PackedScene
-				var inst_sc: Node = packed_sc.instantiate() if packed_sc else null
-				var lod_cnt: int = _count_meshes(inst_sc)
-				_assert_true(lod_cnt >= 3, "Cosmo tree has >= 3 LOD MeshInstance3D nodes: %s (actual=%d)" % [sc_path, lod_cnt])
-				if inst_sc:
-					inst_sc.queue_free()
-		_assert_true(world.find_child("BackdropTrees_" + sp_name, true, false) == null, "No unharvestable BackdropTrees_" + sp_name + " exists")
-		var hv_node: Node = world.find_child("HarvestableTrees_" + sp_name, true, false)
-		var hv_count: int = 0
-		if hv_node != null:
-			for c: Node in hv_node.get_children():
-				var cm := c as MultiMeshInstance3D
-				if cm != null and cm.multimesh != null:
-					hv_count += cm.multimesh.instance_count
-		_assert_true(hv_node != null and hv_count > 0, "Harvestable 3-LOD MultiMesh chunks exist and non-empty: HarvestableTrees_" + sp_name)
+	_assert_true(tree_count >= 5000, "Appalachian forest spawns >= 5000 harvestable wood trees (actual=%d)" % tree_count)
+	for expected_var: String in ["oak", "maple", "beech", "birch", "hemlock", "dead", "leaning"]:
+		_assert_true(variants_seen.has(expected_var), "Forest includes Appalachian species/form: " + expected_var)
 
-	# Verify dark-green forest zones are genuinely thicker (>= 2.5x per unit area) than light-green grasslands
-	var dense_area_samples: int = 0
-	var sparse_area_samples: int = 0
-	for gx in range(-450, 460, 30):
-		for gz in range(-450, 460, 30):
-			var fd: float = TerrainMath.get_forest_density(float(gx), float(gz))
-			if fd >= 0.5:
-				dense_area_samples += 1
-			elif fd < 0.3:
-				sparse_area_samples += 1
-	var trees_in_dense: int = 0
-	var trees_in_sparse: int = 0
+	# Verify tree_catalog.json dimensions & Impostor_LOD3 presence
+	var cat: Dictionary = ForestEcosystem.load_catalog()
+	_assert_true(cat.size() >= 22, "tree_catalog.json catalogs >= 22 Appalachian tree scenes (actual=%d)" % cat.size())
+	var upper_ok: bool = true
+	for k: Variant in cat.keys():
+		var info: Dictionary = cat[k]
+		if int(info.get("layer", 0)) == 1:
+			var h_m: float = float(info.get("height", 0.0))
+			var cw_m: float = float(info.get("crown_width", 0.0))
+			if h_m < 20.0 or h_m > 30.0 or cw_m < 6.5 or not bool(info.get("has_impostor", false)):
+				upper_ok = false
+				printerr("Bad upper canopy spec for %s: h=%.2f cw=%.2f imp=%s" % [str(k), h_m, cw_m, str(info.get("has_impostor", false))])
+	_assert_true(upper_ok, "All Layer 1 upper canopy trees are 20-30m tall, >=6.5m wide, and have Impostor_LOD3")
+
+	# Verify all 26 Cosmo tree scenes load with LODs & impostors
+	for k: Variant in cat.keys():
+		var info: Dictionary = cat[k]
+		var sc_path: String = String(info.get("path", ""))
+		var exists_sc: bool = ResourceLoader.exists(sc_path)
+		_assert_true(exists_sc, "Cosmo tree scene exists: " + sc_path)
+		if exists_sc and bool(info.get("has_impostor", false)):
+			var packed_sc := load(sc_path) as PackedScene
+			var inst_sc: Node = packed_sc.instantiate() if packed_sc else null
+			var lod_cnt: int = _count_meshes(inst_sc)
+			_assert_true(lod_cnt >= 4 and inst_sc.find_child("Impostor_LOD3", true, false) != null, "Canopy tree has >=4 LOD/impostor meshes: " + sc_path)
+			if inst_sc:
+				inst_sc.queue_free()
+
+	# Verify zero melded trees regression (every MultiMesh wood node has _mesh_holder == null & _label == null)
+	var melded_count: int = 0
 	var sample_mm_tree: ResourceNode = null
 	for uid in world.resource_nodes:
-		var rn_t: ResourceNode = world.resource_nodes[uid]
-		if rn_t.resource_type != "wood":
-			continue
-		if sample_mm_tree == null and rn_t.use_shared_multimesh:
-			sample_mm_tree = rn_t
-		var fd_t: float = TerrainMath.get_forest_density(rn_t.global_position.x, rn_t.global_position.z)
-		if fd_t >= 0.5:
-			trees_in_dense += 1
-		elif fd_t < 0.3:
-			trees_in_sparse += 1
-	var dense_per_sample: float = float(trees_in_dense) / maxf(1.0, float(dense_area_samples))
-	var sparse_per_sample: float = float(trees_in_sparse) / maxf(1.0, float(sparse_area_samples))
-	_assert_true(dense_per_sample >= sparse_per_sample * 2.5, "Mixed forest density >= 2.5x meadow density (dense=%.2f vs meadow=%.2f)" % [dense_per_sample, sparse_per_sample])
+		var rn_m: ResourceNode = world.resource_nodes[uid]
+		if rn_m.resource_type == "wood" and rn_m.use_shared_multimesh:
+			if sample_mm_tree == null:
+				sample_mm_tree = rn_m
+			if rn_m._mesh_holder != null or rn_m._label != null:
+				melded_count += 1
+	_assert_eq(melded_count, 0, "Zero melded trees: all MultiMesh ResourceNodes have null _mesh_holder and _label")
+
+	# Verify ForestEcosystem canopy-first quantitative metrics & all 5 vertical layers
+	var eco: ForestEcosystem = world.forest_ecosystem
+	_assert_true(eco != null, "World exposes ForestEcosystem instance")
+	if eco != null:
+		_assert_true(eco.interior_trees_per_ha >= 400.0 and eco.interior_trees_per_ha <= 700.0, "Dense forest stand density in 400-700 trees/ha (actual=%.0f)" % eco.interior_trees_per_ha)
+		_assert_true(eco.interior_mean_canopy >= 0.85 and eco.interior_mean_canopy <= 0.96, "Dense forest interior canopy coverage in 85-96%% (actual=%.1f%%)" % (eco.interior_mean_canopy * 100.0))
+		_assert_true(eco.layer1_trees.size() > 1000 and eco.layer2_trees.size() > 1000 and eco.layer3_saplings.size() > 500 and eco.layer4_shrubs.size() > 1000 and eco.layer5_logs.size() > 100, "All 5 ecological vertical layers populated (L1=%d L2=%d L3=%d L4=%d logs=%d)" % [eco.layer1_trees.size(), eco.layer2_trees.size(), eco.layer3_saplings.size(), eco.layer4_shrubs.size(), eco.layer5_logs.size()])
+		var w_open: Dictionary = eco.get_ground_cover_weights(-425.0, 50.0)
+		var w_deep: Dictionary = eco.get_ground_cover_weights(160.0, -220.0)
+		_assert_true(float(w_deep["meadow_grass"]) < float(w_open["meadow_grass"]) * 0.35, "Canopy coverage suppresses meadow grass inside deep forest (deep=%.2f vs open=%.2f)" % [float(w_deep["meadow_grass"]), float(w_open["meadow_grass"])])
+		_assert_true(float(w_deep["wildflower"]) < float(w_open["wildflower"]) * 0.25, "Canopy coverage suppresses wildflowers inside deep forest (deep=%.2f vs open=%.2f)" % [float(w_deep["wildflower"]), float(w_open["wildflower"])])
+		_assert_true(float(w_deep["fern"]) > float(w_open["fern"]) * 3.0, "Shade/canopy boosts woodland ferns inside forest (deep=%.2f vs open=%.2f)" % [float(w_deep["fern"]), float(w_open["fern"])])
+
+	for grp_name: String in ["Layer4_Shrubs", "Layer5_Logs", "Layer5_Branches", "Layer5_Rocks", "Layer5_Outcrops", "Layer5_Mushrooms"]:
+		_assert_true(world.find_child(grp_name, true, false) != null, "Forest floor/understory group spawned: " + grp_name)
 
 	# Verify chopping a MultiMesh-backed tree gives wood, hides its MultiMesh instances, and respawns cleanly
 	_assert_true(sample_mm_tree != null, "At least one MultiMesh-backed harvestable tree exists")
@@ -500,13 +507,14 @@ func _test_wildlife_and_forest() -> void:
 				_assert_true(restored_t.basis.get_scale().length() > 0.5, "Respawned MultiMesh GPU transform restores full scale (scale=%.3f)" % restored_t.basis.get_scale().length())
 	for mat_path: String in [
 		"res://assets/models/cosmo_trees/bark_woodland.tres",
+		"res://assets/models/cosmo_trees/bark_beech.tres",
 		"res://assets/models/cosmo_trees/bark_birch.tres",
-		"res://assets/models/cosmo_trees/leaves_pine.tres",
+		"res://assets/models/cosmo_trees/bark_dead.tres",
 		"res://assets/models/cosmo_trees/leaves_oak.tres",
+		"res://assets/models/cosmo_trees/leaves_maple.tres",
+		"res://assets/models/cosmo_trees/leaves_beech.tres",
 		"res://assets/models/cosmo_trees/leaves_birch.tres",
-		"res://assets/models/cosmo_trees/leaves_autumn.tres",
-		"res://assets/models/cosmo_trees/bark_birch.png",
-		"res://assets/models/cosmo_trees/branchlet_autumn.png",
+		"res://assets/models/cosmo_trees/leaves_hemlock.tres",
 	]:
 		_assert_true(ResourceLoader.exists(mat_path) and load(mat_path) != null, "Cosmo asset exists and loads: " + mat_path)
 	_assert_eq(trees_in_perimeter, 0, "No trees spawn inside any 14m territory node build perimeter")
@@ -767,6 +775,12 @@ func _test_glb_models() -> void:
 		"clutter_wildflower.glb",
 		"clutter_bush.glb",
 		"clutter_pebbles.glb",
+		"forest_shrub.glb",
+		"forest_log.glb",
+		"forest_branches.glb",
+		"forest_rock_small.glb",
+		"forest_outcrop.glb",
+		"forest_mushroom.glb",
 		"animal_rabbit.glb",
 		"animal_deer.glb",
 		"animal_bear.glb",

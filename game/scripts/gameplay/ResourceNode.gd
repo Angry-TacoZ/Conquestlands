@@ -2,7 +2,7 @@ extends StaticBody3D
 class_name ResourceNode
 
 const MODEL_PATHS := {
-	"wood": "res://assets/models/cosmo_trees/pine_0.scn",
+	"wood": "res://assets/models/cosmo_trees/oak_upper_0.scn",
 	"bush": "res://assets/models/clutter_bush.glb",
 	"stone": "res://assets/models/stone_node.glb",
 	"copper": "res://assets/models/copper_node.glb",
@@ -10,34 +10,62 @@ const MODEL_PATHS := {
 }
 
 const TREE_VARIANTS := {
-	"pine": [
-		"res://assets/models/cosmo_trees/pine_0.scn",
-		"res://assets/models/cosmo_trees/pine_1.scn",
-		"res://assets/models/cosmo_trees/pine_2.scn",
-	],
 	"oak": [
-		"res://assets/models/cosmo_trees/oak_0.scn",
-		"res://assets/models/cosmo_trees/oak_1.scn",
-		"res://assets/models/cosmo_trees/oak_2.scn",
+		"res://assets/models/cosmo_trees/oak_upper_0.scn",
+		"res://assets/models/cosmo_trees/oak_upper_1.scn",
+		"res://assets/models/cosmo_trees/oak_upper_2.scn",
+		"res://assets/models/cosmo_trees/oak_mid_0.scn",
+	],
+	"maple": [
+		"res://assets/models/cosmo_trees/maple_upper_0.scn",
+		"res://assets/models/cosmo_trees/maple_upper_1.scn",
+		"res://assets/models/cosmo_trees/maple_upper_2.scn",
+		"res://assets/models/cosmo_trees/maple_mid_0.scn",
+		"res://assets/models/cosmo_trees/maple_mid_1.scn",
+	],
+	"beech": [
+		"res://assets/models/cosmo_trees/beech_upper_0.scn",
+		"res://assets/models/cosmo_trees/beech_upper_1.scn",
+		"res://assets/models/cosmo_trees/beech_mid_0.scn",
+		"res://assets/models/cosmo_trees/beech_mid_1.scn",
 	],
 	"birch": [
-		"res://assets/models/cosmo_trees/birch_0.scn",
-		"res://assets/models/cosmo_trees/birch_1.scn",
-		"res://assets/models/cosmo_trees/birch_2.scn",
+		"res://assets/models/cosmo_trees/birch_mid_0.scn",
+		"res://assets/models/cosmo_trees/birch_mid_1.scn",
 	],
-	"autumn": [
-		"res://assets/models/cosmo_trees/autumn_0.scn",
-		"res://assets/models/cosmo_trees/autumn_1.scn",
-		"res://assets/models/cosmo_trees/autumn_2.scn",
+	"hemlock": [
+		"res://assets/models/cosmo_trees/hemlock_upper_0.scn",
+		"res://assets/models/cosmo_trees/hemlock_upper_1.scn",
+	],
+	"dead": [
+		"res://assets/models/cosmo_trees/dead_snag_0.scn",
+		"res://assets/models/cosmo_trees/dead_snag_1.scn",
+		"res://assets/models/cosmo_trees/broken_trunk_0.scn",
+	],
+	"leaning": [
+		"res://assets/models/cosmo_trees/leaning_tree_0.scn",
+		"res://assets/models/cosmo_trees/leaning_tree_1.scn",
+	],
+	"sapling": [
+		"res://assets/models/cosmo_trees/sapling_maple_0.scn",
+		"res://assets/models/cosmo_trees/sapling_beech_0.scn",
+		"res://assets/models/cosmo_trees/sapling_birch_0.scn",
+		"res://assets/models/cosmo_trees/sapling_hemlock_0.scn",
 	],
 }
 
 const TREE_LABELS := {
-	"pine": "Pine Tree (Wood)",
 	"oak": "Oak Tree (Wood)",
+	"maple": "Sugar Maple (Wood)",
+	"beech": "American Beech (Wood)",
 	"birch": "Birch Tree (Wood)",
-	"autumn": "Maple Tree (Wood)",
+	"hemlock": "Eastern Hemlock (Wood)",
+	"dead": "Dead Snag (Wood)",
+	"leaning": "Hardwood Tree (Wood)",
+	"sapling": "Sapling (Wood)",
 }
+
+static var _shared_trunk_shapes: Dictionary = {}
 
 const NODE_MAX_HP := {
 	"wood": 60,
@@ -60,6 +88,7 @@ var respawn_timer: float = 0.0
 var use_shared_multimesh: bool = false
 var _mm_entries: Array = [] # Array of [MultiMesh, int_index, Transform3D]
 var _mm_hidden: bool = false
+var _trunk_radius_override: float = 0.0
 
 var _mesh_holder: Node3D
 var _collider: CollisionShape3D
@@ -69,13 +98,14 @@ var _label: Label3D
 func _ready() -> void:
 	collision_layer = 4 # Layer 3
 	collision_mask = 0
+	set_process(false)
 	_build_visuals()
 
 
 func setup(uid: String, r_type: String, pos: Vector3, yaw: float = 0.0, variant: String = "", v_scale: float = 1.0) -> void:
 	node_uid = uid
 	resource_type = r_type
-	tree_variant = variant if variant != "" else "pine"
+	tree_variant = variant if variant != "" else "oak"
 	visual_scale = v_scale
 	max_hp = int(NODE_MAX_HP.get(r_type, 60))
 	hp = max_hp
@@ -83,14 +113,15 @@ func setup(uid: String, r_type: String, pos: Vector3, yaw: float = 0.0, variant:
 	respawn_timer = 0.0
 	position = pos
 	rotation.y = yaw
+	set_process(false)
 	if is_inside_tree():
 		_build_visuals()
 
 
-func setup_multimesh_tree(uid: String, pos: Vector3, yaw: float, variant: String, v_scale: float, mm_entries: Array) -> void:
+func setup_multimesh_tree(uid: String, pos: Vector3, yaw: float, variant: String, v_scale: float, mm_entries: Array, trunk_rad: float = 0.45) -> void:
 	node_uid = uid
 	resource_type = "wood"
-	tree_variant = variant if variant != "" else "pine"
+	tree_variant = variant if variant != "" else "oak"
 	visual_scale = v_scale
 	max_hp = int(NODE_MAX_HP.get("wood", 60))
 	hp = max_hp
@@ -98,6 +129,14 @@ func setup_multimesh_tree(uid: String, pos: Vector3, yaw: float, variant: String
 	respawn_timer = 0.0
 	use_shared_multimesh = true
 	_mm_entries = mm_entries
+	_trunk_radius_override = trunk_rad
+	set_process(false)
+	if _mesh_holder != null:
+		_mesh_holder.queue_free()
+		_mesh_holder = null
+	if _label != null:
+		_label.queue_free()
+		_label = null
 	position = pos
 	rotation.y = yaw
 	if is_inside_tree():
@@ -113,7 +152,7 @@ func _build_visuals() -> void:
 
 		var model_path: String = MODEL_PATHS.get(resource_type, MODEL_PATHS["stone"])
 		if resource_type == "wood":
-			var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["pine"])
+			var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["oak"])
 			var pick_idx: int = absi(node_uid.hash()) % variant_list.size()
 			model_path = String(variant_list[pick_idx])
 		if ResourceLoader.exists(model_path):
@@ -129,20 +168,29 @@ func _build_visuals() -> void:
 	if not _collider:
 		_collider = CollisionShape3D.new()
 		add_child(_collider)
-	var shape := CylinderShape3D.new()
 	if resource_type == "wood":
-		shape.radius = 0.72 * visual_scale
-		shape.height = 4.5 * visual_scale
-		_collider.position = Vector3(0, 2.25 * visual_scale, 0)
+		var raw_r: float = (_trunk_radius_override if _trunk_radius_override > 0.0 else 0.45) * visual_scale
+		var q_r: float = clampf(roundf(raw_r / 0.05) * 0.05, 0.20, 0.70)
+		var key: String = "wood_%.2f" % q_r
+		if not _shared_trunk_shapes.has(key):
+			var cs := CylinderShape3D.new()
+			cs.radius = q_r
+			cs.height = 4.6
+			_shared_trunk_shapes[key] = cs
+		_collider.shape = _shared_trunk_shapes[key]
+		_collider.position = Vector3(0, 2.3, 0)
 	elif resource_type == "bush":
+		var shape := CylinderShape3D.new()
 		shape.radius = 0.90
 		shape.height = 1.25
+		_collider.shape = shape
 		_collider.position = Vector3(0, 0.625, 0)
 	else:
+		var shape := CylinderShape3D.new()
 		shape.radius = 1.35
 		shape.height = 1.6
+		_collider.shape = shape
 		_collider.position = Vector3(0, 0.8, 0)
-	_collider.shape = shape
 
 	if not use_shared_multimesh:
 		if not _label:
@@ -186,6 +234,7 @@ func apply_harvest(damage: int, tool_tier: int = 1) -> Dictionary:
 	if hp == 0:
 		depleted = true
 		respawn_timer = RESPAWN_SECONDS
+		set_process(true)
 	_update_depleted_visuals()
 	return {"amount": total_yield, "depleted": depleted, "resource": yield_resource}
 
@@ -195,6 +244,7 @@ func set_depleted_state(is_depleted: bool, new_hp: int) -> void:
 	hp = new_hp
 	if depleted and respawn_timer <= 0.0:
 		respawn_timer = RESPAWN_SECONDS
+	set_process(depleted)
 	_update_depleted_visuals()
 
 
@@ -202,6 +252,7 @@ func respawn_node() -> void:
 	depleted = false
 	hp = max_hp
 	respawn_timer = 0.0
+	set_process(false)
 	_update_depleted_visuals()
 
 

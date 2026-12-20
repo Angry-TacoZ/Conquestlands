@@ -159,12 +159,129 @@ def _generate_riverbed(prefix: str) -> None:
     print(f"Saved {alb_out.name} & {nrm_out.name} (512x512 RGBA8, rough=0.48)")
 
 
+def _generate_forest_floor(prefix: str) -> None:
+    rng = random.Random(88319)
+    alb = Image.new("RGB", (SIZE, SIZE))
+    hmap = Image.new("L", (SIZE, SIZE), 95)
+    apx = alb.load()
+    hpx = hmap.load()
+
+    # Deep damp Appalachian humus soil mottled with velvety dark woodland moss
+    for y in range(SIZE):
+        v = y / SIZE
+        for x in range(SIZE):
+            u = x / SIZE
+            n_moss = _tile_noise(u, v, 5, 5, 91) * 0.62 + _tile_noise(u, v, 15, 15, 107) * 0.38
+            n_patch = _tile_noise(u, v, 10, 10, 127)
+            n_fine = _tile_noise(u, v, 38, 38, 131)
+            moss_w = max(0.0, min(1.0, (n_moss - 0.50) / 0.28))
+            soil_r = 46 + (n_fine - 0.5) * 20 + (n_patch - 0.5) * 14
+            soil_g = 34 + (n_fine - 0.5) * 15 + (n_patch - 0.5) * 10
+            soil_b = 22 + (n_fine - 0.5) * 11 + (n_patch - 0.5) * 8
+            moss_r = 34 + (n_fine - 0.5) * 14
+            moss_g = 56 + (n_fine - 0.5) * 22
+            moss_b = 22 + (n_fine - 0.5) * 10
+            r = int(soil_r * (1.0 - moss_w) + moss_r * moss_w)
+            g = int(soil_g * (1.0 - moss_w) + moss_g * moss_w)
+            b = int(soil_b * (1.0 - moss_w) + moss_b * moss_w)
+            apx[x, y] = (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)))
+            hpx[x, y] = max(0, min(255, int(68 + moss_w * 52 + (n_fine - 0.5) * 32)))
+
+    adraw = ImageDraw.Draw(alb)
+    hdraw = ImageDraw.Draw(hmap)
+
+    # Seamless decomposing dark twigs & hemlock needles
+    for _ in range(1900):
+        cx = rng.randint(0, SIZE - 1)
+        cy = rng.randint(0, SIZE - 1)
+        ang = rng.uniform(0.0, math.tau)
+        ln = rng.randint(6, 20)
+        dx = int(math.cos(ang) * ln)
+        dy = int(math.sin(ang) * ln)
+        col = rng.choice([
+            (62, 43, 25),
+            (74, 51, 29),
+            (48, 35, 21),
+            (84, 58, 31),
+            (44, 48, 24),
+        ])
+        w = 2 if rng.random() < 0.22 else 1
+        for ox in (-SIZE, 0, SIZE):
+            for oy in (-SIZE, 0, SIZE):
+                x0, y0 = cx + ox, cy + oy
+                x1, y1 = x0 + dx, y0 + dy
+                if max(x0, x1) < 0 or min(x0, x1) >= SIZE or max(y0, y1) < 0 or min(y0, y1) >= SIZE:
+                    continue
+                adraw.line([x0, y0, x1, y1], fill=col, width=w)
+                hdraw.line([x0, y0, x1, y1], fill=136 + w * 8, width=w)
+
+    # Layered organic fallen oak/maple/beech leaf litter polygons (wrapped seamlessly)
+    for _ in range(1150):
+        cx = rng.randint(0, SIZE - 1)
+        cy = rng.randint(0, SIZE - 1)
+        ang = rng.uniform(0.0, math.tau)
+        ln = rng.uniform(9.0, 21.0)
+        wd = ln * rng.uniform(0.46, 0.72)
+        col = rng.choice([
+            (88, 56, 28),
+            (102, 64, 30),
+            (72, 46, 24),
+            (114, 74, 35),
+            (64, 41, 21),
+            (96, 54, 27),
+            (78, 58, 30),
+            (58, 46, 23),
+        ])
+        lh = rng.randint(145, 224)
+        ca, sa = math.cos(ang), math.sin(ang)
+        local_pts = [
+            (-ln * 0.5, 0.0),
+            (-ln * 0.22, -wd * 0.45),
+            (0.0, -wd * 0.52),
+            (ln * 0.26, -wd * 0.38),
+            (ln * 0.52, 0.0),
+            (ln * 0.24, wd * 0.40),
+            (0.0, wd * 0.52),
+            (-ln * 0.24, wd * 0.44),
+        ]
+        rad_pad = int(ln) + 2
+        for ox in (-SIZE, 0, SIZE):
+            for oy in (-SIZE, 0, SIZE):
+                if cx + ox + rad_pad < 0 or cx + ox - rad_pad > SIZE or cy + oy + rad_pad < 0 or cy + oy - rad_pad > SIZE:
+                    continue
+                pts = [(cx + ox + px * ca - py * sa, cy + oy + px * sa + py * ca) for (px, py) in local_pts]
+                adraw.polygon(pts, fill=col)
+                hdraw.polygon(pts, fill=lh)
+
+    # Small dark scattered forest pebbles & humus flecks
+    for _ in range(280):
+        cx = rng.randint(0, SIZE - 1)
+        cy = rng.randint(0, SIZE - 1)
+        r = rng.randint(2, 5)
+        sh = rng.randint(44, 86)
+        adraw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(sh + 4, sh + 2, sh - 2))
+
+    alb = alb.filter(ImageFilter.GaussianBlur(radius=0.35))
+    hmap = hmap.filter(ImageFilter.GaussianBlur(radius=0.80))
+
+    alb_rgba = alb.copy()
+    alb_rgba.putalpha(hmap)
+    alb_out = OUT_DIR / f"{prefix}_albedo.png"
+    alb_rgba.save(alb_out, "PNG")
+
+    nrm_rgba = _height_to_normal(hmap, strength=3.2, roughness=0.94)
+    nrm_out = OUT_DIR / f"{prefix}_normal.png"
+    nrm_rgba.save(nrm_out, "PNG")
+    print(f"Saved {alb_out.name} & {nrm_out.name} (512x512 RGBA8, rough=0.94)")
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     _convert_pair("grass.png", "grass_normal.png", "t3d_grass", roughness=0.88, tint=(0.94, 1.02, 0.90))
     _convert_pair("dirt_path.png", "dirt_path_normal.png", "t3d_dirt", roughness=0.92, tint=(1.02, 0.96, 0.88))
     _generate_riverbed("t3d_riverbed")
     _convert_pair("stone.png", "stone_normal.png", "t3d_rock", roughness=0.86, tint=(0.92, 0.95, 1.00))
+    _generate_forest_floor("t3d_forest")
 
 
 if __name__ == "__main__":

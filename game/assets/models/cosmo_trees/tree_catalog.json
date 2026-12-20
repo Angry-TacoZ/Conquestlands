@@ -1,0 +1,418 @@
+{
+	"beech_mid_0": {
+		"crown_radius": 4.51,
+		"crown_width": 9.01,
+		"has_impostor": true,
+		"height": 13.39,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 2746,
+			"CosmoTree_LOD1": 1158,
+			"CosmoTree_LOD2": 494
+		},
+		"opacity": 0.82,
+		"path": "res://assets/models/cosmo_trees/beech_mid_0.scn",
+		"species": "beech",
+		"trunk_radius": 0.24
+	},
+	"beech_mid_1": {
+		"crown_radius": 5.22,
+		"crown_width": 10.44,
+		"has_impostor": true,
+		"height": 16.05,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 3086,
+			"CosmoTree_LOD1": 1296,
+			"CosmoTree_LOD2": 556
+		},
+		"opacity": 0.82,
+		"path": "res://assets/models/cosmo_trees/beech_mid_1.scn",
+		"species": "beech",
+		"trunk_radius": 0.27
+	},
+	"beech_upper_0": {
+		"crown_radius": 6.75,
+		"crown_width": 13.51,
+		"has_impostor": true,
+		"height": 23.47,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 3938,
+			"CosmoTree_LOD1": 1654,
+			"CosmoTree_LOD2": 710
+		},
+		"opacity": 0.84,
+		"path": "res://assets/models/cosmo_trees/beech_upper_0.scn",
+		"species": "beech",
+		"trunk_radius": 0.45
+	},
+	"beech_upper_1": {
+		"crown_radius": 6.66,
+		"crown_width": 13.33,
+		"has_impostor": true,
+		"height": 24.84,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4350,
+			"CosmoTree_LOD1": 1828,
+			"CosmoTree_LOD2": 790
+		},
+		"opacity": 0.84,
+		"path": "res://assets/models/cosmo_trees/beech_upper_1.scn",
+		"species": "beech",
+		"trunk_radius": 0.49
+	},
+	"birch_mid_0": {
+		"crown_radius": 3.98,
+		"crown_width": 7.96,
+		"has_impostor": true,
+		"height": 15.39,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 2866,
+			"CosmoTree_LOD1": 1204,
+			"CosmoTree_LOD2": 516
+		},
+		"opacity": 0.66,
+		"path": "res://assets/models/cosmo_trees/birch_mid_0.scn",
+		"species": "birch",
+		"trunk_radius": 0.21
+	},
+	"birch_mid_1": {
+		"crown_radius": 4.24,
+		"crown_width": 8.48,
+		"has_impostor": true,
+		"height": 17.74,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 2866,
+			"CosmoTree_LOD1": 1204,
+			"CosmoTree_LOD2": 520
+		},
+		"opacity": 0.66,
+		"path": "res://assets/models/cosmo_trees/birch_mid_1.scn",
+		"species": "birch",
+		"trunk_radius": 0.24
+	},
+	"broken_trunk_0": {
+		"crown_radius": 0.96,
+		"crown_width": 1.92,
+		"has_impostor": true,
+		"height": 7.82,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 242,
+			"CosmoTree_LOD1": 46,
+			"CosmoTree_LOD2": 22
+		},
+		"opacity": 0.0,
+		"path": "res://assets/models/cosmo_trees/broken_trunk_0.scn",
+		"species": "dead",
+		"trunk_radius": 0.36
+	},
+	"dead_snag_0": {
+		"crown_radius": 1.55,
+		"crown_width": 3.11,
+		"has_impostor": true,
+		"height": 14.59,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 302,
+			"CosmoTree_LOD1": 74,
+			"CosmoTree_LOD2": 14
+		},
+		"opacity": 0.0,
+		"path": "res://assets/models/cosmo_trees/dead_snag_0.scn",
+		"species": "dead",
+		"trunk_radius": 0.3
+	},
+	"dead_snag_1": {
+		"crown_radius": 3.56,
+		"crown_width": 7.11,
+		"has_impostor": true,
+		"height": 17.88,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 322,
+			"CosmoTree_LOD1": 80,
+			"CosmoTree_LOD2": 26
+		},
+		"opacity": 0.0,
+		"path": "res://assets/models/cosmo_trees/dead_snag_1.scn",
+		"species": "dead",
+		"trunk_radius": 0.34
+	},
+	"hemlock_upper_0": {
+		"crown_radius": 5.46,
+		"crown_width": 10.91,
+		"has_impostor": true,
+		"height": 23.48,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4354,
+			"CosmoTree_LOD1": 1834,
+			"CosmoTree_LOD2": 786
+		},
+		"opacity": 0.86,
+		"path": "res://assets/models/cosmo_trees/hemlock_upper_0.scn",
+		"species": "hemlock",
+		"trunk_radius": 0.42
+	},
+	"hemlock_upper_1": {
+		"crown_radius": 5.8,
+		"crown_width": 11.6,
+		"has_impostor": true,
+		"height": 24.83,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4598,
+			"CosmoTree_LOD1": 1934,
+			"CosmoTree_LOD2": 834
+		},
+		"opacity": 0.86,
+		"path": "res://assets/models/cosmo_trees/hemlock_upper_1.scn",
+		"species": "hemlock",
+		"trunk_radius": 0.46
+	},
+	"leaning_tree_0": {
+		"crown_radius": 4.82,
+		"crown_width": 9.65,
+		"has_impostor": true,
+		"height": 17.06,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 2766,
+			"CosmoTree_LOD1": 1162,
+			"CosmoTree_LOD2": 498
+		},
+		"opacity": 0.72,
+		"path": "res://assets/models/cosmo_trees/leaning_tree_0.scn",
+		"species": "leaning",
+		"trunk_radius": 0.28
+	},
+	"leaning_tree_1": {
+		"crown_radius": 4.83,
+		"crown_width": 9.66,
+		"has_impostor": true,
+		"height": 19.46,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 2766,
+			"CosmoTree_LOD1": 1162,
+			"CosmoTree_LOD2": 498
+		},
+		"opacity": 0.72,
+		"path": "res://assets/models/cosmo_trees/leaning_tree_1.scn",
+		"species": "leaning",
+		"trunk_radius": 0.31
+	},
+	"maple_mid_0": {
+		"crown_radius": 4.23,
+		"crown_width": 8.45,
+		"has_impostor": true,
+		"height": 14.72,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 2746,
+			"CosmoTree_LOD1": 1154,
+			"CosmoTree_LOD2": 494
+		},
+		"opacity": 0.76,
+		"path": "res://assets/models/cosmo_trees/maple_mid_0.scn",
+		"species": "maple",
+		"trunk_radius": 0.25
+	},
+	"maple_mid_1": {
+		"crown_radius": 4.85,
+		"crown_width": 9.7,
+		"has_impostor": true,
+		"height": 17.14,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 3066,
+			"CosmoTree_LOD1": 1290,
+			"CosmoTree_LOD2": 554
+		},
+		"opacity": 0.76,
+		"path": "res://assets/models/cosmo_trees/maple_mid_1.scn",
+		"species": "maple",
+		"trunk_radius": 0.29
+	},
+	"maple_upper_0": {
+		"crown_radius": 5.38,
+		"crown_width": 10.76,
+		"has_impostor": true,
+		"height": 22.88,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4330,
+			"CosmoTree_LOD1": 1822,
+			"CosmoTree_LOD2": 782
+		},
+		"opacity": 0.8,
+		"path": "res://assets/models/cosmo_trees/maple_upper_0.scn",
+		"species": "maple",
+		"trunk_radius": 0.44
+	},
+	"maple_upper_1": {
+		"crown_radius": 6.03,
+		"crown_width": 12.06,
+		"has_impostor": true,
+		"height": 25.37,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4330,
+			"CosmoTree_LOD1": 1820,
+			"CosmoTree_LOD2": 782
+		},
+		"opacity": 0.8,
+		"path": "res://assets/models/cosmo_trees/maple_upper_1.scn",
+		"species": "maple",
+		"trunk_radius": 0.47
+	},
+	"maple_upper_2": {
+		"crown_radius": 5.24,
+		"crown_width": 10.49,
+		"has_impostor": true,
+		"height": 21.18,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 3682,
+			"CosmoTree_LOD1": 1552,
+			"CosmoTree_LOD2": 664
+		},
+		"opacity": 0.78,
+		"path": "res://assets/models/cosmo_trees/maple_upper_2.scn",
+		"species": "maple",
+		"trunk_radius": 0.41
+	},
+	"oak_mid_0": {
+		"crown_radius": 4.84,
+		"crown_width": 9.68,
+		"has_impostor": true,
+		"height": 16.62,
+		"layer": 2,
+		"lod_tris": {
+			"CosmoTree_LOD0": 3066,
+			"CosmoTree_LOD1": 1290,
+			"CosmoTree_LOD2": 554
+		},
+		"opacity": 0.74,
+		"path": "res://assets/models/cosmo_trees/oak_mid_0.scn",
+		"species": "oak",
+		"trunk_radius": 0.3
+	},
+	"oak_upper_0": {
+		"crown_radius": 6.26,
+		"crown_width": 12.52,
+		"has_impostor": true,
+		"height": 23.19,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4330,
+			"CosmoTree_LOD1": 1822,
+			"CosmoTree_LOD2": 786
+		},
+		"opacity": 0.78,
+		"path": "res://assets/models/cosmo_trees/oak_upper_0.scn",
+		"species": "oak",
+		"trunk_radius": 0.48
+	},
+	"oak_upper_1": {
+		"crown_radius": 6.43,
+		"crown_width": 12.87,
+		"has_impostor": true,
+		"height": 25.25,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 4330,
+			"CosmoTree_LOD1": 1820,
+			"CosmoTree_LOD2": 780
+		},
+		"opacity": 0.78,
+		"path": "res://assets/models/cosmo_trees/oak_upper_1.scn",
+		"species": "oak",
+		"trunk_radius": 0.52
+	},
+	"oak_upper_2": {
+		"crown_radius": 6.11,
+		"crown_width": 12.23,
+		"has_impostor": true,
+		"height": 22.36,
+		"layer": 1,
+		"lod_tris": {
+			"CosmoTree_LOD0": 3342,
+			"CosmoTree_LOD1": 1404,
+			"CosmoTree_LOD2": 604
+		},
+		"opacity": 0.76,
+		"path": "res://assets/models/cosmo_trees/oak_upper_2.scn",
+		"species": "oak",
+		"trunk_radius": 0.45
+	},
+	"sapling_beech_0": {
+		"crown_radius": 2.13,
+		"crown_width": 4.26,
+		"has_impostor": false,
+		"height": 6.22,
+		"layer": 3,
+		"lod_tris": {
+			"CosmoTree_LOD0": 470,
+			"CosmoTree_LOD1": 198,
+			"CosmoTree_LOD2": 86
+		},
+		"opacity": 0.5,
+		"path": "res://assets/models/cosmo_trees/sapling_beech_0.scn",
+		"species": "sapling",
+		"trunk_radius": 0.07
+	},
+	"sapling_birch_0": {
+		"crown_radius": 2.06,
+		"crown_width": 4.13,
+		"has_impostor": false,
+		"height": 7.37,
+		"layer": 3,
+		"lod_tris": {
+			"CosmoTree_LOD0": 442,
+			"CosmoTree_LOD1": 186,
+			"CosmoTree_LOD2": 82
+		},
+		"opacity": 0.4,
+		"path": "res://assets/models/cosmo_trees/sapling_birch_0.scn",
+		"species": "sapling",
+		"trunk_radius": 0.07
+	},
+	"sapling_hemlock_0": {
+		"crown_radius": 2.02,
+		"crown_width": 4.03,
+		"has_impostor": false,
+		"height": 5.59,
+		"layer": 3,
+		"lod_tris": {
+			"CosmoTree_LOD0": 634,
+			"CosmoTree_LOD1": 266,
+			"CosmoTree_LOD2": 114
+		},
+		"opacity": 0.55,
+		"path": "res://assets/models/cosmo_trees/sapling_hemlock_0.scn",
+		"species": "sapling",
+		"trunk_radius": 0.08
+	},
+	"sapling_maple_0": {
+		"crown_radius": 2.17,
+		"crown_width": 4.34,
+		"has_impostor": false,
+		"height": 6.89,
+		"layer": 3,
+		"lod_tris": {
+			"CosmoTree_LOD0": 470,
+			"CosmoTree_LOD1": 198,
+			"CosmoTree_LOD2": 86
+		},
+		"opacity": 0.45,
+		"path": "res://assets/models/cosmo_trees/sapling_maple_0.scn",
+		"species": "sapling",
+		"trunk_radius": 0.08
+	}
+}

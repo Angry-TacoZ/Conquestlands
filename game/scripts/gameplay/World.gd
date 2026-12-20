@@ -16,6 +16,7 @@ const CLUTTER_CHUNK_SIZE: float = 32.0
 const CLUTTER_GRID_RADIUS: int = 4 # 9x9 = 81 active chunks around camera (288m x 288m, +-144m)
 
 var terrain: Terrain3D = null
+var forest_ecosystem: ForestEcosystem = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
 var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
@@ -56,6 +57,7 @@ var _structures_root: Node3D
 var _players_root: Node3D
 var _projectiles_root: Node3D
 
+var _world_env_res: Environment = null
 var hud: Control = null
 var local_player: Player = null
 
@@ -149,8 +151,9 @@ func _build_environment_and_terrain() -> void:
 	var noise_macro := _make_seamless_noise_tex(104729, 0.011, 5, 2.02, 0.50, 256)
 	var noise_detail := _make_seamless_noise_tex(324528, 0.024, 4, 2.10, 0.52, 256)
 
-	# Golden afternoon procedural sky with drifting cumulus + cirrus clouds & ACES tonemapping
+	# Golden summer afternoon procedural sky with drifting cumulus + cirrus clouds & ACES tonemapping
 	var env := Environment.new()
+	_world_env_res = env
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ShaderMaterial.new()
@@ -159,41 +162,51 @@ func _build_environment_and_terrain() -> void:
 	sky_mat.set_shader_parameter("detail_noise", noise_detail)
 	sky.sky_material = sky_mat
 	env.sky = sky
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_sky_contribution = 0.65
-	env.ambient_light_energy = 0.34
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.74, 0.80, 0.72)
+	env.ambient_light_sky_contribution = 0.70
+	env.ambient_light_energy = 0.74
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.92
+	env.tonemap_exposure = 1.04
 	env.tonemap_white = 6.0
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.70, 0.82)
-	env.fog_density = 0.00075
-	env.fog_sky_affect = 0.15
+	env.fog_light_color = Color(0.58, 0.68, 0.74)
+	env.fog_density = 0.00085
+	env.fog_aerial_perspective = 0.30
+	env.fog_sky_affect = 0.12
 	env.glow_enabled = true
-	env.glow_intensity = 0.32
-	env.glow_strength = 0.75
-	env.glow_bloom = 0.12
-	env.glow_hdr_threshold = 1.15
+	env.glow_intensity = 0.24
+	env.glow_strength = 0.70
+	env.glow_bloom = 0.10
+	env.glow_hdr_threshold = 1.25
 	env.ssao_enabled = true
-	env.ssao_radius = 1.0
-	env.ssao_intensity = 1.65
-	env.ssao_power = 1.5
-	env.ssao_detail = 0.5
+	env.ssao_radius = 1.35
+	env.ssao_intensity = 1.85
+	env.ssao_power = 1.35
+	env.ssao_detail = 0.55
 	env.ssao_horizon = 0.06
 	env.ssao_sharpness = 0.98
-	env.ssao_light_affect = 0.15
+	env.ssao_light_affect = 0.22
+	env.ssil_enabled = true
+	env.ssil_radius = 4.5
+	env.ssil_intensity = 0.55
 	var world_env := WorldEnvironment.new()
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-36.0, 38.0, 0.0)
-	sun.light_color = Color(1.0, 0.90, 0.74)
-	sun.light_energy = 1.15
+	sun.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 2.15
 	sun.shadow_enabled = true
-	sun.shadow_blur = 1.4
-	sun.directional_shadow_max_distance = 180.0
+	sun.shadow_blur = 1.35
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 115.0
+	sun.directional_shadow_split_1 = 0.09
+	sun.directional_shadow_split_2 = 0.24
+	sun.directional_shadow_split_3 = 0.50
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 
 	# 1 km x 1 km sculpted valley terrain powered by Terrain3D v1.1.0
@@ -574,27 +587,29 @@ func _spawn_ground_clutter() -> void:
 		_flower_mesh = _apply_per_surface_wind(raw_flower_mesh, 0.50, 0.18, 1.35, 0.20)
 
 	_grass_mat = _make_wind_material(
-		Color(0.11, 0.27, 0.08),
-		Color(0.38, 0.60, 0.18),
+		Color(0.11, 0.25, 0.08),
+		Color(0.35, 0.54, 0.18),
 		0.50,
-		0.26,
-		1.35,
+		0.22,
+		1.25,
 		true,
 		0.075,
-		0.055,
-		0.42
+		0.048,
+		0.34
 	)
+	_grass_mat.set_shader_parameter("gust_highlight_color", Color(0.50, 0.64, 0.24))
 	_fern_mat = _make_wind_material(
-		Color(0.14, 0.34, 0.11),
-		Color(0.36, 0.62, 0.20),
-		0.42,
-		0.11,
-		1.35,
+		Color(0.11, 0.27, 0.08),
+		Color(0.28, 0.50, 0.15),
+		0.44,
+		0.10,
+		1.25,
 		true,
 		0.075,
-		0.045,
-		0.22
+		0.040,
+		0.18
 	)
+	_fern_mat.set_shader_parameter("gust_highlight_color", Color(0.42, 0.58, 0.22))
 
 	_clutter_root = Node3D.new()
 	_clutter_root.name = "GrassClutter"
@@ -706,13 +721,13 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(cx * 73856093) ^ int(cz * 19349663) ^ 20261217
 
-	# 1. Grass tufts (~720 per dry 32m x 32m chunk)
+	# 1. Canopy-driven grass tufts (lush meadow grass in open sunlit areas, sparse dark shade sedge under closed canopy)
 	if slot < _grass_chunks.size():
 		var g_transforms: Array[Transform3D] = []
 		var g_tints: Array[Color] = []
 		var g_target: int = 720
 		var g_attempts: int = 0
-		while g_transforms.size() < g_target and g_attempts < g_target * 2:
+		while g_transforms.size() < g_target and g_attempts < 1440:
 			g_attempts += 1
 			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
@@ -720,27 +735,33 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			var pos := Vector3(px, py - 0.04, pz)
 			if _is_clutter_excluded(pos, false):
 				continue
-			var sc: float = rng.randf_range(0.85, 1.42)
+			var can_g: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
+			var w_g: Dictionary = forest_ecosystem.get_ground_cover_weights(px, pz) if forest_ecosystem != null else {"meadow_grass": 1.0, "shade_grass": 0.0}
+			var grass_p: float = maxf(float(w_g["meadow_grass"]), float(w_g["shade_grass"]) * 0.85)
+			if rng.randf() > grass_p:
+				continue
+			var sc: float = rng.randf_range(0.82, 1.38) * (1.0 if can_g < 0.45 else 0.72)
 			var yaw: float = rng.randf_range(0.0, TAU)
-			var scale_vec := Vector3(sc * 1.48, sc * 0.92, sc * 1.48)
+			var scale_vec := Vector3(sc * 1.44, sc * 0.90, sc * 1.44)
 			var basis := Basis(Vector3.UP, yaw).scaled(scale_vec)
 			g_transforms.append(Transform3D(basis, pos))
-			var tone: float = rng.randf_range(0.82, 1.16)
-			var warm: float = rng.randf_range(-0.05, 0.07)
-			g_tints.append(Color(clampf(tone + warm, 0.72, 1.24), clampf(tone + 0.02, 0.76, 1.24), clampf(tone - warm * 0.5, 0.68, 1.16)))
+			var shade_g: float = lerpf(1.0, 0.36, smoothstep(0.25, 0.90, can_g))
+			var tone: float = rng.randf_range(0.86, 1.12) * shade_g
+			var warm: float = rng.randf_range(-0.04, 0.06) * shade_g
+			g_tints.append(Color(clampf(tone + warm, 0.22, 1.18), clampf(tone + 0.02 * shade_g, 0.26, 1.18), clampf(tone - warm * 0.5, 0.20, 1.12)))
 		var g_mm: MultiMesh = _grass_chunks[slot].multimesh
 		g_mm.instance_count = g_transforms.size()
 		for i in range(g_transforms.size()):
 			g_mm.set_instance_transform(i, g_transforms[i])
 			g_mm.set_instance_color(i, g_tints[i])
 
-	# 2. Ferns (~56 per dry chunk)
+	# 2. Canopy-driven woodland ferns (thrive beneath shaded moist canopy)
 	if slot < _fern_chunks.size():
 		var f_transforms: Array[Transform3D] = []
 		var f_tints: Array[Color] = []
-		var f_target: int = 56
+		var f_target: int = 92
 		var f_attempts: int = 0
-		while f_transforms.size() < f_target and f_attempts < f_target * 2:
+		while f_transforms.size() < f_target and f_attempts < 280:
 			f_attempts += 1
 			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
@@ -748,18 +769,23 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			var pos := Vector3(px, py - 0.04, pz)
 			if _is_clutter_excluded(pos, false):
 				continue
-			var sc: float = rng.randf_range(0.78, 1.32)
+			var can_f: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
+			var fern_p: float = 0.20 if forest_ecosystem == null else maxf(0.06, float(forest_ecosystem.get_ground_cover_weights(px, pz)["fern"]))
+			if rng.randf() > fern_p:
+				continue
+			var sc: float = rng.randf_range(0.82, 1.48)
 			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
 			f_transforms.append(Transform3D(basis, pos))
-			var tone: float = rng.randf_range(0.78, 1.18)
-			f_tints.append(Color(tone * 0.96, tone, tone * 0.92))
+			var shade_f: float = lerpf(0.95, 0.50, smoothstep(0.35, 0.92, can_f))
+			var tone: float = rng.randf_range(0.82, 1.12) * shade_f
+			f_tints.append(Color(tone * 0.92, tone * 1.02, tone * 0.86))
 		var f_mm: MultiMesh = _fern_chunks[slot].multimesh
 		f_mm.instance_count = f_transforms.size()
 		for i in range(f_transforms.size()):
 			f_mm.set_instance_transform(i, f_transforms[i])
 			f_mm.set_instance_color(i, f_tints[i])
 
-	# 3. Wildflowers (~48 per dry chunk)
+	# 3. Canopy-driven wildflowers (sun-loving meadows & forest clearings only)
 	if slot < _flower_chunks.size():
 		var fl_transforms: Array[Transform3D] = []
 		var fl_target: int = 48
@@ -772,6 +798,10 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			var pos := Vector3(px, py - 0.03, pz)
 			if _is_clutter_excluded(pos, false):
 				continue
+			if forest_ecosystem != null:
+				var fl_p: float = float(forest_ecosystem.get_ground_cover_weights(px, pz)["wildflower"])
+				if rng.randf() > fl_p:
+					continue
 			var sc: float = rng.randf_range(0.85, 1.28)
 			var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc, sc))
 			fl_transforms.append(Transform3D(basis, pos))
@@ -911,144 +941,174 @@ func _spawn_resource_nodes() -> void:
 	_spawn_harvestable_forest(spatial_hash, cell_size, idx)
 
 
-func _spawn_harvestable_forest(spatial_hash: Dictionary, cell_size: float, start_idx: int) -> void:
-	# 100% harvestable 3-LOD MultiMesh forest: dense mixed forests in dark-green zones + open scatter in light-green grasslands
-	var species_scenes: Array[Array] = [
-		["pine", "res://assets/models/cosmo_trees/pine_0.scn"],
-		["oak", "res://assets/models/cosmo_trees/oak_0.scn"],
-		["birch", "res://assets/models/cosmo_trees/birch_0.scn"],
-		["autumn", "res://assets/models/cosmo_trees/autumn_0.scn"],
-	]
-	var lod_meshes: Dictionary = {}
-	for entry in species_scenes:
-		var sp_k: String = str(entry[0])
-		var scn_path: String = str(entry[1])
-		lod_meshes[sp_k] = [
-			_extract_lod_mesh(scn_path, "_LOD0"),
-			_extract_lod_mesh(scn_path, "_LOD1"),
-			_extract_lod_mesh(scn_path, "_LOD2"),
-		]
+func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, start_idx: int) -> void:
+	# Canopy-first Appalachian PA summer deciduous forest ecosystem (all 5 vertical layers,
+	# Beer-Lambert canopy map, 4-tier MultiMesh + octahedral Impostor_LOD3, 100% harvestable Layer 1 & 2 timber).
+	var t0: int = Time.get_ticks_usec()
+	forest_ecosystem = ForestEcosystem.new()
+	var excl_fn := func(ex: float, ez: float) -> bool:
+		var eh: float = TerrainMath.get_height(ex, ez)
+		var ew: float = TerrainMath.get_water_level(ex, ez)
+		if eh < ew + 1.0 or eh > 44.0:
+			return true
+		if Vector2(ex + GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0 or Vector2(ex - GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0:
+			return true
+		var min_nd: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
+		for def in GameConfig.NODE_DEFINITIONS:
+			var np: Vector3 = def["pos"]
+			if Vector2(ex - np.x, ez - np.z).length() < min_nd:
+				return true
+		if TerrainMath.get_trail_distance(ex, ez) < 7.0:
+			return true
+		return false
 
-	var grid_n: int = 6
-	var chunk_count: int = grid_n * grid_n
-	var span: float = 1000.0
-	var min_c: float = -500.0
+	forest_ecosystem.generate({
+		"bounds_min": Vector2(-495.0, -495.0),
+		"bounds_max": Vector2(495.0, 495.0),
+		"cell_size": 2.0,
+		"seed_val": 90421,
+		"target_trees_per_ha": 520.0,
+		"include_meadow_scatter": true,
+		"meadow_trees_per_ha": 5.5,
+		"enable_auto_clearings": true,
+		"height_fn": get_terrain_height,
+		"forest_mask_fn": TerrainMath.get_forest_density,
+		"moisture_fn": TerrainMath.get_moisture,
+		"exclusion_fn": excl_fn,
+	})
 
-	# Collect records per (species, chunk_idx)
-	var buckets: Dictionary = {}
-	for entry in species_scenes:
-		var sp_k: String = str(entry[0])
-		var arr_list: Array = []
-		for _ci in range(chunk_count):
-			arr_list.append([])
-		buckets[sp_k] = arr_list
+	var forest_root := Node3D.new()
+	forest_root.name = "AppalachianForest"
+	add_child(forest_root)
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 90421
-
-	# Pass 1: Thick mixed forests inside dark-green patches (target ~1050 trees, tight 6.6m spacing)
-	var dense_target: int = 1050
-	var dense_placed: int = 0
-	var attempts: int = 0
-	while dense_placed < dense_target and attempts < 26000:
-		attempts += 1
-		var tx: float = rng.randf_range(-490.0, 490.0)
-		var tz: float = rng.randf_range(-485.0, 490.0)
-		if TerrainMath.get_forest_density(tx, tz) < 0.45:
-			continue
-		var h: float = get_terrain_height(tx, tz)
-		if not _is_tree_spot_ok(tx, tz, h, 6.6, spatial_hash, cell_size):
-			continue
-		var variant: String = _pick_tree_variant(rng, tz)
-		var v_scale: float = rng.randf_range(0.95, 1.42)
-		var yaw: float = rng.randf_range(0.0, TAU)
-		var gx: int = clampi(int(((tx - min_c) / span) * float(grid_n)), 0, grid_n - 1)
-		var gz: int = clampi(int(((tz - min_c) / span) * float(grid_n)), 0, grid_n - 1)
-		var c_idx: int = gz * grid_n + gx
-		buckets[variant][c_idx].append([Vector3(tx, h - 0.12, tz), yaw, v_scale])
-		_add_to_spatial_hash(spatial_hash, tx, tz, cell_size)
-		dense_placed += 1
-
-	# Pass 2: Open grassland scatter inside light-green areas (target ~280 trees, wide 20.0m spacing)
-	var sparse_target: int = 280
-	var sparse_placed: int = 0
-	attempts = 0
-	while sparse_placed < sparse_target and attempts < 10000:
-		attempts += 1
-		var tx: float = rng.randf_range(-485.0, 485.0)
-		var tz: float = rng.randf_range(-475.0, 485.0)
-		if TerrainMath.get_forest_density(tx, tz) >= 0.45:
-			continue
-		var h: float = get_terrain_height(tx, tz)
-		if not _is_tree_spot_ok(tx, tz, h, 20.0, spatial_hash, cell_size):
-			continue
-		var variant: String = _pick_tree_variant(rng, tz)
-		var v_scale: float = rng.randf_range(0.92, 1.32)
-		var yaw: float = rng.randf_range(0.0, TAU)
-		var gx: int = clampi(int(((tx - min_c) / span) * float(grid_n)), 0, grid_n - 1)
-		var gz: int = clampi(int(((tz - min_c) / span) * float(grid_n)), 0, grid_n - 1)
-		var c_idx: int = gz * grid_n + gx
-		buckets[variant][c_idx].append([Vector3(tx, h - 0.12, tz), yaw, v_scale])
-		_add_to_spatial_hash(spatial_hash, tx, tz, cell_size)
-		sparse_placed += 1
-
-	# Build 3-tier LOD MultiMeshInstance3D chunks and register EVERY tree as a harvestable ResourceNode
 	var lod_specs: Array = [
-		[0, "LOD0", 0.0, 38.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON],
-		[1, "LOD1", 34.0, 95.0, GeometryInstance3D.SHADOW_CASTING_SETTING_ON],
-		[2, "LOD2", 90.0, 480.0, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF],
+		{"key": "lod0", "begin": 0.0, "end": 28.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_ON},
+		{"key": "lod1", "begin": 24.0, "end": 68.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_ON},
+		{"key": "lod2", "begin": 62.0, "end": 145.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF},
+		{"key": "impostor", "begin": 138.0, "end": 680.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF},
 	]
-	var idx: int = start_idx
-	for entry in species_scenes:
-		var sp_k: String = str(entry[0])
-		var sp_root := Node3D.new()
-		sp_root.name = "HarvestableTrees_" + sp_k
-		add_child(sp_root)
-		var sp_meshes: Array = lod_meshes[sp_k]
-		var sp_chunks: Array = buckets[sp_k]
-		for c_idx in range(chunk_count):
-			var records: Array = sp_chunks[c_idx]
-			if records.is_empty():
-				continue
-			var count: int = records.size()
-			var chunk_mms: Array[MultiMesh] = []
-			for ls in lod_specs:
-				var li: int = int(ls[0])
-				var l_mesh: Mesh = sp_meshes[li]
-				if l_mesh == null:
-					continue
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.instance_count = count
-				mm.mesh = l_mesh
-				var mmi := MultiMeshInstance3D.new()
-				mmi.name = "Chunk_%02d_%s" % [c_idx, str(ls[1])]
-				mmi.multimesh = mm
-				mmi.cast_shadow = int(ls[4])
-				mmi.visibility_range_begin = float(ls[2])
-				mmi.visibility_range_begin_margin = 4.0 if float(ls[2]) > 0.0 else 0.0
-				mmi.visibility_range_end = float(ls[3])
-				mmi.visibility_range_end_margin = 8.0
-				sp_root.add_child(mmi)
-				chunk_mms.append(mm)
+	var canopy_records: Array[Dictionary] = []
+	canopy_records.append_array(forest_ecosystem.layer1_trees)
+	canopy_records.append_array(forest_ecosystem.layer2_trees)
 
-			for r_i in range(count):
-				var rec: Array = records[r_i]
-				var t_pos: Vector3 = rec[0]
-				var t_yaw: float = float(rec[1])
-				var t_sc: float = float(rec[2])
-				var t_basis := Basis(Vector3.UP, t_yaw).scaled(Vector3(t_sc, t_sc, t_sc))
-				var t_xf := Transform3D(t_basis, t_pos)
-				var mm_entries: Array = []
-				for mm in chunk_mms:
-					mm.set_instance_transform(r_i, t_xf)
-					mm_entries.append([mm, r_i, t_xf])
-				idx += 1
-				var uid := "res_%04d" % idx
-				var rn: ResourceNode = RESOURCE_SCENE.instantiate()
-				_resources_root.add_child(rn)
-				rn.setup_multimesh_tree(uid, t_pos, t_yaw, sp_k, t_sc, mm_entries)
-				resource_nodes[uid] = rn
+	var bindings: Array[Dictionary] = ForestEcosystem.build_tree_multimesh_chunks(
+		forest_root, canopy_records, forest_ecosystem.catalog,
+		Vector2(-495.0, -495.0), Vector2(495.0, 495.0), 12, lod_specs, "HarvestableTrees"
+	)
+
+	# Register EVERY Layer 1 & Layer 2 canopy tree as a lightweight harvestable ResourceNode
+	# CRITICAL: set use_shared_multimesh = true BEFORE add_child(rn) so _ready() never spawns pine_0.scn!
+	var idx: int = start_idx
+	for bind: Dictionary in bindings:
+		var rec: Dictionary = bind["rec"]
+		var mm_entries: Array = bind["mm_entries"]
+		var variant: String = String(rec["variant"])
+		var sp_name: String = String(rec["species"])
+		var info: Dictionary = forest_ecosystem.catalog.get(variant, {})
+		var t_rad: float = float(info.get("trunk_radius", 0.42))
+		idx += 1
+		var uid := "res_%05d" % idx
+		var rn := ResourceNode.new()
+		rn.setup_multimesh_tree(uid, rec["pos"] as Vector3, float(rec["yaw"]), sp_name, float(rec["scale"]), mm_entries, t_rad)
+		_resources_root.add_child(rn)
+		resource_nodes[uid] = rn
+
+	# Layer 3: Young Trees & Saplings (2-10m) — chunked MultiMesh
+	var sap_specs: Array = [
+		{"key": "lod0", "begin": 0.0, "end": 32.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_ON},
+		{"key": "lod1", "begin": 28.0, "end": 88.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_OFF},
+	]
+	ForestEcosystem.build_tree_multimesh_chunks(
+		forest_root, forest_ecosystem.layer3_saplings, forest_ecosystem.catalog,
+		Vector2(-495.0, -495.0), Vector2(495.0, 495.0), 10, sap_specs, "Saplings"
+	)
+
+	# Layer 4 (shrubs) & Layer 5 (logs, branches, mossy rocks, outcrops, mushrooms) — chunked MultiMesh
+	_spawn_forest_prop_chunks(forest_root, "Layer4_Shrubs", "res://assets/models/forest_shrub.glb", forest_ecosystem.layer4_shrubs, false, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 95.0, 8)
+	_spawn_forest_prop_chunks(forest_root, "Layer5_Logs", "res://assets/models/forest_log.glb", forest_ecosystem.layer5_logs, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 92.0, 8)
+	_spawn_forest_prop_chunks(forest_root, "Layer5_Branches", "res://assets/models/forest_branches.glb", forest_ecosystem.layer5_branches, true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 68.0, 8)
+	_spawn_forest_prop_chunks(forest_root, "Layer5_Rocks", "res://assets/models/forest_rock_small.glb", forest_ecosystem.layer5_rocks, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 72.0, 8)
+	_spawn_forest_prop_chunks(forest_root, "Layer5_Outcrops", "res://assets/models/forest_outcrop.glb", forest_ecosystem.layer5_outcrops, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 165.0, 6)
+	_spawn_forest_prop_chunks(forest_root, "Layer5_Mushrooms", "res://assets/models/forest_mushroom.glb", forest_ecosystem.layer5_mushrooms, false, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 42.0, 8)
+
+	print("[WORLD] Appalachian forest built in %.1fms | %s" % [(Time.get_ticks_usec() - t0) / 1000.0, forest_ecosystem.get_telemetry_summary()])
+
+
+func _collect_mesh_instances_recursive(n: Node, out: Array[MeshInstance3D]) -> void:
+	if n is MeshInstance3D and n.mesh != null:
+		out.append(n)
+	for c in n.get_children():
+		_collect_mesh_instances_recursive(c, out)
+
+
+func _spawn_forest_prop_chunks(parent: Node3D, grp_name: String, glb_path: String, records: Array[Dictionary], align_slope: bool, cast_sh: int, vis_end: float, grid_n: int) -> void:
+	if records.is_empty() or not ResourceLoader.exists(glb_path):
+		return
+	var packed := load(glb_path) as PackedScene
+	if packed == null:
+		return
+	var inst: Node = packed.instantiate()
+	var mesh_nodes: Array[MeshInstance3D] = []
+	_collect_mesh_instances_recursive(inst, mesh_nodes)
+	if mesh_nodes.is_empty():
+		inst.free()
+		return
+
+	var grp_root := Node3D.new()
+	grp_root.name = grp_name
+	parent.add_child(grp_root)
+
+	var chunk_count: int = grid_n * grid_n
+	var buckets: Array = []
+	for _ci in range(chunk_count):
+		buckets.append([])
+	for r: Dictionary in records:
+		var p: Vector3 = r["pos"]
+		var gx: int = clampi(int(((p.x + 495.0) / 990.0) * float(grid_n)), 0, grid_n - 1)
+		var gz: int = clampi(int(((p.z + 495.0) / 990.0) * float(grid_n)), 0, grid_n - 1)
+		buckets[gz * grid_n + gx].append(r)
+
+	var shared_mats: Array[Material] = []
+	for src_mi: MeshInstance3D in mesh_nodes:
+		var am: Material = src_mi.get_active_material(0)
+		var dm: Material = am.duplicate() if am != null else null
+		if dm is StandardMaterial3D:
+			var sm := dm as StandardMaterial3D
+			sm.vertex_color_use_as_albedo = true
+			if grp_name == "Layer4_Shrubs" and src_mi.name.contains("Foliage"):
+				sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+				sm.alpha_scissor_threshold = 0.34
+				sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+		shared_mats.append(dm)
+
+	for ci in range(chunk_count):
+		var crecs: Array = buckets[ci]
+		if crecs.is_empty():
+			continue
+		for m_idx in range(mesh_nodes.size()):
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.use_colors = true
+			mm.mesh = mesh_nodes[m_idx].mesh
+			mm.instance_count = crecs.size()
+			for i in range(crecs.size()):
+				var r: Dictionary = crecs[i]
+				var sc: float = float(r["scale"])
+				var b: Basis = ForestEcosystem.align_basis_to_normal(r["normal"] as Vector3, float(r["yaw"]), sc) if (align_slope and r.has("normal")) else Basis(Vector3.UP, float(r["yaw"])).scaled(Vector3(sc, sc, sc))
+				mm.set_instance_transform(i, Transform3D(b, r["pos"] as Vector3))
+				var sh: float = lerpf(1.0, 0.56, clampf(float(r.get("canopy_at_pos", 0.5)), 0.0, 1.0))
+				mm.set_instance_color(i, Color(sh, sh, sh))
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "C%02d_%d" % [ci, m_idx]
+			mmi.multimesh = mm
+			mmi.cast_shadow = cast_sh
+			mmi.visibility_range_end = vis_end
+			mmi.visibility_range_end_margin = 14.0
+			if shared_mats[m_idx] != null:
+				mmi.material_override = shared_mats[m_idx]
+			grp_root.add_child(mmi)
+
+	inst.free()
 
 
 func _spawn_animals() -> void:
@@ -1237,12 +1297,15 @@ func _spawn_players() -> void:
 
 
 func _process(delta: float) -> void:
-	# Stream lush grass/ferns/wildflowers around active viewport camera
+	# Stream lush grass/ferns/wildflowers around active viewport camera & modulate ambient by canopy
 	var active_cam := get_viewport().get_camera_3d()
-	if active_cam != null:
-		_update_clutter_streaming(active_cam.global_position)
-	elif local_player != null:
-		_update_clutter_streaming(local_player.global_position)
+	var cam_pos: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
+	_update_clutter_streaming(cam_pos)
+	if _world_env_res != null and forest_ecosystem != null:
+		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
+		var shade_t: float = smoothstep(0.18, 0.92, c_here)
+		_world_env_res.ambient_light_energy = lerpf(_world_env_res.ambient_light_energy, lerpf(0.78, 0.62, shade_t), clampf(delta * 4.0, 0.0, 1.0))
+		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, lerpf(0.72, 0.44, shade_t), clampf(delta * 4.0, 0.0, 1.0))
 
 	if match_over:
 		return

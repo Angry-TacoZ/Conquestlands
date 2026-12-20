@@ -37,6 +37,7 @@ func _bake() -> void:
 		{"id": 1, "name": "DirtTrail", "prefix": "t3d_dirt", "uv_scale": 0.15, "dr": 0.30, "ds": 0.30},
 		{"id": 2, "name": "RiverPebble", "prefix": "t3d_riverbed", "uv_scale": 0.18, "dr": 0.40, "ds": 0.40},
 		{"id": 3, "name": "AlpineRock", "prefix": "t3d_rock", "uv_scale": 0.09, "dr": 0.65, "ds": 0.65},
+		{"id": 4, "name": "ForestFloor", "prefix": "t3d_forest", "uv_scale": 0.36, "dr": 0.65, "ds": 0.55},
 	]
 	for spec: Dictionary in tex_specs:
 		var ta := Terrain3DTextureAsset.new()
@@ -57,15 +58,51 @@ func _bake() -> void:
 		return
 	print("[OK] Saved ", ASSETS_PATH)
 
-	# 2. Sample symmetric heightmap + slope/river/trail splat control map
+	# 1b. Run deterministic canopy-first ForestEcosystem (same seed 90421 as World.gd) so Terrain3D
+	#     floor textures & ambient color map match actual placed interlocking tree crowns!
+	var eco := ForestEcosystem.new()
+	var eco_excl := func(ex: float, ez: float) -> bool:
+		var eh: float = TerrainMath.get_height(ex, ez)
+		var ew: float = TerrainMath.get_water_level(ex, ez)
+		if eh < ew + 1.0 or eh > 44.0:
+			return true
+		if Vector2(ex + GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0 or Vector2(ex - GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0:
+			return true
+		var min_nd: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
+		for def in GameConfig.NODE_DEFINITIONS:
+			var np: Vector3 = def["pos"]
+			if Vector2(ex - np.x, ez - np.z).length() < min_nd:
+				return true
+		if TerrainMath.get_trail_distance(ex, ez) < 7.0:
+			return true
+		return false
+	eco.generate({
+		"bounds_min": Vector2(-495.0, -495.0),
+		"bounds_max": Vector2(495.0, 495.0),
+		"cell_size": 2.0,
+		"seed_val": 90421,
+		"target_trees_per_ha": 520.0,
+		"include_meadow_scatter": true,
+		"meadow_trees_per_ha": 5.5,
+		"enable_auto_clearings": true,
+		"height_fn": TerrainMath.get_height,
+		"forest_mask_fn": TerrainMath.get_forest_density,
+		"moisture_fn": TerrainMath.get_moisture,
+		"exclusion_fn": eco_excl,
+	})
+	print("[OK] Ecosystem pre-pass for Terrain3D | ", eco.get_telemetry_summary())
+
+	# 2. Sample symmetric heightmap + canopy-driven splat control map + canopy ambient color map
 	var height_img := Image.create(IMG_SIZE, IMG_SIZE, false, Image.FORMAT_RF)
 	var control_img := Image.create(IMG_SIZE, IMG_SIZE, false, Image.FORMAT_RF)
+	var color_img := Image.create(IMG_SIZE, IMG_SIZE, false, Image.FORMAT_RGB8)
 
 	var min_h: float = 99999.0
 	var max_h: float = -99999.0
 	var water_pixels: int = 0
 	var trail_pixels: int = 0
 	var rock_pixels: int = 0
+	var forest_pixels: int = 0
 
 	for pz in range(IMG_SIZE):
 		var wz: float = ORIGIN_OFFSET + float(pz) * VERTEX_SPACING
@@ -89,7 +126,8 @@ func _bake() -> void:
 			var main_d: float = TerrainMath.get_main_river_distance(wx, wz)
 			var trib_d: float = TerrainMath.get_tributary_distance(wx, wz)
 			var trail_d: float = TerrainMath.get_trail_distance(wx, wz)
-			var forest_d: float = TerrainMath.get_forest_density(wx, wz)
+			var can_d: float = eco.sample_canopy(wx, wz)
+			var moist_d: float = eco.sample_moisture(wx, wz)
 
 			var base_id: int = 0
 			var over_id: int = 0
@@ -111,16 +149,27 @@ func _bake() -> void:
 				var alt_w: float = clampf((h - 36.0) / 10.0, 0.0, 1.0)
 				blend_f = maxf(s_w, alt_w)
 				rock_pixels += 1
-			elif forest_d > 0.55:
-				over_id = 1 # Subtle earthy dappled forest floor beneath dense mixed canopy
-				blend_f = clampf((forest_d - 0.55) * 0.65, 0.0, 0.28)
+			elif can_d > 0.26:
+				over_id = 4 # Canopy-driven leaf-litter/humus/moss forest floor
+				blend_f = clampf((can_d - 0.26) / 0.44, 0.0, 0.96)
+				forest_pixels += 1
 
 			var blend_u8: int = clampi(int(round(blend_f * 255.0)), 0, 255)
 			var ctrl_u32: int = Terrain3DUtil.enc_base(base_id) | Terrain3DUtil.enc_overlay(over_id) | Terrain3DUtil.enc_blend(blend_u8)
 			control_img.set_pixel(px, pz, Color(Terrain3DUtil.as_float(ctrl_u32), 0.0, 0.0, 1.0))
 
-	print("[OK] Sampled 1024x1024 maps | min_h=%.2fm max_h=%.2fm | water=%d trail=%d rock=%d" % [
-		min_h, max_h, water_pixels, trail_pixels, rock_pixels
+			# Bake canopy-driven forest-floor shade & damp moss tint into Terrain3D color map
+			var shade_t: float = clampf((can_d - 0.22) / 0.68, 0.0, 1.0)
+			shade_t = shade_t * shade_t * (3.0 - 2.0 * shade_t)
+			var shade_v: float = lerpf(1.0, 0.62, shade_t)
+			var damp_t: float = clampf((moist_d - 0.55) / 0.35, 0.0, 1.0) * shade_t
+			var col_r: float = shade_v * lerpf(1.0, 0.86, damp_t)
+			var col_g: float = shade_v * lerpf(1.0, 0.94, damp_t)
+			var col_b: float = shade_v * lerpf(1.0, 0.78, damp_t)
+			color_img.set_pixel(px, pz, Color(col_r, col_g, col_b, 1.0))
+
+	print("[OK] Sampled 1024x1024 maps | min_h=%.2fm max_h=%.2fm | water=%d trail=%d rock=%d forest=%d" % [
+		min_h, max_h, water_pixels, trail_pixels, rock_pixels, forest_pixels
 	])
 
 	# 3. Import into Terrain3D (region_size=256, vertex_spacing=1.25 -> 4x4 = 16 regions matching World.gd) and save to disk
@@ -133,7 +182,7 @@ func _bake() -> void:
 	await process_frame
 	await process_frame
 
-	var images: Array[Image] = [height_img, control_img, null]
+	var images: Array[Image] = [height_img, control_img, color_img]
 	terrain.data.import_images(images, Vector3(ORIGIN_OFFSET, 0.0, ORIGIN_OFFSET), 0.0, 1.0)
 	terrain.data.update_maps(3, true, false)
 	terrain.data.save_directory(MAP_DIR)

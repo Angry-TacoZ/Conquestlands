@@ -71,8 +71,9 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 	vec3 col = mix(base_color, tip_color, smoothstep(0.04, 0.96, v_height)) * v_inst_tint;
 	col *= mix(0.74, 1.0, smoothstep(0.0, 0.28, v_height));
-	float gust_lit = v_gust * smoothstep(0.18, 1.0, v_height) * gust_color_strength;
-	col = mix(col, max(col * 1.32, gust_highlight_color), gust_lit);
+	float tint_lum = dot(v_inst_tint, vec3(0.299, 0.587, 0.114));
+	float gust_lit = v_gust * smoothstep(0.18, 1.0, v_height) * gust_color_strength * clamp(tint_lum, 0.0, 1.0);
+	col = mix(col, max(col * 1.24, gust_highlight_color * clamp(tint_lum, 0.15, 1.0)), gust_lit);
 	ALBEDO = col;
 	ROUGHNESS = roughness_val;
 	METALLIC = 0.0;

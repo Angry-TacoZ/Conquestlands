@@ -265,11 +265,35 @@ static func get_height(x: float, z: float) -> float:
 	var cap_w: float = 1.0 - _smoothstep(26.0, 30.0, citadel_r)
 	h = lerpf(h, ISLAND_WATER_LEVEL + 3.6, cap_w)
 
+	# Subtle Appalachian forest micro-relief (shallow depressions, small ridges, drainage swales)
+	var relief_mask: float = _smoothstep(20.0, 42.0, minf(main_d, trib_d))
+	relief_mask *= _smoothstep(6.0, 14.0, get_trail_distance(x, z))
+	for pl in PLATEAUS:
+		var pdx: float = x - float(pl[0])
+		var pdz: float = z - float(pl[1])
+		var pd: float = sqrt(pdx * pdx + pdz * pdz)
+		var p_blend: float = float(pl[4])
+		if pd < p_blend + 12.0:
+			relief_mask *= _smoothstep(float(pl[3]) + 2.0, p_blend + 12.0, pd)
+	if relief_mask > 0.001:
+		var micro: float = 0.55 * sin(x * 0.095 + z * 0.068) + 0.35 * cos(x * 0.165 - z * 0.145)
+		var ridge: float = 0.28 * sin(x * 0.23 - z * 0.19)
+		var swale: float = maxf(0.0, sin(x * 0.048 + z * 0.036 + 0.8 * cos(z * 0.025)) - 0.58)
+		h += (micro + ridge - swale * 1.45) * relief_mask
+
 	# Ensure dry meadow stays >= local water_y + 1.8m so sloped water plane never pokes through land
 	if main_d >= 18.5 and trib_d >= 10.5 and citadel_r >= 30.0:
 		h = maxf(h, water_y + 1.8)
 
 	return h
+
+
+static func get_moisture(x: float, z: float) -> float:
+	var river_d: float = minf(get_main_river_distance(x, z), get_tributary_distance(x, z))
+	var near_water: float = clampf(1.0 - river_d / 55.0, 0.0, 1.0)
+	var swale: float = maxf(0.0, sin(x * 0.048 + z * 0.036 + 0.8 * cos(z * 0.025)) - 0.45) * 1.4
+	var local_m: float = 0.36 + 0.26 * cos(x * 0.028 - z * 0.031)
+	return clampf(maxf(near_water * 0.92, local_m + swale * 0.55), 0.0, 1.0)
 
 
 static func is_in_river(x: float, z: float, margin: float = 0.0) -> bool:

@@ -42,13 +42,13 @@ func bake_from_world(world: World) -> void:
 	var autumn_buf := PackedFloat32Array()
 	autumn_buf.resize(total)
 
-	# Stamp ALL live harvestable trees from world.resource_nodes (dense forests -> solid dark green)
-	if world != null:
+	# Use live spatial canopy coverage map from ForestEcosystem when available (exact interlocking crowns & clearings)
+	var eco: ForestEcosystem = world.forest_ecosystem if world != null else null
+	if eco == null and world != null:
 		for uid in world.resource_nodes:
 			var rn: ResourceNode = world.resource_nodes[uid]
 			if rn != null and rn.resource_type == "wood":
-				var is_autumn: bool = (rn.tree_variant == "autumn")
-				_stamp_tree(canopy, autumn_buf, rn.global_position.x, rn.global_position.z, 14.5, 0.85, 0.55 if is_autumn else 0.0)
+				_stamp_tree(canopy, autumn_buf, rn.global_position.x, rn.global_position.z, 10.0, 0.85, 0.0)
 
 	_map_image = Image.create(n, n, false, Image.FORMAT_RGB8)
 	var half: float = GameConfig.ARENA_HALF_EXTENT
@@ -106,12 +106,12 @@ func bake_from_world(world: World) -> void:
 					c = c * 0.94
 
 				var idx: int = row_off + px
-				var can_val: float = canopy[idx]
+				var can_val: float = eco.sample_canopy(wx, wz) if eco != null else canopy[idx]
 				var f_w: float = 0.0
-				if can_val > 0.36:
-					f_w = clampf((can_val - 0.36) / 0.56, 0.0, 1.0)
+				if can_val > 0.28:
+					f_w = clampf((can_val - 0.28) / 0.54, 0.0, 1.0)
 					var aut_val: float = autumn_buf[idx]
-					var aut_t: float = clampf(aut_val / maxf(can_val, 0.001), 0.0, 0.72)
+					var aut_t: float = clampf(aut_val / maxf(can_val, 0.001), 0.0, 0.55)
 					var tree_col: Color = col_forest.lerp(col_autumn, aut_t) * shade
 					c = c.lerp(tree_col, f_w)
 

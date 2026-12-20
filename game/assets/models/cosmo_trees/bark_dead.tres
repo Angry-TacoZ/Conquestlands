@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/models/cosmo_trees/bark_dead.png" id="1_wa6bw"]
+[ext_resource type="Texture2D" path="res://assets/textures/wood_bark_normal.png" id="2_yvl4o"]
+
+[resource]
+albedo_color = Color(0.82, 0.78, 0.72, 1)
+albedo_texture = ExtResource("1_wa6bw")
+roughness = 0.95
+normal_enabled = true
+normal_scale = 0.75
+normal_texture = ExtResource("2_yvl4o")
+texture_filter = 5
