@@ -38,7 +38,7 @@ void fragment() {
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	AO = COLOR.r;
 	AO_LIGHT_AFFECT = ao_light_affect;
-	BACKLIGHT = backlight;
-	ROUGHNESS = 1.0;
-	SPECULAR = 0.2;
+	BACKLIGHT = backlight * 1.45;
+	ROUGHNESS = 0.76;
+	SPECULAR = 0.34;
 }

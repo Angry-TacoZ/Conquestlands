@@ -1,11 +1,11 @@
 shader_type sky;
 
-uniform vec3 sky_top_color : source_color = vec3(0.14, 0.38, 0.78);
-uniform vec3 sky_horizon_color : source_color = vec3(0.68, 0.81, 0.94);
-uniform vec3 ground_horizon_color : source_color = vec3(0.62, 0.75, 0.88);
-uniform vec3 ground_bottom_color : source_color = vec3(0.32, 0.42, 0.36);
+uniform vec3 sky_top_color : source_color = vec3(0.09, 0.28, 0.72);
+uniform vec3 sky_horizon_color : source_color = vec3(0.50, 0.68, 0.88);
+uniform vec3 ground_horizon_color : source_color = vec3(0.46, 0.62, 0.78);
+uniform vec3 ground_bottom_color : source_color = vec3(0.14, 0.19, 0.14);
 uniform vec3 cloud_lit_color : source_color = vec3(1.0, 0.97, 0.92);
-uniform vec3 cloud_shadow_color : source_color = vec3(0.50, 0.60, 0.74);
+uniform vec3 cloud_shadow_color : source_color = vec3(0.38, 0.48, 0.64);
 uniform vec2 wind_direction = vec2(0.85, 0.52);
 uniform float cloud_speed = 0.009;
 uniform float cloud_coverage = 0.47;

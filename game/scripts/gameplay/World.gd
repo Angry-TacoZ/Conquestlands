@@ -178,22 +178,31 @@ func _build_environment_and_terrain() -> void:
 	sky.sky_material = sky_mat
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.74, 0.80, 0.72)
-	env.ambient_light_sky_contribution = 0.70
-	env.ambient_light_energy = 0.74
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.04
+	env.ambient_light_color = Color(0.64, 0.72, 0.64)
+	env.ambient_light_sky_contribution = 0.76
+	env.ambient_light_energy = 0.46
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 1.00
 	env.tonemap_white = 6.0
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.13
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.68, 0.74)
-	env.fog_density = 0.00085
-	env.fog_aerial_perspective = 0.30
-	env.fog_sky_affect = 0.12
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 140.0
+	env.fog_depth_end = 1350.0
+	env.fog_depth_curve = 1.25
+	env.fog_light_color = Color(0.48, 0.64, 0.80)
+	env.fog_light_energy = 0.85
+	env.fog_sun_scatter = 0.12
+	env.fog_aerial_perspective = 0.16
+	env.fog_sky_affect = 0.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.24
-	env.glow_strength = 0.70
-	env.glow_bloom = 0.10
-	env.glow_hdr_threshold = 1.25
+	env.glow_intensity = 0.20
+	env.glow_strength = 0.65
+	env.glow_bloom = 0.0
+	env.glow_hdr_threshold = 1.15
 	env.ssao_enabled = true
 	env.ssao_radius = 1.35
 	env.ssao_intensity = 1.85
@@ -212,9 +221,9 @@ func _build_environment_and_terrain() -> void:
 
 	var sun := DirectionalLight3D.new()
 	_sun_light = sun
-	sun.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
-	sun.light_color = Color(1.0, 0.94, 0.82)
-	sun.light_energy = 2.15
+	sun.rotation_degrees = Vector3(-34.0, 38.0, 0.0)
+	sun.light_color = Color(1.0, 0.93, 0.79)
+	sun.light_energy = 2.55
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.35
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
@@ -577,7 +586,7 @@ func _make_wind_material(
 	sm.set_shader_parameter("flutter_strength", flutter_val)
 	sm.set_shader_parameter("gust_color_strength", gust_color_val)
 	sm.set_shader_parameter("use_instance_color", use_inst_col)
-	sm.set_shader_parameter("roughness_val", 0.86)
+	sm.set_shader_parameter("roughness_val", 0.74)
 	return sm
 
 
@@ -604,29 +613,29 @@ func _spawn_ground_clutter() -> void:
 		_flower_mesh = _apply_per_surface_wind(raw_flower_mesh, 0.50, 0.18, 1.35, 0.20)
 
 	_grass_mat = _make_wind_material(
-		Color(0.11, 0.25, 0.08),
-		Color(0.35, 0.54, 0.18),
+		Color(0.07, 0.19, 0.05),
+		Color(0.25, 0.43, 0.12),
 		0.50,
 		0.22,
 		1.25,
 		true,
 		0.075,
 		0.048,
-		0.34
+		0.24
 	)
-	_grass_mat.set_shader_parameter("gust_highlight_color", Color(0.50, 0.64, 0.24))
+	_grass_mat.set_shader_parameter("gust_highlight_color", Color(0.40, 0.55, 0.17))
 	_fern_mat = _make_wind_material(
-		Color(0.11, 0.27, 0.08),
-		Color(0.28, 0.50, 0.15),
+		Color(0.08, 0.21, 0.06),
+		Color(0.22, 0.40, 0.11),
 		0.44,
 		0.10,
 		1.25,
 		true,
 		0.075,
 		0.040,
-		0.18
+		0.16
 	)
-	_fern_mat.set_shader_parameter("gust_highlight_color", Color(0.42, 0.58, 0.22))
+	_fern_mat.set_shader_parameter("gust_highlight_color", Color(0.32, 0.48, 0.15))
 
 	_clutter_root = Node3D.new()
 	_clutter_root.name = "GrassClutter"
@@ -1203,20 +1212,21 @@ func apply_graphics_settings() -> void:
 		match GraphicsManager.get_setting("post_fx"):
 			GraphicsManager.QUALITY_LOW:
 				_world_env_res.glow_enabled = false
+				_world_env_res.glow_bloom = 0.0
 				_world_env_res.fog_aerial_perspective = 0.0
 				_world_env_res.fog_sky_affect = 0.0
 			GraphicsManager.QUALITY_MEDIUM:
 				_world_env_res.glow_enabled = true
-				_world_env_res.glow_intensity = 0.18
-				_world_env_res.glow_bloom = 0.06
-				_world_env_res.fog_aerial_perspective = 0.18
-				_world_env_res.fog_sky_affect = 0.06
+				_world_env_res.glow_intensity = 0.15
+				_world_env_res.glow_bloom = 0.0
+				_world_env_res.fog_aerial_perspective = 0.10
+				_world_env_res.fog_sky_affect = 0.03
 			_:
 				_world_env_res.glow_enabled = true
-				_world_env_res.glow_intensity = 0.24
-				_world_env_res.glow_bloom = 0.10
-				_world_env_res.fog_aerial_perspective = 0.30
-				_world_env_res.fog_sky_affect = 0.12
+				_world_env_res.glow_intensity = 0.20
+				_world_env_res.glow_bloom = 0.0
+				_world_env_res.fog_aerial_perspective = 0.16
+				_world_env_res.fog_sky_affect = 0.08
 
 	# 3. Forest LOD & Draw Distances
 	match GraphicsManager.get_setting("forest_lod"):
@@ -1590,8 +1600,8 @@ func _process(delta: float) -> void:
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
 		var shade_t: float = smoothstep(0.18, 0.92, c_here)
-		_world_env_res.ambient_light_energy = lerpf(_world_env_res.ambient_light_energy, lerpf(0.78, 0.62, shade_t), clampf(delta * 4.0, 0.0, 1.0))
-		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, lerpf(0.72, 0.44, shade_t), clampf(delta * 4.0, 0.0, 1.0))
+		_world_env_res.ambient_light_energy = lerpf(_world_env_res.ambient_light_energy, lerpf(0.46, 0.64, shade_t), clampf(delta * 4.0, 0.0, 1.0))
+		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, lerpf(0.76, 0.34, shade_t), clampf(delta * 4.0, 0.0, 1.0))
 
 	if match_over:
 		return

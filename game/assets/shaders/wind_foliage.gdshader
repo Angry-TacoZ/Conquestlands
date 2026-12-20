@@ -13,7 +13,7 @@ uniform float flutter_strength = 0.055;
 uniform float flutter_speed = 3.8;
 uniform float gust_color_strength = 0.40;
 uniform bool use_instance_color = true;
-uniform float roughness_val = 0.86;
+uniform float roughness_val = 0.74;
 
 varying float v_height;
 varying float v_gust;
@@ -73,7 +73,7 @@ void fragment() {
 	col *= mix(0.74, 1.0, smoothstep(0.0, 0.28, v_height));
 	float tint_lum = dot(v_inst_tint, vec3(0.299, 0.587, 0.114));
 	float gust_lit = v_gust * smoothstep(0.18, 1.0, v_height) * gust_color_strength * clamp(tint_lum, 0.0, 1.0);
-	col = mix(col, max(col * 1.24, gust_highlight_color * clamp(tint_lum, 0.15, 1.0)), gust_lit);
+	col = mix(col, max(col * 1.14, gust_highlight_color * clamp(tint_lum, 0.15, 1.0)), gust_lit);
 	ALBEDO = col;
 	ROUGHNESS = roughness_val;
 	METALLIC = 0.0;
