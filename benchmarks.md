@@ -1,0 +1,145 @@
+# Conquestlands Benchmarks
+
+Performance benchmark log for **Conquestlands** (`Forward+` Vulkan renderer). All current runs execute with **VSync disabled** and **no FPS cap** so results reflect true frame-time differences across hardware, scenes, and graphics presets.
+
+---
+
+## Methodology
+
+- **Uncapped enforcement:** Every rendering benchmark invokes `game/tests/PerfTestUtil.gd` (`PerfTestUtil.uncap_framerate()`), which sets:
+  - `DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)` (verified logged as `vsync=0`)
+  - `Engine.max_fps = 0`
+  - Gameplay defaults in `game/project.godot` and `game/scripts/autoload/GraphicsManager.gd` are untouched.
+- **Resolution:** `1280×720` windowed viewport.
+- **Warmup & sampling window:**
+  - `30` warmup frames after preset/biome changes (`15` on overview camera moves, `10` on standalone forest test shots).
+  - Timed loop runs until **at least `60` frames and `500 ms`** have elapsed (capped at `2000 ms`).
+  - Reports average FPS, average frame time (`Avg ms`), 95th-percentile frame time (`P95 ms`), sampled frame count (`n`), draw calls, primitives, and active grass instances.
+- **Metrics notes:** `P95 ms` captures occasional frame spikes within the 500 ms window (such as background GPU/OS scheduling or scene transitions), so compare `Avg ms` and draw/primitive counts alongside `P95 ms` when evaluating single-run deltas.
+
+### Reproduction Commands
+
+Run from the repository root (substitute your Godot 4.8 console executable for `godot`):
+
+```powershell
+# 1. Graphics quality tiers (Open Scenic Vista + Dense Appalachian Forest Interior)
+godot --path game res://tests/capture_graphics_tiers.tscn
+
+# 2. Standalone 150m x 150m Appalachian forest test area (4 camera angles, High preset)
+godot --path game res://tests/forest_test_area.tscn
+
+# 3. Full-map overview & forest interior capture (High preset)
+godot --path game res://tests/capture_shots.tscn -- --prefix tmp_bench
+
+# 4. Headless CPU generation & streaming timings
+godot --headless --path game --script res://tests/perf_probe.gd
+```
+
+*(Delete `art/previews/tmp_bench_*.png` after running command 3.)*
+
+---
+
+## Reference Test Environment
+
+| Component | Spec |
+|---|---|
+| **Engine** | Godot `4.8-stable` (`Forward+`, Vulkan 1.4.357) |
+| **GPU** | NVIDIA GeForce RTX 4090 |
+| **CPU** | 13th Gen Intel Core i9-13900KF |
+| **RAM** | 32 GB (31.8 GB usable) |
+| **OS** | Windows |
+
+---
+
+## Baseline Uncapped Run — 2026-12-20 (`272aea4`)
+
+- **Commit:** `272aea4` (`Uncap framerate in benchmark and capture test scripts`)
+- **Mode verified:** `[GFX_BENCH]`, `[TEST_AREA]`, `[CAPTURE]` all logged `vsync=0 (0=DISABLED) max_fps=0`.
+- **World density:** `dense=484 trees/ha | canopy_mean=91.6% p10=85.1% | L1=6814 L2=7854 L3=4976 L4=12632 L5=[logs=1044 br=7140 rk=4531 oc=384 mush=2609]`.
+
+### 1. Graphics Quality Tiers — Open Scenic Vista (`capture_graphics_tiers.tscn`)
+
+Overlooks the river, arched bridge, Central Citadel Island, meadow clutter, sky clouds, and distant Appalachian forest (`FOV 62°`).
+
+| Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass Instances | Speedup vs High |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Low** | **585.8** | 1.71 | 4.92 | 293 | 709 (`-42%`) | 193,930 (`-45%`) | 16,279 (`-65%`) | **3.96×** |
+| **Medium** | **283.4** | 3.53 | 10.73 | 142 | 1,090 (`-11%`) | 291,160 (`-18%`) | 30,172 (`-35%`) | **1.92×** |
+| **High** | **147.8** | 6.77 | 14.05 | 74 | 1,227 | 355,034 | 46,358 | 1.00× |
+
+### 2. Graphics Quality Tiers — Dense Appalachian Forest Interior (`capture_graphics_tiers.tscn`)
+
+Ground-level (`1.7 m` eye height) inside the dense NE forest looking through overlapping trunks and canopy (`FOV 68°`).
+
+| Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass Instances | Speedup vs High |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Low** | **326.4** | 3.06 | 11.47 | 164 | 321 (`-61%`) | 319,178 (`-93%`) | 8,457 (`-65%`) | **1.38×** |
+| **Medium** | **295.1** | 3.39 | 8.96 | 148 | 607 (`-27%`) | 2,888,259 (`-37%`) | 15,713 (`-35%`) | **1.25×** |
+| **High** | **235.9** | 4.24 | 8.44 | 119 | 828 | 4,594,453 | 24,042 | 1.00× |
+
+### 3. Full-Map Overview & Forest Interior (`capture_shots.tscn`, High Preset)
+
+Includes 2 player rigs and full scene capture state.
+
+| View | Canopy | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Panoramic Overview** | — | **234.7** | 4.26 | 9.38 | 119 | 1,313 | 407,308 |
+| **Dense NE Forest Interior** | 92.1% | **144.5** | 6.92 | 14.31 | 74 | 852 | 4,677,073 |
+
+### 4. Standalone 150m × 150m Forest Test Area (`forest_test_area.tscn`, High Preset)
+
+- **Ecosystem build time:** `78.5 ms` (`dense=478 trees/ha | canopy_mean=93.2% p10=85.2% | clr=24.6% meadow=2.3% | L1=328 L2=401 L3=232 L4=691 L5=[logs=57 br=391 rk=248 oc=21 mush=143]`)
+- **Ground vegetation:** `grass=8471`, `ferns=2613`, `flowers=428`
+
+| Camera Angle | Canopy | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Horizontal Interior** | 97.6% | **261.9** | 3.82 | 4.38 | 131 | 795 | 4,097,628 |
+| **Upward Canopy** | 97.6% | **299.2** | 3.34 | 4.28 | 150 | 616 | 3,552,064 |
+| **Forest Edge (Sunlit)** | 0.0% | **448.8** | 2.23 | 2.60 | 225 | 612 | 1,923,212 |
+| **Interior Clearing** | 0.0% | **290.6** | 3.44 | 4.01 | 146 | 705 | 3,239,646 |
+
+### 5. CPU Generation & Streaming Timings (`perf_probe.gd`, Headless)
+
+| Metric | Time (ms) | Notes |
+|---|---:|---|
+| **Full-world Appalachian forest build** | `5,356.4` | `capture_graphics_tiers`: `5,223.1 ms`; `capture_shots`: `5,324.0 ms` (dominated by `ForestEcosystem.generate()` + `14,668` `ResourceNode` colliders) |
+| **Tactical map bake (`256×256`)** | `1,231.4` | One-time bake on match start / `[M]` map setup |
+| **Full clutter refresh** | `714.8` | Full streaming window rebuild around camera |
+| **Single clutter chunk step** | `77.8` | One `32 m` chunk boundary step |
+
+### Notable Observations & Limits
+- **Open Vista scaling is steep:** `Low` is **3.96× faster** than `High` (`585.8` vs `147.8` FPS) and `Medium` is **1.92× faster** (`283.4` vs `147.8` FPS).
+- **Dense Forest scaling is moderate on RTX 4090:** Average FPS scales `1.38×` (`326.4` vs `235.9` FPS) even though `Low` cuts primitives by **93%** (`319k` vs `4.59M`). The `P95 ms` tail in `capture_graphics_tiers.tscn` (`8.44–14.31 ms`) is noticeably noisier than the isolated `forest_test_area.tscn` (`2.60–4.38 ms`), indicating occasional full-world CPU/frame-time spikes worth investigating alongside lower-end GPU testing.
+- **Known non-fatal logs during runs:**
+  - `capture_graphics_tiers.tscn` printed 2 `WARNING: Vector3 cannot be normalized, the elements must be finite` warnings.
+  - `perf_probe.gd` printed `4 ObjectDB instances were leaked` / `2 resources still in use` at headless exit.
+- **Single-run scope:** Each table reflects one run per scene on one RTX 4090 machine; repeat runs and lower-tier GPU measurements are recommended before making optimization claims across hardware classes.
+
+---
+
+## Historical Note (Superseded Capped Measurements)
+
+Measurements reported earlier on commits `3321aed` and `7f2b256` (~`59.0–63.4 FPS` / `15.78–16.96 ms`) were **VSync-capped at the display refresh rate (`59.94 Hz`)** before `PerfTestUtil.gd` was introduced. Do **not** compare those numbers against uncapped entries above.
+
+---
+
+## Entry Template for Future Runs
+
+Copy and fill out this section when logging a new hardware test or optimization run:
+
+```markdown
+## Run — YYYY-MM-DD (`<short-commit-sha>`)
+
+- **Reason / Change:** <what changed or what hardware is being tested>
+- **Environment:** Godot `<ver>` | GPU `<model>` | CPU `<model>` | RAM `<GB>` | OS `<os>` | Resolution `<WxH>`
+- **Mode verified:** `vsync=0 max_fps=0`
+
+| Scene / View | Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Vista | Low | | | | | | | |
+| Vista | Medium | | | | | | | |
+| Vista | High | | | | | | | |
+| Forest | Low | | | | | | | |
+| Forest | Medium | | | | | | | |
+| Forest | High | | | | | | | |
+```
