@@ -7,6 +7,7 @@ extends Node3D
 ## - art/previews/forest_test_edge.png
 ## - art/previews/forest_test_clearing.png
 
+const PerfTestUtil = preload("res://tests/PerfTestUtil.gd")
 const HALF: float = 75.0
 const WIND_SHADER := preload("res://assets/shaders/wind_foliage.gdshader")
 const SKY_SHADER := preload("res://assets/shaders/sky_clouds.gdshader")
@@ -398,6 +399,7 @@ func _apply_camera_ambient(pos: Vector3) -> void:
 
 
 func _run_test() -> void:
+	PerfTestUtil.uncap_framerate("TEST_AREA")
 	var t0: int = Time.get_ticks_usec()
 	_build_env()
 
@@ -482,24 +484,19 @@ func _run_test() -> void:
 		cam.global_position = sp
 		cam.look_at(s["target"] as Vector3, Vector3.UP)
 		_apply_camera_ambient(sp)
-		for _f in range(6):
-			await get_tree().process_frame
-		var t_start: int = Time.get_ticks_usec()
-		var n_timed: int = 15
-		for _f in range(n_timed):
-			await get_tree().process_frame
-		var avg_ms: float = float(Time.get_ticks_usec() - t_start) / (1000.0 * float(n_timed))
-		var real_fps: float = 1000.0 / maxf(avg_ms, 0.01)
+		var m: Dictionary = await PerfTestUtil.measure_steady_fps(get_tree(), 10, 60, 500000)
 		var img := get_viewport().get_texture().get_image()
 		var p_out: String = out_dir.path_join(String(s["name"]))
 		img.save_png(p_out)
-		print("[SHOT] %s | cam_canopy=%.1f%% | FPS=%.1f (%.2fms) draw_calls=%d prims=%d" % [
+		print("[SHOT] %s | cam_canopy=%.1f%% | FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draw_calls=%d prims=%d" % [
 			String(s["name"]),
 			ecosystem.sample_canopy(sp.x, sp.z) * 100.0,
-			real_fps,
-			avg_ms,
-			int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-			int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+			float(m["fps"]),
+			float(m["avg_ms"]),
+			float(m["p95_ms"]),
+			int(m["frames"]),
+			int(m["draws"]),
+			int(m["prims"]),
 		])
 
 	get_tree().quit(0)

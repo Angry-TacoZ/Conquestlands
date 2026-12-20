@@ -1,5 +1,7 @@
 extends Node
 
+const PerfTestUtil = preload("res://tests/PerfTestUtil.gd")
+
 var _prefix: String = "before"
 
 
@@ -17,6 +19,7 @@ func _ready() -> void:
 
 
 func _capture() -> void:
+	PerfTestUtil.uncap_framerate("CAPTURE")
 	NetworkManager.players = {
 		1: {"name": "CrimsonTester", "team": GameConfig.TEAM_RED, "ready": true},
 		2: {"name": "CobaltRival", "team": GameConfig.TEAM_BLUE, "ready": true},
@@ -80,14 +83,15 @@ func _capture() -> void:
 	var ov_img := get_viewport().get_texture().get_image()
 	var ov_path := out_dir.path_join("%s_overview.png" % _prefix)
 	ov_img.save_png(ov_path)
-	var ov_t0: int = Time.get_ticks_usec()
-	for _i in range(15):
-		await get_tree().process_frame
-	var ov_ms: float = float(Time.get_ticks_usec() - ov_t0) / (1000.0 * 15.0)
-	print("[CAPTURE] Saved %s | steady FPS=%.1f (%.2fms) draws=%d prims=%d" % [
-		ov_path, 1000.0 / maxf(ov_ms, 0.01), ov_ms,
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	var ov_m: Dictionary = await PerfTestUtil.measure_steady_fps(get_tree(), 15, 60, 500000)
+	print("[CAPTURE] Saved %s | steady FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d" % [
+		ov_path,
+		float(ov_m["fps"]),
+		float(ov_m["avg_ms"]),
+		float(ov_m["p95_ms"]),
+		int(ov_m["frames"]),
+		int(ov_m["draws"]),
+		int(ov_m["prims"]),
 	])
 
 	# Dense NE Appalachian forest interior view (1.7m eye height, nudged clear of trunks/saplings/shrubs)
@@ -107,21 +111,21 @@ func _capture() -> void:
 	f_cam.current = true
 	world.force_refresh_clutter_around(Vector3(f_cam_x, f_cam_y, f_cam_z))
 
-	for _i in range(30):
-		await get_tree().process_frame
-	var f_t0: int = Time.get_ticks_usec()
-	for _i in range(15):
-		await get_tree().process_frame
-	var f_ms: float = float(Time.get_ticks_usec() - f_t0) / (1000.0 * 15.0)
+	var f_m: Dictionary = await PerfTestUtil.measure_steady_fps(get_tree(), 30, 60, 500000)
 
 	var f_img := get_viewport().get_texture().get_image()
 	var f_path := out_dir.path_join("%s_forest.png" % _prefix)
 	f_img.save_png(f_path)
 	var f_can: float = world.forest_ecosystem.sample_canopy(f_cam_x, f_cam_z) * 100.0 if world.forest_ecosystem != null else 0.0
-	print("[CAPTURE] Saved %s | canopy=%.1f%% steady FPS=%.1f (%.2fms) draws=%d prims=%d" % [
-		f_path, f_can, 1000.0 / maxf(f_ms, 0.01), f_ms,
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)),
-		int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)),
+	print("[CAPTURE] Saved %s | canopy=%.1f%% steady FPS=%.1f (avg=%.2fms p95=%.2fms n=%d) draws=%d prims=%d" % [
+		f_path,
+		f_can,
+		float(f_m["fps"]),
+		float(f_m["avg_ms"]),
+		float(f_m["p95_ms"]),
+		int(f_m["frames"]),
+		int(f_m["draws"]),
+		int(f_m["prims"]),
 	])
 
 	# Upward canopy shot inside dense NE forest at 1.7m eye height
