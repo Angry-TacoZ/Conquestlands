@@ -896,9 +896,10 @@ static func build_tree_multimesh_chunks(
 				mmi.multimesh = mm
 				mmi.cast_shadow = int(ls["shadow"])
 				mmi.visibility_range_begin = float(ls["begin"])
-				mmi.visibility_range_begin_margin = 4.0 if float(ls["begin"]) > 0.0 else 0.0
+				mmi.visibility_range_begin_margin = 16.0 if float(ls["begin"]) > 0.0 else 0.0
 				mmi.visibility_range_end = float(ls["end"])
-				mmi.visibility_range_end_margin = 8.0
+				mmi.visibility_range_end_margin = 16.0
+				mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				mmi.extra_cull_margin = 4.0
 				v_root.add_child(mmi)
 				chunk_mms.append(mm)

@@ -146,6 +146,54 @@ func _run() -> void:
 		var m_img := get_viewport().get_texture().get_image()
 		m_img.save_png(out_dir.path_join("gfx_menu.png"))
 		print("[GFX_MENU] Saved gfx_menu.png")
+		world.hud._graphics_panel.visible = false
+		world.hud.visible = false
+
+	# Isolated SSAO/SSIL A/B trunk+grass proof shots near a sunlit forest-edge tree (away from rippling river)
+	var cmp_dir: String = out_dir.path_join("comparisons/tier_separation_pass")
+	DirAccess.make_dir_recursive_absolute(cmp_dir)
+	var ab_info: Dictionary = _find_sunlit_edge_tree(world.forest_ecosystem, Vector2(-115.0, 55.0))
+	var ab_tree_pos: Vector3 = ab_info["pos"]
+	var ab_cam_dir: Vector2 = ab_info["dir"]
+	var ab_base_y: float = world.get_terrain_height(ab_tree_pos.x, ab_tree_pos.z)
+	var ab_cam_x: float = ab_tree_pos.x + ab_cam_dir.x * 5.2
+	var ab_cam_z: float = ab_tree_pos.z + ab_cam_dir.y * 5.2
+	var ab_cam_y: float = world.get_terrain_height(ab_cam_x, ab_cam_z) + 1.35
+	cam.fov = 54.0
+	cam.global_position = Vector3(ab_cam_x, ab_cam_y, ab_cam_z)
+	cam.look_at(Vector3(ab_tree_pos.x, ab_base_y + 0.85, ab_tree_pos.z), Vector3.UP)
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
+	GraphicsManager.set_setting("wind", GraphicsManager.QUALITY_LOW, false)
+	world.force_refresh_clutter_around(Vector3(ab_cam_x, ab_cam_y, ab_cam_z))
+
+	var ab_specs: Array[Array] = [
+		[GraphicsManager.QUALITY_LOW, GraphicsManager.QUALITY_LOW, "ab_ssao_off_ssil_off.png", "SSAO_OFF_SSIL_OFF"],
+		[GraphicsManager.QUALITY_HIGH, GraphicsManager.QUALITY_LOW, "ab_ssao_high_ssil_off.png", "SSAO_HIGH_SSIL_OFF"],
+		[GraphicsManager.QUALITY_HIGH, GraphicsManager.QUALITY_HIGH, "ab_ssao_high_ssil_high.png", "SSAO_HIGH_SSIL_HIGH"],
+	]
+	var ab_imgs: Dictionary = {}
+	for ab in ab_specs:
+		GraphicsManager.set_setting("ssao", int(ab[0]), false)
+		GraphicsManager.set_setting("ssil", int(ab[1]), false)
+		for _w in range(18):
+			await get_tree().process_frame
+		var img_ab := get_viewport().get_texture().get_image()
+		var p_ab: String = cmp_dir.path_join(String(ab[2]))
+		img_ab.save_png(p_ab)
+		ab_imgs[String(ab[3])] = img_ab
+		print("[AB_SHOT] Saved %s (tree=%.1f,%.1f canopy=%.2f cam_canopy=%.2f)" % [
+			String(ab[2]),
+			ab_tree_pos.x,
+			ab_tree_pos.z,
+			world.forest_ecosystem.sample_canopy(ab_tree_pos.x, ab_tree_pos.z) if world.forest_ecosystem != null else 0.0,
+			world.forest_ecosystem.sample_canopy(ab_cam_x, ab_cam_z) if world.forest_ecosystem != null else 0.0,
+		])
+	var diff_ssao := _compute_img_diff(ab_imgs["SSAO_OFF_SSIL_OFF"] as Image, ab_imgs["SSAO_HIGH_SSIL_OFF"] as Image)
+	var diff_ssil := _compute_img_diff(ab_imgs["SSAO_HIGH_SSIL_OFF"] as Image, ab_imgs["SSAO_HIGH_SSIL_HIGH"] as Image)
+	print("[AB_DIFF] SSAO_OFF->HIGH mean_rgb_diff=%.4f mean_lum_delta=%.4f | SSIL_OFF->HIGH mean_rgb_diff=%.4f mean_lum_delta=%.4f" % [
+		float(diff_ssao["mean_abs"]), float(diff_ssao["lum_delta"]),
+		float(diff_ssil["mean_abs"]), float(diff_ssil["lum_delta"]),
+	])
 
 	world.queue_free()
 	await get_tree().process_frame
@@ -153,6 +201,78 @@ func _run() -> void:
 	GraphicsManager.apply_global_render_settings()
 	GraphicsManager.save_settings()
 	get_tree().quit(0)
+
+
+func _find_sunlit_edge_tree(eco: ForestEcosystem, ref_xz: Vector2) -> Dictionary:
+	var fallback := {"pos": Vector3(ref_xz.x, 0.0, ref_xz.y), "dir": Vector2(-0.82, 0.57).normalized()}
+	if eco == null:
+		return fallback
+	var dirs: Array[Vector2] = [
+		Vector2(0.0, 1.0), Vector2(0.7, 0.7).normalized(), Vector2(1.0, 0.0),
+		Vector2(0.7, -0.7).normalized(), Vector2(0.0, -1.0), Vector2(-0.7, -0.7).normalized(),
+		Vector2(-1.0, 0.0), Vector2(-0.7, 0.7).normalized(),
+	]
+	var best := fallback
+	var best_score: float = 1e9
+	for rec: Dictionary in eco.layer1_trees:
+		var p: Vector3 = rec["pos"]
+		if absf(p.x) > 220.0 or absf(p.z) > 220.0:
+			continue
+		if absf(p.x) < 60.0: # Stay well away from the central river moat & water reflections
+			continue
+		var d_ref: float = Vector2(p.x, p.z).distance_to(ref_xz)
+		if d_ref > best_score:
+			continue
+		# Require a sunlit open-meadow side 5.5m away from the trunk with low canopy and dry ground
+		for dv: Vector2 in dirs:
+			var cx: float = p.x + dv.x * 5.5
+			var cz: float = p.z + dv.y * 5.5
+			var cam_can: float = eco.sample_canopy(cx, cz)
+			if cam_can > 0.28:
+				continue
+			if TerrainMath.get_height(cx, cz) < TerrainMath.get_water_level(cx, cz) + 2.5:
+				continue
+			# Also verify no other tree trunk sits directly between camera and target
+			var blocked: bool = false
+			var mid_x: float = p.x + dv.x * 2.8
+			var mid_z: float = p.z + dv.y * 2.8
+			for orec: Dictionary in eco.layer1_trees:
+				var op: Vector3 = orec["pos"]
+				if op.distance_squared_to(p) < 0.1:
+					continue
+				if Vector2(op.x - mid_x, op.z - mid_z).length() < 2.2:
+					blocked = true
+					break
+			if blocked:
+				continue
+			best_score = d_ref
+			best = {"pos": p, "dir": dv}
+			break
+	return best
+
+
+func _compute_img_diff(a: Image, b: Image) -> Dictionary:
+	if a == null or b == null:
+		return {"mean_abs": 0.0, "lum_delta": 0.0}
+	var w: int = mini(a.get_width(), b.get_width())
+	var h: int = mini(a.get_height(), b.get_height())
+	var step: int = 8
+	var count: float = 0.0
+	var abs_sum: float = 0.0
+	var lum_sum: float = 0.0
+	for y in range(0, h, step):
+		for x in range(0, w, step):
+			var ca: Color = a.get_pixel(x, y)
+			var cb: Color = b.get_pixel(x, y)
+			abs_sum += (absf(ca.r - cb.r) + absf(ca.g - cb.g) + absf(ca.b - cb.b)) / 3.0
+			var la: float = 0.299 * ca.r + 0.587 * ca.g + 0.114 * ca.b
+			var lb: float = 0.299 * cb.r + 0.587 * cb.g + 0.114 * cb.b
+			lum_sum += (lb - la)
+			count += 1.0
+	return {
+		"mean_abs": abs_sum / maxf(count, 1.0),
+		"lum_delta": lum_sum / maxf(count, 1.0),
+	}
 
 
 func _sum_mmi(root_node: Node) -> int:

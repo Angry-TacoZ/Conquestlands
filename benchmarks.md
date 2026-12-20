@@ -165,6 +165,27 @@ Measurements reported earlier on commits `3321aed` and `7f2b256` (~`59.0–63.4 
 
 ---
 
+## Run — 2026-12-20 (Graphics Tier Separation: 300 m LOD0, Horizon Grass & Full-Res SSAO/SSIL)
+
+- **Changes:** Forest `lod0` widened to `22 / 100 / 300 m` with `VISIBILITY_RANGE_FADE_SELF` (`16 m` fade margins); denser near/mid clutter (`g_target=1150`, `fl_target=68` across all tiers); added static `16×16` crossed-quad horizon grass layer (`OFF` Low / `82–280 m` Med / `105–780 m` High); full-resolution (`half_size = false`) `ENV_SSAO_QUALITY_HIGH` & `ENV_SSIL_QUALITY_HIGH` on High with stronger intensity/light-affect; shadows widened to `45 / 110 / 180 m` (`HARD` / `SOFT_LOW` / `SOFT_HIGH`).
+- **Environment:** Godot `4.8-stable` (`Forward+`, Vulkan 1.4.357) | RTX 4090 | i9-13900KF | 32 GB RAM | Windows | `1280×720` off-screen (`tools/run_godot_bg.ps1`)
+- **Mode verified:** `vsync=0 (0=DISABLED) max_fps=0`
+
+| Scene | Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass (Near/Mid) | Engine VRAM (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Open Scenic Vista** | Low | **471.7** | 2.12 | 5.11 | 236 | 854 | 206,674 | 25,911 | `617.9` (`tex=473.7 buf=40.3`) |
+| **Open Scenic Vista** | Medium | **199.5** | 5.01 | 10.71 | 100 | 1,810 | 2,119,030 | 46,789 | `657.1` (`tex=511.5 buf=41.7`) |
+| **Open Scenic Vista** | High | **78.3** | 12.78 | 17.15 | 60 | 3,194 | 13,667,765 | 74,372 | `730.0` (`tex=582.6 buf=43.5`) |
+| **Dense Forest Interior** | Low | **275.8** | 3.63 | 11.56 | 138 | 601 | 4,506,491 | 6,811 | `616.8` (`tex=473.7 buf=39.1`) |
+| **Dense Forest Interior** | Medium | **152.6** | 6.55 | 11.80 | 77 | 2,213 | 33,071,811 | 19,350 | `655.5` (`tex=511.5 buf=40.1`) |
+| **Dense Forest Interior** | High | **111.5** | 8.97 | 14.96 | 60 | 2,364 | 36,675,428 | 39,233 | `728.0` (`tex=582.6 buf=41.4`) |
+
+- **Repeat-run stability note:** First capture run measured Vista High `60.7 FPS` (`16.47 ms`, `p95=19.64 ms`) and Forest High `105.7 FPS` (`9.46 ms`, `p95=15.36 ms`). Warm second run measured Vista High `78.3 FPS` (`12.78 ms`, `p95=17.15 ms`) and Forest High `111.5 FPS` (`8.97 ms`, `p95=14.96 ms`). Both runs stayed **above 60 FPS avg** on RTX 4090 even while drawing **`13.7M–36.7M` primitives** and full-res SSAO/SSIL.
+- **Tier scaling (warm run):** Low is **6.02× faster** than High in Vista (`471.7` vs `78.3 FPS`) and **2.47× faster** in Forest (`275.8` vs `111.5 FPS`); Medium is **2.55× faster** in Vista and **1.37× faster** in Forest.
+- **VRAM impact:** High Engine VRAM rose only **`+24.2 MiB`** (`705.8 → 730.0 MiB`, `< 3%` of RTX 4090 VRAM) for the horizon grass buffers + full-res SSAO/SSIL render targets.
+
+---
+
 ## Entry Template for Future Runs
 
 Copy and fill out this section when logging a new hardware test or optimization run:

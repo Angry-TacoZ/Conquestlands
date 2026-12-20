@@ -978,7 +978,7 @@ func _test_graphics_settings() -> void:
 	var low_center_grass: int = world._grass_chunks[low_center_slot].multimesh.instance_count if low_center_slot >= 0 else 0
 	var vp: Viewport = world.get_viewport()
 	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Low shadows uses 2 splits")
-	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 55.0) < 0.1, "Low shadows caps distance at 55m")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 45.0) < 0.1, "Low shadows caps distance at 45m")
 	_assert_true(not world._world_env_res.ssao_enabled, "Low SSAO disables SSAO")
 	_assert_true(not world._world_env_res.ssil_enabled, "Low SSIL disables SSIL")
 	_assert_true(not world._world_env_res.glow_enabled, "Low Post-FX disables glow")
@@ -991,7 +991,9 @@ func _test_graphics_settings() -> void:
 	_assert_true(float(world._grass_mat.get_shader_parameter("wind_strength")) == 0.0, "Low wind disables grass wind sway")
 	_assert_true(not world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled and not world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale) < 0.01, "Low terrain disables macro, dual scaling, AO & displacement")
 	var lod0_arr: Array = world._forest_lod_groups.get("lod0", [])
-	_assert_true(lod0_arr.size() > 0 and absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 16.0) < 0.1, "Low forest_lod sets LOD0 end to 16m")
+	_assert_true(lod0_arr.size() > 0 and absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 22.0) < 0.1, "Low forest_lod sets LOD0 end to 22m")
+	_assert_true(lod0_arr.size() > 0 and (lod0_arr[0] as MultiMeshInstance3D).visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF, "Forest LOD uses GPU dithered self-fade")
+	_assert_true(world._horizon_grass_chunks.size() > 0 and not world._horizon_grass_chunks[0].visible, "Low clutter hides horizon grass layer")
 
 	# Verify independent Wind setting does NOT alter clutter radius or quality_level
 	GraphicsManager.set_setting("wind", GraphicsManager.QUALITY_HIGH, false)
@@ -1008,7 +1010,7 @@ func _test_graphics_settings() -> void:
 	var med_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
 	var med_center_grass: int = world._grass_chunks[med_center_slot].multimesh.instance_count if med_center_slot >= 0 else 0
 	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "Medium shadows uses 4 splits")
-	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 85.0) < 0.1, "Medium shadows sets distance to 85m")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 110.0) < 0.1, "Medium shadows sets distance to 110m")
 	_assert_true(world._world_env_res.ssao_enabled and world._world_env_res.ssil_enabled and world._world_env_res.glow_enabled, "Medium enables SSAO, SSIL, and glow")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_DISABLED, "Medium AA disables MSAA")
 	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_FXAA, "Medium AA enables FXAA")
@@ -1017,7 +1019,8 @@ func _test_graphics_settings() -> void:
 	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 1, "Medium sky sets shader quality_level=1")
 	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 1, "Medium clutter sets foliage shader quality_level=1")
 	_assert_true(world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled and world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale) < 0.01, "Medium terrain enables macro & AO without dual scaling or displacement")
-	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 22.0) < 0.1, "Medium forest_lod sets LOD0 end to 22m")
+	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 100.0) < 0.1, "Medium forest_lod sets LOD0 end to 100m")
+	_assert_true(world._horizon_grass_chunks.size() > 0 and world._horizon_grass_chunks[0].visible and absf(world._horizon_grass_chunks[0].visibility_range_end - 280.0) < 0.1, "Medium clutter shows horizon grass to 280m")
 
 	# High tier assertions
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
@@ -1027,15 +1030,18 @@ func _test_graphics_settings() -> void:
 	var high_chunks: int = world._chunk_slot_by_coord.size()
 	var high_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
 	var high_center_grass: int = world._grass_chunks[high_center_slot].multimesh.instance_count if high_center_slot >= 0 else 0
-	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 115.0) < 0.1, "High shadows sets distance to 115m")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 180.0) < 0.1, "High shadows sets distance to 180m")
+	_assert_true(world._world_env_res.ssao_light_affect >= 0.6 and world._world_env_res.ssao_intensity >= 3.5, "High SSAO uses strong light_affect (>=0.6) and intensity (>=3.5)")
+	_assert_true(world._world_env_res.ssil_intensity >= 1.5, "High SSIL uses strong intensity (>=1.5)")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_2X, "High AA enables 2x MSAA")
 	_assert_true(absf(vp.texture_mipmap_bias) < 0.01 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_16X, "High textures uses full 2K mip bias 0.0 and 16x anisotropy")
 	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 2, "High water sets shader quality_level=2")
 	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 2, "High sky sets shader quality_level=2")
 	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 2, "High clutter sets foliage shader quality_level=2")
 	_assert_true(world.terrain.material.macro_variation_enabled and world.terrain.material.dual_scaling_enabled and world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale - 1.0) < 0.05, "High terrain enables macro, dual scaling, AO & 3D displacement")
-	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 28.0) < 0.1, "High forest_lod sets LOD0 end to 28m")
-	_assert_true(low_center_grass > 0 and low_center_grass == med_center_grass and med_center_grass == high_center_grass, "Close-up center chunk grass density is identical across Low/Med/High (%d == %d == %d)" % [low_center_grass, med_center_grass, high_center_grass])
+	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 300.0) < 0.1, "High forest_lod sets LOD0 end to 300m")
+	_assert_true(world._horizon_grass_chunks.size() > 0 and world._horizon_grass_chunks[0].visible and absf(world._horizon_grass_chunks[0].visibility_range_end - 780.0) < 0.1, "High clutter shows horizon grass to 780m")
+	_assert_true(low_center_grass >= 1000 and low_center_grass == med_center_grass and med_center_grass == high_center_grass, "Close-up center chunk grass density is >=1000 and identical across Low/Med/High (%d == %d == %d)" % [low_center_grass, med_center_grass, high_center_grass])
 	_assert_true(low_chunks == 25 and med_chunks == 49 and high_chunks == 81, "Clutter active chunks scale by draw distance (25 / 49 / 81, actual=%d/%d/%d)" % [low_chunks, med_chunks, high_chunks])
 	_assert_true(low_grass < med_grass and med_grass < high_grass, "Total streamed grass scales by distance Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])
 

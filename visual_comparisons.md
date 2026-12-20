@@ -166,3 +166,46 @@ This pass upgraded the entire ground and clutter pipeline:
 ### Updated Graphics Settings Menu (Resolution, Display Mode & 12 Techniques)
 
 ![Graphics settings menu with Resolution, Display Mode, and 12 techniques](art/previews/gfx_menu.png)
+
+---
+
+## Milestone 4 — Graphics Tier Separation (300 m LOD0, Horizon Grass & Full-Res SSAO/SSIL) (`d8155bd` → Tier Separation Pass)
+
+### What Changed
+
+Testing on High revealed three separation gaps: forest trees popped visibly between LOD tiers right in front of the player (`lod0` ended at `28 m` with hard transitions), left mid-field slopes went bare beyond the `9×9` near clutter pool, and both SSAO and SSIL ran at `half_size = true` even on High with modest intensity/light-affect values.
+
+This pass widened Low / Medium / High separation across every visible layer:
+
+- **Forest LOD0 out to `300 m` on High with GPU dithered cross-fading (`ForestEcosystem.gd`, `World.gd`):**
+  - `lod0`: Low `22 m`, Medium `100 m`, High **`300 m`** (`lod1` `280–460 m`, `lod2` `440–680 m`, `impostor` `650–1200 m`).
+  - Enabled `VISIBILITY_RANGE_FADE_SELF` with `16 m` begin/end margins to eliminate hard pop-ins.
+- **Dense mid-field meadows + Far Horizon Grass layer (`World.gd`):**
+  - Raised near/mid clutter density (`g_target = 1150`, `fl_target = 68` on **all** tiers; active chunks stay `5×5` / `7×7` / `9×9`).
+  - Added static `16×16` crossed-quad `_horizon_grass_layer` (3 quads @ `0°/60°/120°`, explicit normals+tangents for `wind_foliage.gdshader`, skips fully dense canopy cells): **Low `OFF`**, **Medium `82–280 m`**, **High `105–780 m`**.
+- **Full-resolution SSAO & SSIL on High + wider shadows (`GraphicsManager.gd`, `World.gd`):**
+  - Shadows: Low `2 splits / 45 m / HARD`, Medium `4 splits / 110 m / SOFT_LOW`, High `4 splits / 180 m / SOFT_HIGH`.
+  - SSAO: High switched to **`ENV_SSAO_QUALITY_HIGH`, `half_size = false`** (`radius=2.4, intensity=3.6, power=1.85, detail=1.2, light_affect=0.62, ao_channel_affect=0.55`).
+  - SSIL: High switched to **`ENV_SSIL_QUALITY_HIGH`, `half_size = false`** (`radius=6.5, intensity=1.65, sharpness=0.85, normal_rejection=0.80`).
+
+### Before vs. After — Open Scenic Vista (High Preset)
+
+| Before (`d8155bd` — Sparse Mid-Field & 28 m LOD0) | After (Tier Separation — 300 m LOD0 & Horizon Grass) |
+| :---: | :---: |
+| ![Before vista high](art/previews/comparisons/tier_separation_pass/before_vista_high.png) | ![After vista high](art/previews/comparisons/tier_separation_pass/after_vista_high.png) |
+
+### Low vs. Medium vs. High Tier Separation (Same Camera & Position)
+
+| Low (`22 m` LOD0, No Horizon Grass, `45 m` Hard Shadows) | Medium (`100 m` LOD0, `280 m` Horizon Grass, `110 m` Soft Shadows) | High (`300 m` LOD0, `780 m` Horizon Grass, Full-Res SSAO/SSIL, `180 m` Shadows) |
+| :---: | :---: | :---: |
+| ![After vista low](art/previews/comparisons/tier_separation_pass/after_vista_low.png) | ![After vista medium](art/previews/comparisons/tier_separation_pass/after_vista_med.png) | ![After vista high](art/previews/comparisons/tier_separation_pass/after_vista_high.png) |
+
+### Isolated SSAO & SSIL A/B Check (Sunlit Forest-Edge Trunk & Grass, Wind Disabled)
+
+Static pixel deltas at `1280×720` (`tree=(-114.3, 39.2)`, `canopy=0.67`, `cam_canopy=0.30`):
+- **`SSAO OFF → HIGH`:** `mean_rgb_diff = 0.0180`, **`mean_lum_delta = -0.0210`** (unmistakable contact darkening at the oak root flare, inside grass/sedge clumps, inside bush shadows, and at meadow grass roots).
+- **`SSIL OFF → HIGH`:** `mean_rgb_diff = 0.0032`, `mean_lum_delta = -0.0033` (real but subtle indirect bounce tinting inside canopy and bush crevices).
+
+| SSAO Off / SSIL Off | SSAO High / SSIL Off | SSAO High / SSIL High |
+| :---: | :---: | :---: |
+| ![SSAO off SSIL off](art/previews/comparisons/tier_separation_pass/ab_ssao_off_ssil_off.png) | ![SSAO high SSIL off](art/previews/comparisons/tier_separation_pass/ab_ssao_high_ssil_off.png) | ![SSAO high SSIL high](art/previews/comparisons/tier_separation_pass/ab_ssao_high_ssil_high.png) |

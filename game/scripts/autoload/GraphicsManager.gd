@@ -221,21 +221,21 @@ func apply_global_render_settings(vp: Viewport = null) -> void:
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 		_:
 			RenderingServer.directional_shadow_atlas_set_size(4096, true)
-			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 
-	# 3. SSAO Quality
+	# 3. SSAO Quality (full-res on High for crisp grass roots & bark crevices)
 	match get_setting("ssao"):
 		QUALITY_MEDIUM:
-			RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW, true, 0.5, 1, 40.0, 180.0)
+			RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 220.0)
 		QUALITY_HIGH:
-			RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+			RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_HIGH, false, 0.5, 3, 75.0, 380.0)
 
-	# 4. SSIL Quality
+	# 4. SSIL Quality (full-res on High for rich bounce light & leaf/trunk contact shading)
 	match get_setting("ssil"):
 		QUALITY_MEDIUM:
-			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_VERY_LOW, true, 0.5, 2, 40.0, 180.0)
+			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_LOW, true, 0.5, 3, 50.0, 220.0)
 		QUALITY_HIGH:
-			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_MEDIUM, true, 0.5, 4, 50.0, 300.0)
+			RenderingServer.environment_set_ssil_quality(RenderingServer.ENV_SSIL_QUALITY_HIGH, false, 0.5, 4, 75.0, 380.0)
 
 	# 5. Resolution & Display Mode (no-op in headless/automated test mode)
 	apply_display_settings(target_vp)
