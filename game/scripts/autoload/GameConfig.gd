@@ -27,7 +27,7 @@ const TEAM_COLORS := {
 }
 
 const DEFAULT_POINT_CAP: int = 300
-const DEFAULT_MATCH_DURATION_SEC: float = 600.0
+const DEFAULT_MATCH_DURATION_SEC: float = 3600.0
 const RESPAWN_TIME_SEC: float = 5.0
 const SMELTER_INTERACT_RADIUS: float = 6.0
 

@@ -145,8 +145,8 @@ func _build_ui() -> void:
 	_mode_opt = _add_labeled_option(host_panel, "Match Mode:", ["1v1", "2v2"])
 	_cap_opt = _add_labeled_option(host_panel, "Point Cap:", ["150 pts", "300 pts", "500 pts"])
 	_cap_opt.selected = 1
-	_time_opt = _add_labeled_option(host_panel, "Match Timer:", ["5 min", "10 min", "15 min"])
-	_time_opt.selected = 1
+	_time_opt = _add_labeled_option(host_panel, "Match Timer:", ["15 min", "30 min", "60 min"])
+	_time_opt.selected = 2
 
 	_lan_ip_label = Label.new()
 	_lan_ip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -430,7 +430,7 @@ func _add_labeled_option(parent: Control, label_txt: String, items: Array[String
 
 func _get_selected_match_settings() -> Dictionary:
 	var cap_vals := [150, 300, 500]
-	var time_vals := [300.0, 600.0, 900.0]
+	var time_vals := [900.0, 1800.0, 3600.0]
 	return {
 		"mode": "1v1" if _mode_opt.selected == 0 else "2v2",
 		"point_cap": cap_vals[_cap_opt.selected],

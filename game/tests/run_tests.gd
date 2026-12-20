@@ -118,6 +118,8 @@ func _test_audio_manager() -> void:
 
 
 func _test_solo_test_mode() -> void:
+	_assert_true(absf(GameConfig.DEFAULT_MATCH_DURATION_SEC - 3600.0) < 0.01, "GameConfig.DEFAULT_MATCH_DURATION_SEC is 1 hour (3600.0s)")
+	var orig_settings: Dictionary = NetworkManager.match_settings.duplicate(true)
 	var err_blue := NetworkManager.start_solo_test("SoloTester", GameConfig.TEAM_BLUE, {"point_cap": 150, "match_duration_sec": 300.0}, false)
 	_assert_eq(err_blue, OK, "Solo Test Mode starts cleanly on Cobalt (Blue)")
 	_assert_true(NetworkManager.is_solo_test, "NetworkManager.is_solo_test set to true")
@@ -132,6 +134,7 @@ func _test_solo_test_mode() -> void:
 	_assert_eq(err_red, OK, "Solo Test Mode starts cleanly on Crimson (Red)")
 	_assert_eq(int(NetworkManager.players[1]["team"]), GameConfig.TEAM_RED, "Solo Test Mode honors Crimson (Red) team selection")
 	NetworkManager.leave_game()
+	NetworkManager.match_settings = orig_settings
 
 
 func _test_survival_tools_and_pickups() -> void:
@@ -931,6 +934,8 @@ func _test_graphics_settings() -> void:
 	await get_tree().process_frame
 	var m_gfx_modal: PanelContainer = menu.get("_graphics_modal")
 	var m_gfx_panel: GraphicsSettingsPanel = menu.get("_graphics_settings_panel")
+	var m_default_settings: Dictionary = menu.call("_get_selected_match_settings")
+	_assert_true(absf(float(m_default_settings.get("match_duration_sec", 0.0)) - 3600.0) < 0.01, "MainMenu defaults Match Timer to 60 min (3600.0s)")
 	_assert_true(m_gfx_modal != null and m_gfx_panel != null, "MainMenu exposes Graphics modal and GraphicsSettingsPanel")
 	if m_gfx_panel != null:
 		_assert_eq(m_gfx_panel.technique_opts.size(), 12, "MainMenu GraphicsSettingsPanel renders all 12 technique dropdowns")
@@ -1076,6 +1081,7 @@ func _test_world_territory_building_combat_scoring() -> void:
 	await get_tree().process_frame
 
 	_assert_eq(world.territory_nodes.size(), 5, "World initializes exactly 5 strategic TerritoryNodes")
+	_assert_true(absf(world.time_remaining - 3600.0) < 0.01, "World initializes default time_remaining to 1 hour (3600.0s)")
 
 	# 1. Territory Node claim & 2x steal rule
 	var citadel: TerritoryNode = world.territory_nodes["citadel"] # 12 stone base

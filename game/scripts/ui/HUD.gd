@@ -226,7 +226,7 @@ func _build_hud() -> void:
 		_node_pills[def["id"]] = pill
 
 	_timer_lbl = Label.new()
-	_timer_lbl.text = "10:00"
+	_timer_lbl.text = "60:00"
 	_timer_lbl.add_theme_font_size_override("font_size", 20)
 	top_hb.add_child(_timer_lbl)
 
