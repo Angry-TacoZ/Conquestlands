@@ -475,7 +475,7 @@ func _physics_process(delta: float) -> void:
 	if desired_dir.length_squared() > 0.01 and world_ref != null and world_ref.has_method("get_terrain_height"):
 		var probe_x: float = global_position.x + desired_dir.x * 3.5
 		var probe_z: float = global_position.z + desired_dir.z * 3.5
-		if float(world_ref.get_terrain_height(probe_x, probe_z)) < GameConfig.WATER_LEVEL + 0.2:
+		if float(world_ref.get_terrain_height(probe_x, probe_z)) < TerrainMath.get_water_level(probe_x, probe_z) + 0.2:
 			var turn_dir := Vector3(-desired_dir.z, 0.0, desired_dir.x)
 			if float(world_ref.get_terrain_height(global_position.x + turn_dir.x * 4.0, global_position.z + turn_dir.z * 4.0)) > float(world_ref.get_terrain_height(global_position.x - turn_dir.x * 4.0, global_position.z - turn_dir.z * 4.0)):
 				desired_dir = turn_dir.normalized()
@@ -495,7 +495,7 @@ func _physics_process(delta: float) -> void:
 	global_position.x = clampf(global_position.x, -clamp_lim, clamp_lim)
 	global_position.z = clampf(global_position.z, -clamp_lim, clamp_lim)
 	for camp_x in [-GameConfig.CAMP_X, GameConfig.CAMP_X]:
-		var off := Vector2(global_position.x - camp_x, global_position.z)
+		var off := Vector2(global_position.x - camp_x, global_position.z - GameConfig.CAMP_Z)
 		if off.length() < 16.0:
 			var push_dir := off.normalized() if off.length() > 0.01 else Vector2(1.0 if camp_x < 0.0 else -1.0, 0.0)
 			global_position.x = camp_x + push_dir.x * 16.0

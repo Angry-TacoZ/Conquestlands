@@ -593,11 +593,13 @@ func _build_hud() -> void:
 
 	var legend_items: Array = [
 		[Color(0.47, 0.66, 0.30), "Grasslands"],
-		[Color(0.12, 0.31, 0.14), "Forests"],
-		[Color(0.18, 0.49, 0.78), "River & Banks"],
+		[Color(0.12, 0.31, 0.14), "Dense Forest"],
+		[Color(0.18, 0.49, 0.78), "River & Streams"],
 		[Color(0.75, 0.64, 0.44), "Dirt Trails"],
 		[Color(0.62, 0.42, 0.20), "Timber Bridges"],
-		[Color(1.0, 0.88, 0.25), "You / Base Camps"],
+		[Color(1.0, 0.88, 0.25), "You (Arrow)"],
+		[Color(0.88, 0.25, 0.22), "Crimson Base"],
+		[Color(0.22, 0.52, 0.92), "Cobalt Base"],
 	]
 	for item in legend_items:
 		var l_hb := HBoxContainer.new()
@@ -813,6 +815,19 @@ func _update_context_prompt(p: Player) -> void:
 		var lbl := "Stick (+2 Wood)" if gp.pickup_kind == "stick" else "Loose Stone (+2 Stone)"
 		_prompt_lbl.text = "[E / LMB] Pick up %s" % lbl
 		return
+
+	if p._camera != null:
+		var space := _world.get_world_3d().direct_space_state
+		var origin: Vector3 = p._camera.global_position
+		var aim_dir: Vector3 = -p._camera.global_transform.basis.z
+		var rq := PhysicsRayQueryParameters3D.create(origin, origin + aim_dir * 4.5, 4)
+		var r_hit := space.intersect_ray(rq)
+		if not r_hit.is_empty():
+			var hit_col: Object = r_hit["collider"]
+			if hit_col is ResourceNode and not hit_col.depleted and hit_col.resource_type == "wood":
+				var t_name: String = str(ResourceNode.TREE_LABELS.get(hit_col.tree_variant, "Tree (Wood)"))
+				_prompt_lbl.text = "[LMB with Axe] Chop %s" % t_name
+				return
 
 	var b_id := p.get_active_build_structure_id()
 	if b_id != "":

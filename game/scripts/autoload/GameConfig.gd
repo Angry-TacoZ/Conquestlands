@@ -6,8 +6,9 @@ const MAX_PLAYERS: int = 4
 const NODE_PERIMETER_RADIUS: float = 14.0
 const NODE_CORE_EXCLUSION_RADIUS: float = 2.6
 const ARENA_HALF_EXTENT: float = 500.0
-const CAMP_X: float = 400.0
-const WATER_LEVEL: float = 0.0
+const CAMP_X: float = 425.0
+const CAMP_Z: float = 50.0
+const WATER_LEVEL: float = 9.0 # Reference island moat water level (use TerrainMath.get_water_level(x, z) for sloped river)
 
 const TEAM_NONE: int = 0
 const TEAM_RED: int = 1
@@ -44,35 +45,35 @@ const NODE_DEFINITIONS: Array[Dictionary] = [
 	{
 		"id": "citadel",
 		"name": "Central Citadel",
-		"pos": Vector3(0.0, 0.0, 0.0),
+		"pos": Vector3(0.0, 0.0, 60.0),
 		"resource": "stone",
 		"base_cost": 12,
 	},
 	{
 		"id": "timber_ridge",
 		"name": "Timber Ridge",
-		"pos": Vector3(-25.0, 0.0, -245.0),
+		"pos": Vector3(185.0, 0.0, -240.0),
 		"resource": "wood",
 		"base_cost": 12,
 	},
 	{
 		"id": "quarry_basin",
-		"name": "Quarry Basin",
-		"pos": Vector3(25.0, 0.0, 245.0),
+		"name": "Southwood Glade",
+		"pos": Vector3(-275.0, 0.0, 335.0),
 		"resource": "stone",
 		"base_cost": 10,
 	},
 	{
 		"id": "west_outpost",
-		"name": "West Outpost",
-		"pos": Vector3(-230.0, 0.0, -25.0),
+		"name": "Highland Creek",
+		"pos": Vector3(-335.0, 0.0, -285.0),
 		"resource": "wood",
 		"base_cost": 8,
 	},
 	{
 		"id": "east_outpost",
-		"name": "East Outpost",
-		"pos": Vector3(230.0, 0.0, 25.0),
+		"name": "Coastal Crossing",
+		"pos": Vector3(230.0, 0.0, 310.0),
 		"resource": "wood",
 		"base_cost": 8,
 	},
@@ -106,7 +107,7 @@ static func get_team_color(team: int) -> Color:
 static func get_spawn_position(team: int, index_in_team: int = 0) -> Vector3:
 	var z_offset: float = -4.0 if (index_in_team % 2 == 0) else 4.0
 	if team == TEAM_RED:
-		return Vector3(-CAMP_X, 0.2, z_offset)
+		return Vector3(-CAMP_X, 0.2, CAMP_Z + z_offset)
 	elif team == TEAM_BLUE:
-		return Vector3(CAMP_X, 0.2, z_offset)
-	return Vector3(0.0, 0.2, z_offset)
+		return Vector3(CAMP_X, 0.2, CAMP_Z + z_offset)
+	return Vector3(0.0, 0.2, 60.0 + z_offset)

@@ -72,11 +72,12 @@ func _bake() -> void:
 		for px in range(IMG_SIZE):
 			var wx: float = ORIGIN_OFFSET + float(px) * VERTEX_SPACING
 			var h: float = TerrainMath.get_height(wx, wz)
+			var water_y: float = TerrainMath.get_water_level(wx, wz)
 			if h < min_h:
 				min_h = h
 			if h > max_h:
 				max_h = h
-			if h < GameConfig.WATER_LEVEL:
+			if h < water_y:
 				water_pixels += 1
 			height_img.set_pixel(px, pz, Color(h, 0.0, 0.0, 1.0))
 
@@ -85,29 +86,34 @@ func _bake() -> void:
 			var hz: float = TerrainMath.get_height(wx, wz + VERTEX_SPACING)
 			var slope: float = sqrt((hx - h) * (hx - h) + (hz - h) * (hz - h)) / VERTEX_SPACING
 
-			var river_d: float = TerrainMath.get_river_signed_distance(wx, wz)
+			var main_d: float = TerrainMath.get_main_river_distance(wx, wz)
+			var trib_d: float = TerrainMath.get_tributary_distance(wx, wz)
 			var trail_d: float = TerrainMath.get_trail_distance(wx, wz)
-			var box_edge: float = maxf(absf(wx), absf(wz))
+			var forest_d: float = TerrainMath.get_forest_density(wx, wz)
 
 			var base_id: int = 0
 			var over_id: int = 0
 			var blend_f: float = 0.0
 
-			if h < 1.5 or river_d < 15.5:
+			if h < water_y + 1.4 or main_d < 15.5 or trib_d < 9.2:
 				over_id = 2 # Riverbed/bank pebble
-				var bank_w: float = clampf((15.5 - river_d) / 5.0, 0.0, 1.0)
-				var low_w: float = clampf((2.0 - h) / 1.6, 0.0, 1.0)
-				blend_f = maxf(bank_w, low_w)
-			elif trail_d < 5.2 and h > 0.6:
+				var mb_w: float = clampf((15.5 - main_d) / 5.0, 0.0, 1.0)
+				var tb_w: float = clampf((9.2 - trib_d) / 3.8, 0.0, 1.0)
+				var low_w: float = clampf((water_y + 1.8 - h) / 1.6, 0.0, 1.0)
+				blend_f = maxf(maxf(mb_w, tb_w), low_w)
+			elif trail_d < 5.2 and h > water_y + 0.6:
 				over_id = 1 # Dirt trail
 				blend_f = clampf((5.2 - trail_d) / 2.2, 0.0, 1.0)
 				trail_pixels += 1
-			elif slope > 0.54 or box_edge > 515.0:
-				over_id = 3 # Steep rocky slopes & alpine rim
-				var s_w: float = clampf((slope - 0.54) / 0.24, 0.0, 1.0)
-				var rim_w: float = clampf((box_edge - 515.0) / 48.0, 0.0, 1.0)
-				blend_f = maxf(s_w, rim_w)
+			elif slope > 0.48 or h > 36.0:
+				over_id = 3 # Steep rocky slopes & far-north alpine mountains
+				var s_w: float = clampf((slope - 0.48) / 0.24, 0.0, 1.0)
+				var alt_w: float = clampf((h - 36.0) / 10.0, 0.0, 1.0)
+				blend_f = maxf(s_w, alt_w)
 				rock_pixels += 1
+			elif forest_d > 0.55:
+				over_id = 1 # Subtle earthy dappled forest floor beneath dense mixed canopy
+				blend_f = clampf((forest_d - 0.55) * 0.65, 0.0, 0.28)
 
 			var blend_u8: int = clampi(int(round(blend_f * 255.0)), 0, 255)
 			var ctrl_u32: int = Terrain3DUtil.enc_base(base_id) | Terrain3DUtil.enc_overlay(over_id) | Terrain3DUtil.enc_blend(blend_u8)
@@ -132,16 +138,23 @@ func _bake() -> void:
 	terrain.data.update_maps(3, true, false)
 	terrain.data.save_directory(MAP_DIR)
 
-	var test_h: float = terrain.data.get_height(Vector3(0.0, 0.0, 0.0))
-	var test_w: float = terrain.data.get_height(Vector3(-48.0, 0.0, 0.0))
-	var test_e: float = terrain.data.get_height(Vector3(48.0, 0.0, 0.0))
-	var test_n: float = terrain.data.get_height(Vector3(0.0, 0.0, -48.0))
-	var test_s: float = terrain.data.get_height(Vector3(0.0, 0.0, 48.0))
-	var test_ne: float = terrain.data.get_height(Vector3(34.0, 0.0, -34.0))
-	var test_camp: float = terrain.data.get_height(Vector3(-400.0, 0.0, 0.0))
+	var n_mtn: float = terrain.data.get_height(Vector3(0.0, 0.0, -470.0))
+	var nw_nd: float = terrain.data.get_height(Vector3(-335.0, 0.0, -285.0))
+	var ne_nd: float = terrain.data.get_height(Vector3(185.0, 0.0, -240.0))
+	var test_h: float = terrain.data.get_height(Vector3(0.0, 0.0, 60.0))
+	var test_w: float = terrain.data.get_height(Vector3(-48.0, 0.0, 60.0))
+	var test_e: float = terrain.data.get_height(Vector3(48.0, 0.0, 60.0))
+	var test_n: float = terrain.data.get_height(Vector3(0.0, 0.0, 12.0))
+	var test_s: float = terrain.data.get_height(Vector3(0.0, 0.0, 108.0))
+	var s_plain: float = terrain.data.get_height(Vector3(0.0, 0.0, 440.0))
+	var nw_trib: float = terrain.data.get_height(Vector3(-260.0, 0.0, -225.0))
+	var e_trib: float = terrain.data.get_height(Vector3(285.0, 0.0, -35.0))
 	var elapsed_ms: float = (Time.get_ticks_usec() - t0) / 1000.0
-	print("[OK] Saved Terrain3D regions to %s in %.1fms | citadel=%.2f W=%.2f E=%.2f N=%.2f S=%.2f NE=%.2f camp=%.2f" % [
-		MAP_DIR, elapsed_ms, test_h, test_w, test_e, test_n, test_s, test_ne, test_camp
+	print("[OK] Saved Terrain3D regions to %s in %.1fms | N_mtn=%.2f NW_node=%.2f NE_node=%.2f citadel=%.2f(w=%.2f) moat=[W=%.2f E=%.2f N=%.2f S=%.2f] S_plain=%.2f tribs=[NW=%.2f(w=%.2f) E=%.2f(w=%.2f)]" % [
+		MAP_DIR, elapsed_ms, n_mtn, nw_nd, ne_nd, test_h, TerrainMath.get_water_level(0.0, 60.0),
+		test_w, test_e, test_n, test_s, s_plain,
+		nw_trib, TerrainMath.get_water_level(-260.0, -225.0),
+		e_trib, TerrainMath.get_water_level(285.0, -35.0),
 	])
 
 	terrain.queue_free()

@@ -42,31 +42,13 @@ func bake_from_world(world: World) -> void:
 	var autumn_buf := PackedFloat32Array()
 	autumn_buf.resize(total)
 
-	# Stamp actual live harvestable trees from world.resource_nodes
+	# Stamp ALL live harvestable trees from world.resource_nodes (dense forests -> solid dark green)
 	if world != null:
 		for uid in world.resource_nodes:
 			var rn: ResourceNode = world.resource_nodes[uid]
 			if rn != null and rn.resource_type == "wood":
 				var is_autumn: bool = (rn.tree_variant == "autumn")
-				_stamp_tree(canopy, autumn_buf, rn.global_position.x, rn.global_position.z, 18.0, 0.95, 0.65 if is_autumn else 0.0)
-
-		# Stamp backdrop woodland trees inside playable valley
-		for sp_key: String in ["pine", "oak", "birch", "autumn"]:
-			var bg_root: Node = world.find_child("BackdropTrees_" + sp_key, true, false)
-			if bg_root == null:
-				continue
-			var is_autumn_bg: bool = (sp_key == "autumn")
-			for child in bg_root.get_children():
-				var mmi: MultiMeshInstance3D = child as MultiMeshInstance3D
-				if mmi == null or mmi.multimesh == null:
-					continue
-				var mm: MultiMesh = mmi.multimesh
-				for i in range(mm.instance_count):
-					var xf: Transform3D = mm.get_instance_transform(i)
-					var ox: float = xf.origin.x
-					var oz: float = xf.origin.z
-					if absf(ox) <= 520.0 and absf(oz) <= 520.0:
-						_stamp_tree(canopy, autumn_buf, ox, oz, 17.0, 0.85, 0.55 if is_autumn_bg else 0.0)
+				_stamp_tree(canopy, autumn_buf, rn.global_position.x, rn.global_position.z, 14.5, 0.85, 0.55 if is_autumn else 0.0)
 
 	_map_image = Image.create(n, n, false, Image.FORMAT_RGB8)
 	var half: float = GameConfig.ARENA_HALF_EXTENT
@@ -76,7 +58,8 @@ func bake_from_world(world: World) -> void:
 	var col_river_shallow := Color(0.24, 0.57, 0.84)
 	var col_bank := Color(0.66, 0.60, 0.45)
 	var col_grass_low := Color(0.47, 0.66, 0.30)
-	var col_grass_high := Color(0.55, 0.67, 0.35)
+	var col_grass_high := Color(0.54, 0.66, 0.35)
+	var col_rock_peak := Color(0.56, 0.57, 0.58)
 	var col_forest := Color(0.12, 0.31, 0.14)
 	var col_autumn := Color(0.36, 0.28, 0.12)
 	var col_trail := Color(0.75, 0.64, 0.44)
@@ -104,37 +87,41 @@ func bake_from_world(world: World) -> void:
 			var shade: float = clampf(0.84 + 0.28 * nrm.dot(sun_dir), 0.72, 1.15)
 			var trail_d: float = TerrainMath.get_trail_distance(wx, wz)
 
+			var water_y: float = TerrainMath.get_water_level(wx, wz)
 			var c: Color
-			if h < GameConfig.WATER_LEVEL:
-				var depth_t: float = clampf(-h / 1.1, 0.0, 1.0)
+			if h < water_y:
+				var depth_t: float = clampf((water_y - h) / 1.4, 0.0, 1.0)
 				c = col_river_shallow.lerp(col_river_deep, depth_t)
 				river_pixel_count += 1
-			elif h < GameConfig.WATER_LEVEL + 0.90:
+			elif h < water_y + 0.90:
 				c = col_bank * shade
 				grassland_pixel_count += 1
 			else:
-				var elev_t: float = clampf((h - 4.0) / 14.0, 0.0, 1.0)
+				var elev_t: float = clampf((h - 6.0) / 22.0, 0.0, 1.0)
 				c = col_grass_low.lerp(col_grass_high, elev_t) * shade
-				if absf(fmod(maxf(h, 0.0), 4.0)) < 0.16:
+				if h > 34.0:
+					var rock_t: float = clampf((h - 34.0) / 12.0, 0.0, 0.90)
+					c = c.lerp(col_rock_peak * shade, rock_t)
+				if absf(fmod(maxf(h, 0.0), 6.0)) < 0.20:
 					c = c * 0.94
 
 				var idx: int = row_off + px
 				var can_val: float = canopy[idx]
 				var f_w: float = 0.0
-				if can_val > 0.24:
-					f_w = clampf((can_val - 0.24) / 0.52, 0.0, 1.0)
+				if can_val > 0.36:
+					f_w = clampf((can_val - 0.36) / 0.56, 0.0, 1.0)
 					var aut_val: float = autumn_buf[idx]
-					var aut_t: float = clampf(aut_val / maxf(can_val, 0.001), 0.0, 0.75)
+					var aut_t: float = clampf(aut_val / maxf(can_val, 0.001), 0.0, 0.72)
 					var tree_col: Color = col_forest.lerp(col_autumn, aut_t) * shade
 					c = c.lerp(tree_col, f_w)
 
-				if f_w >= 0.45:
+				if f_w >= 0.42:
 					forest_pixel_count += 1
 				else:
 					grassland_pixel_count += 1
 
-			# Dirt trail overlay (skip inside submerged river unless ford/bridge area)
-			if trail_d < 5.2 and h >= GameConfig.WATER_LEVEL - 0.25:
+			# Dirt trail overlay (skip inside submerged river unless bridge area)
+			if trail_d < 5.2 and h >= water_y - 0.25:
 				var t_w: float = clampf(1.0 - (trail_d - 2.4) / 2.8, 0.0, 1.0)
 				c = c.lerp(col_trail * shade, t_w * 0.92)
 
@@ -195,10 +182,17 @@ func _draw() -> void:
 		draw_line(Vector2(w * frac, 0.0), Vector2(w * frac, h), grid_col, 1.0)
 		draw_line(Vector2(0.0, h * frac), Vector2(w, h * frac), grid_col, 1.0)
 
-	# Two Citadel timber bridges spanning the 360-degree river moat (West & East only)
-	for b_span: Array in [[-69.0, -27.0], [27.0, 69.0]]:
-		var p0: Vector2 = world_to_map(float(b_span[0]), 0.0)
-		var p1: Vector2 = world_to_map(float(b_span[1]), 0.0)
+	# All 4 arched timber bridges (West/East Citadel moat + 2 East tributary crossings)
+	for b_pair: Array in [
+		[Vector2(-69.0, 60.0), Vector2(-27.0, 60.0)],
+		[Vector2(27.0, 60.0), Vector2(69.0, 60.0)],
+		[Vector2(197.0, 59.0), Vector2(233.0, 59.0)],
+		[Vector2(114.0, 155.0), Vector2(140.0, 200.0)],
+	]:
+		var bp0: Vector2 = b_pair[0]
+		var bp1: Vector2 = b_pair[1]
+		var p0: Vector2 = world_to_map(bp0.x, bp0.y)
+		var p1: Vector2 = world_to_map(bp1.x, bp1.y)
 		draw_line(p0, p1, Color(0.16, 0.10, 0.05, 0.95), 7.0)
 		draw_line(p0, p1, Color(0.62, 0.42, 0.20, 1.0), 4.0)
 
@@ -207,7 +201,7 @@ func _draw() -> void:
 	# Base Camps (Crimson West, Cobalt East)
 	for t: int in [GameConfig.TEAM_RED, GameConfig.TEAM_BLUE]:
 		var cx_w: float = -GameConfig.CAMP_X if t == GameConfig.TEAM_RED else GameConfig.CAMP_X
-		var cpos: Vector2 = world_to_map(cx_w, 0.0)
+		var cpos: Vector2 = world_to_map(cx_w, GameConfig.CAMP_Z)
 		var tcol: Color = GameConfig.get_team_color(t)
 		var diamond := PackedVector2Array([
 			cpos + Vector2(0.0, -9.0),

@@ -33,18 +33,18 @@ func _capture() -> void:
 
 	var p1: Player = world.players.get(1)
 	var p2: Player = world.players.get(2)
-	var fp_x: float = -76.0
-	var fp_z: float = 18.0
+	var fp_x: float = -82.0
+	var fp_z: float = 82.0
 	var fp_y: float = world.get_terrain_height(fp_x, fp_z)
 	if p1:
 		p1.global_position = Vector3(fp_x, fp_y + 0.15, fp_z)
-		p1.look_at(Vector3(-24.0, 3.2, 0.0), Vector3.UP)
+		p1.look_at(Vector3(12.0, 18.0, 15.0), Vector3.UP)
 		p1.rotation.x = 0.0
 		p1.rotation.z = 0.0
-		p1._camera.rotation.x = -0.04
+		p1._camera.rotation.x = 0.04
 	if p2:
-		var p2_x: float = -18.0
-		var p2_z: float = 4.0
+		var p2_x: float = -16.0
+		var p2_z: float = 64.0
 		p2.global_position = Vector3(p2_x, world.get_terrain_height(p2_x, p2_z) + 0.15, p2_z)
 		p2._target_pos = p2.global_position
 		p2.look_at(Vector3(fp_x, fp_y + 1.6, fp_z), Vector3.UP)
@@ -64,15 +64,15 @@ func _capture() -> void:
 	fp_img.save_png(fp_path)
 	print("[CAPTURE] Saved ", fp_path)
 
-	# Elevated panoramic overview showing the complete 360° Citadel Island moat, West & East bridges, rolling hills & 1 km² forest
+	# Elevated panoramic overview facing north: coastal plain -> 360° island + bridges -> dense mixed forests -> northern mountains & clouds
 	var ov_cam := Camera3D.new()
 	ov_cam.fov = 60.0
-	ov_cam.far = 1400.0
+	ov_cam.far = 1600.0
 	world.add_child(ov_cam)
-	ov_cam.global_position = Vector3(-125.0, 98.0, 135.0)
-	ov_cam.look_at(Vector3(0.0, 3.0, 0.0), Vector3.UP)
+	ov_cam.global_position = Vector3(-120.0, 145.0, 290.0)
+	ov_cam.look_at(Vector3(0.0, 15.0, -40.0), Vector3.UP)
 	ov_cam.current = true
-	world.force_refresh_clutter_around(Vector3(-12.0, 3.6, 12.0))
+	world.force_refresh_clutter_around(Vector3(-12.0, 12.6, 60.0))
 
 	for _i in range(6):
 		await get_tree().process_frame
@@ -81,6 +81,30 @@ func _capture() -> void:
 	var ov_path := out_dir.path_join("%s_overview.png" % _prefix)
 	ov_img.save_png(ov_path)
 	print("[CAPTURE] Saved ", ov_path)
+
+	# Dense NE mixed forest interior view (canopy-to-canopy mixed forest feel)
+	var f_cam_x: float = 135.0
+	var f_cam_z: float = -175.0
+	var f_cam_y: float = world.get_terrain_height(f_cam_x, f_cam_z) + 2.2
+	var f_tgt_x: float = 175.0
+	var f_tgt_z: float = -225.0
+	var f_tgt_y: float = world.get_terrain_height(f_tgt_x, f_tgt_z) + 4.0
+	var f_cam := Camera3D.new()
+	f_cam.fov = 68.0
+	f_cam.far = 1400.0
+	world.add_child(f_cam)
+	f_cam.global_position = Vector3(f_cam_x, f_cam_y, f_cam_z)
+	f_cam.look_at(Vector3(f_tgt_x, f_tgt_y, f_tgt_z), Vector3.UP)
+	f_cam.current = true
+	world.force_refresh_clutter_around(Vector3(f_cam_x, f_cam_y, f_cam_z))
+
+	for _i in range(6):
+		await get_tree().process_frame
+
+	var f_img := get_viewport().get_texture().get_image()
+	var f_path := out_dir.path_join("%s_forest.png" % _prefix)
+	f_img.save_png(f_path)
+	print("[CAPTURE] Saved ", f_path)
 
 	# Close-up wildlife & forest shot: stage 2 rabbits (crouch + mid-air hop) and 2 deer (walk stride + gallop bound)
 	var deer_list: Array[Animal] = []
@@ -96,8 +120,8 @@ func _capture() -> void:
 			bear_inst = an
 
 	# Stage wildlife on an open sunlit western meadow slope outside the 360° Citadel moat
-	var w_cx: float = -78.0
-	var w_cz: float = 26.0
+	var w_cx: float = -90.0
+	var w_cz: float = 88.0
 	var sight_mid := Vector2(w_cx, w_cz + 3.6)
 	for uid in world.resource_nodes:
 		var rn: ResourceNode = world.resource_nodes[uid]

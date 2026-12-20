@@ -451,7 +451,7 @@ func _process_local_movement(delta: float) -> void:
 	var wish_dir := (global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var sprinting: bool = Input.is_action_pressed("sprint") and wish_dir.length_squared() > 0.1 and stamina > 4.0 and not ui_blocked
 	var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
-	if global_position.y < GameConfig.WATER_LEVEL - 0.15:
+	if global_position.y < TerrainMath.get_water_level(global_position.x, global_position.z) - 0.15:
 		speed *= 0.72
 	if sprinting:
 		stamina = maxf(0.0, stamina - 22.0 * delta)

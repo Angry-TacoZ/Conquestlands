@@ -57,6 +57,9 @@ var hp: int = 60
 var max_hp: int = 60
 var depleted: bool = false
 var respawn_timer: float = 0.0
+var use_shared_multimesh: bool = false
+var _mm_entries: Array = [] # Array of [MultiMesh, int_index, Transform3D]
+var _mm_hidden: bool = false
 
 var _mesh_holder: Node3D
 var _collider: CollisionShape3D
@@ -84,26 +87,44 @@ func setup(uid: String, r_type: String, pos: Vector3, yaw: float = 0.0, variant:
 		_build_visuals()
 
 
-func _build_visuals() -> void:
-	if _mesh_holder:
-		_mesh_holder.queue_free()
-	_mesh_holder = Node3D.new()
-	add_child(_mesh_holder)
+func setup_multimesh_tree(uid: String, pos: Vector3, yaw: float, variant: String, v_scale: float, mm_entries: Array) -> void:
+	node_uid = uid
+	resource_type = "wood"
+	tree_variant = variant if variant != "" else "pine"
+	visual_scale = v_scale
+	max_hp = int(NODE_MAX_HP.get("wood", 60))
+	hp = max_hp
+	depleted = false
+	respawn_timer = 0.0
+	use_shared_multimesh = true
+	_mm_entries = mm_entries
+	position = pos
+	rotation.y = yaw
+	if is_inside_tree():
+		_build_visuals()
 
-	var model_path: String = MODEL_PATHS.get(resource_type, MODEL_PATHS["stone"])
-	if resource_type == "wood":
-		var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["pine"])
-		var pick_idx: int = absi(node_uid.hash()) % variant_list.size()
-		model_path = String(variant_list[pick_idx])
-	if ResourceLoader.exists(model_path):
-		var packed := load(model_path) as PackedScene
-		if packed:
-			var inst := packed.instantiate()
-			if resource_type == "bush":
-				inst.scale = Vector3(1.35, 1.35, 1.35)
-			elif resource_type == "wood" and visual_scale != 1.0:
-				inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
-			_mesh_holder.add_child(inst)
+
+func _build_visuals() -> void:
+	if not use_shared_multimesh:
+		if _mesh_holder:
+			_mesh_holder.queue_free()
+		_mesh_holder = Node3D.new()
+		add_child(_mesh_holder)
+
+		var model_path: String = MODEL_PATHS.get(resource_type, MODEL_PATHS["stone"])
+		if resource_type == "wood":
+			var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["pine"])
+			var pick_idx: int = absi(node_uid.hash()) % variant_list.size()
+			model_path = String(variant_list[pick_idx])
+		if ResourceLoader.exists(model_path):
+			var packed := load(model_path) as PackedScene
+			if packed:
+				var inst := packed.instantiate()
+				if resource_type == "bush":
+					inst.scale = Vector3(1.35, 1.35, 1.35)
+				elif resource_type == "wood" and visual_scale != 1.0:
+					inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
+				_mesh_holder.add_child(inst)
 
 	if not _collider:
 		_collider = CollisionShape3D.new()
@@ -123,22 +144,23 @@ func _build_visuals() -> void:
 		_collider.position = Vector3(0, 0.8, 0)
 	_collider.shape = shape
 
-	if not _label:
-		_label = Label3D.new()
-		_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_label.font_size = 36
-		_label.outline_size = 6
-		_label.modulate = Color(0.95, 0.95, 0.88)
-		_label.visibility_range_end = 22.0
-		_label.visibility_range_end_margin = 4.0
-		add_child(_label)
-	_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
-	if resource_type == "wood":
-		_label.text = TREE_LABELS.get(tree_variant, "Tree (Wood)")
-	elif resource_type == "bush":
-		_label.text = "Bush (Wood)"
-	else:
-		_label.text = GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
+	if not use_shared_multimesh:
+		if not _label:
+			_label = Label3D.new()
+			_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_label.font_size = 36
+			_label.outline_size = 6
+			_label.modulate = Color(0.95, 0.95, 0.88)
+			_label.visibility_range_end = 22.0
+			_label.visibility_range_end_margin = 4.0
+			add_child(_label)
+		_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
+		if resource_type == "wood":
+			_label.text = TREE_LABELS.get(tree_variant, "Tree (Wood)")
+		elif resource_type == "bush":
+			_label.text = "Bush (Wood)"
+		else:
+			_label.text = GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
 	_update_depleted_visuals()
 
 
@@ -184,7 +206,16 @@ func respawn_node() -> void:
 
 
 func _update_depleted_visuals() -> void:
-	if _mesh_holder:
+	if use_shared_multimesh:
+		_mm_hidden = depleted
+		var hidden_xf := Transform3D(Basis.IDENTITY.scaled(Vector3(0.0001, 0.0001, 0.0001)), Vector3(0.0, -1000.0, 0.0))
+		for entry in _mm_entries:
+			var mm: MultiMesh = entry[0]
+			var idx: int = int(entry[1])
+			var base_xf: Transform3D = entry[2]
+			if mm != null and idx >= 0 and idx < mm.instance_count:
+				mm.set_instance_transform(idx, hidden_xf if depleted else base_xf)
+	elif _mesh_holder:
 		_mesh_holder.visible = not depleted
 	if _collider:
 		_collider.disabled = depleted

@@ -225,7 +225,7 @@ func _test_survival_tools_and_pickups() -> void:
 			stone_count += 1
 		var gpx: float = gp_all.global_position.x
 		var gpz: float = gp_all.global_position.z
-		if world.get_terrain_height(gpx, gpz) < GameConfig.WATER_LEVEL + 0.45:
+		if world.get_terrain_height(gpx, gpz) < TerrainMath.get_water_level(gpx, gpz) + 0.45:
 			submerged_pickups += 1
 		var qkey: String = ""
 		if gpx < -100.0 and gpz < -100.0:
@@ -250,43 +250,63 @@ func _test_survival_tools_and_pickups() -> void:
 
 	_assert_eq(GameConfig.ARENA_HALF_EXTENT, 500.0, "1 km x 1 km map uses ARENA_HALF_EXTENT == 500.0")
 	_assert_true(world.terrain != null and world.terrain.collision_mode == 3, "Terrain3D loaded with FULL_GAME collision")
-	_assert_true(world.find_child("RiverWater", true, false) != null, "RiverWater mesh spawned")
-	_assert_true(world.find_child("CitadelBridge_West", true, false) != null and world.find_child("CitadelBridge_East", true, false) != null, "Both Citadel timber bridges spawned")
+	var water_node: MeshInstance3D = world.find_child("RiverWater", true, false) as MeshInstance3D
+	_assert_true(water_node != null and water_node.mesh is ArrayMesh and water_node.material_override is ShaderMaterial, "RiverWater uses sloped ArrayMesh with flowing water ShaderMaterial")
+	for br_name: String in ["CitadelBridge_West", "CitadelBridge_East", "EastTribBridge_Main", "EastTribBridge_South"]:
+		_assert_true(world.find_child(br_name, true, false) != null, "Timber bridge spawned: " + br_name)
 
-	# 360-degree Central Citadel Island moat check
-	for dry_pt: Vector2 in [Vector2(0, 0), Vector2(-14, 0), Vector2(14, 0), Vector2(0, -14), Vector2(0, 14)]:
-		var dh: float = world.get_terrain_height(dry_pt.x, dry_pt.y)
-		_assert_true(dh >= 3.0, "Central Citadel island dry at (%.0f, %.0f): h=%.2fm" % [dry_pt.x, dry_pt.y, dh])
-	for moat_pt: Vector2 in [
+	# 360-degree Central Citadel Island moat check at (0, 60)
+	var island_wy: float = TerrainMath.get_water_level(0.0, 60.0)
+	for dry_off: Vector2 in [Vector2(0, 0), Vector2(-14, 0), Vector2(14, 0), Vector2(0, -14), Vector2(0, 14)]:
+		var dh: float = world.get_terrain_height(dry_off.x, 60.0 + dry_off.y)
+		_assert_true(dh >= island_wy + 3.0, "Central Citadel island dry at (%.0f, %.0f): h=%.2fm (w=%.2f)" % [dry_off.x, 60.0 + dry_off.y, dh, island_wy])
+	for moat_off: Vector2 in [
 		Vector2(0, -48), Vector2(0, 48), Vector2(-48, 0), Vector2(48, 0),
 		Vector2(-34, -34), Vector2(34, -34), Vector2(-34, 34), Vector2(34, 34),
 	]:
-		var mh: float = world.get_terrain_height(moat_pt.x, moat_pt.y)
-		_assert_true(mh < GameConfig.WATER_LEVEL - 1.0, "Island moat submerged at (%.0f, %.0f): h=%.2fm" % [moat_pt.x, moat_pt.y, mh])
-	var w_br_l: float = world.get_terrain_height(-69.0, 0.0)
-	var w_br_r: float = world.get_terrain_height(-27.0, 0.0)
-	var e_br_l: float = world.get_terrain_height(27.0, 0.0)
-	var e_br_r: float = world.get_terrain_height(69.0, 0.0)
-	_assert_true(absf(w_br_l - 3.2) <= 0.6 and absf(w_br_r - 3.6) <= 0.6 and absf(e_br_l - 3.6) <= 0.6 and absf(e_br_r - 3.2) <= 0.6, "West & East bridge abutments sit flush on level banks with no berm (W:%.2f/%.2f E:%.2f/%.2f)" % [w_br_l, w_br_r, e_br_l, e_br_r])
+		var mx: float = moat_off.x
+		var mz: float = 60.0 + moat_off.y
+		var m_wy: float = TerrainMath.get_water_level(mx, mz)
+		var mh: float = world.get_terrain_height(mx, mz)
+		_assert_true(mh < m_wy - 1.0, "Island moat submerged at (%.0f, %.0f): h=%.2fm (w=%.2f)" % [mx, mz, mh, m_wy])
+	var w_br_l: float = world.get_terrain_height(-69.0, 60.0)
+	var w_br_r: float = world.get_terrain_height(-27.0, 60.0)
+	var e_br_l: float = world.get_terrain_height(27.0, 60.0)
+	var e_br_r: float = world.get_terrain_height(69.0, 60.0)
+	_assert_true(absf(w_br_l - 12.2) <= 0.6 and absf(w_br_r - 12.6) <= 0.6 and absf(e_br_l - 12.6) <= 0.6 and absf(e_br_r - 12.2) <= 0.6, "West & East Citadel bridge abutments sit flush with no berm (W:%.2f/%.2f E:%.2f/%.2f)" % [w_br_l, w_br_r, e_br_l, e_br_r])
 
-	var min_th: float = 9999.0
-	var max_th: float = -9999.0
-	var sym_ok: bool = true
-	for sample_pt: Vector2 in [Vector2(0, 0), Vector2(-48, 0), Vector2(-150, 80), Vector2(-230, -25), Vector2(-25, -245), Vector2(-400, 0)]:
-		var h1: float = world.get_terrain_height(sample_pt.x, sample_pt.y)
-		var h2: float = world.get_terrain_height(-sample_pt.x, -sample_pt.y)
-		min_th = minf(min_th, minf(h1, h2))
-		max_th = maxf(max_th, maxf(h1, h2))
-		if absf(h1 - h2) > 0.05:
-			sym_ok = false
-	_assert_true(max_th - min_th >= 12.0, "Terrain3D has >= 12m elevation range (actual=%.2fm)" % (max_th - min_th))
-	_assert_true(min_th < GameConfig.WATER_LEVEL, "Carved river channel drops below WATER_LEVEL (min=%.2fm)" % min_th)
-	_assert_true(sym_ok, "Terrain3D elevation is point-symmetric across sample coordinates")
+	# Tributary carving checks (NW & East tributaries flow below local sloped water level)
+	var nw_trib_h: float = world.get_terrain_height(-260.0, -225.0)
+	var nw_trib_w: float = TerrainMath.get_water_level(-260.0, -225.0)
+	_assert_true(nw_trib_h < nw_trib_w - 0.5, "NW tributary carved below local water (h=%.2f, w=%.2f)" % [nw_trib_h, nw_trib_w])
+	var e_trib_h: float = world.get_terrain_height(285.0, -35.0)
+	var e_trib_w: float = TerrainMath.get_water_level(285.0, -35.0)
+	_assert_true(e_trib_h < e_trib_w - 0.5, "East tributary carved below local water (h=%.2f, w=%.2f)" % [e_trib_h, e_trib_w])
+
+	# North-to-South watershed elevation & river slope gradient (Mountains -> Hills -> Coastal Plain)
+	var north_sum: float = 0.0
+	var center_sum: float = 0.0
+	var south_sum: float = 0.0
+	for sx in [-300.0, -150.0, 0.0, 150.0, 300.0]:
+		north_sum += world.get_terrain_height(sx, -440.0)
+		center_sum += world.get_terrain_height(sx, 60.0)
+		south_sum += world.get_terrain_height(sx, 440.0)
+	var north_avg: float = north_sum / 5.0
+	var center_avg: float = center_sum / 5.0
+	var south_avg: float = south_sum / 5.0
+	_assert_true(north_avg > center_avg and center_avg > south_avg, "Watershed slopes N->S (N=%.2f > C=%.2f > S=%.2f)" % [north_avg, center_avg, south_avg])
+	var wn: float = TerrainMath.get_water_level(0.0, -440.0)
+	var wc: float = TerrainMath.get_water_level(0.0, 60.0)
+	var ws: float = TerrainMath.get_water_level(0.0, 440.0)
+	_assert_true(wn > wc and wc > ws, "Sloped river water flows south (N=%.2f > C=%.2f > S=%.2f)" % [wn, wc, ws])
+	_assert_true(north_avg - south_avg >= 18.0, "Terrain3D has >= 18m north-to-south drop (delta=%.2fm)" % (north_avg - south_avg))
+
 	_assert_eq(String(ProjectSettings.get_setting("rendering/renderer/rendering_method", "")), "forward_plus", "Project uses Forward+ renderer")
 	var world_env: WorldEnvironment = world.find_child("WorldEnvironment", true, false) as WorldEnvironment
 	_assert_true(world_env != null and world_env.environment != null and world_env.environment.ssao_enabled, "WorldEnvironment enables real-time SSAO")
+	_assert_true(world_env != null and world_env.environment != null and world_env.environment.sky != null and world_env.environment.sky.sky_material is ShaderMaterial, "Sky uses drifting cloud ShaderMaterial")
 	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
-	world.force_refresh_clutter_around(Vector3(-400.0, 10.5, 0.0))
+	world.force_refresh_clutter_around(Vector3(-425.0, 15.0, 50.0))
 	var grass_root: Node = world.find_child("GrassClutter", true, false)
 	var grass_chunk_count: int = 0
 	var grass_total_instances: int = 0
@@ -331,7 +351,7 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(flower_total >= 1500, "Dynamic WildflowerClutter streams >= 1500 active instances (actual=%d)" % flower_total)
 	_assert_true(flower_vis_ok, "Every WildflowerClutter chunk doubles visibility_range_end to >= 124m")
 	# Move camera center by 1 chunk to verify incremental slot recycling stays intact
-	world._update_clutter_streaming(Vector3(-368.0, 10.5, 0.0))
+	world._update_clutter_streaming(Vector3(-393.0, 15.0, 50.0))
 	_assert_eq(world._chunk_slot_by_coord.size(), 81, "Clutter slot recycling keeps all 81 chunk slots mapped after shifting center")
 	var all_pickups_labeled: bool = true
 	for gp_uid in world.ground_pickups:
@@ -406,7 +426,7 @@ func _test_wildlife_and_forest() -> void:
 					trees_in_perimeter += 1
 
 	_assert_eq(hide_node_count, 0, "Zero static hide cache ResourceNodes exist in world")
-	_assert_true(tree_count >= 200, "Forest spawns >= 200 harvestable wood trees (actual=%d)" % tree_count)
+	_assert_true(tree_count >= 950, "Forest spawns >= 950 harvestable wood trees (actual=%d)" % tree_count)
 	for expected_var: String in ["pine", "oak", "birch", "autumn"]:
 		_assert_true(variants_seen.has(expected_var), "Forest includes tree species variant: " + expected_var)
 	for sp_name: String in ["pine", "oak", "birch", "autumn"]:
@@ -421,16 +441,63 @@ func _test_wildlife_and_forest() -> void:
 				_assert_true(lod_cnt >= 3, "Cosmo tree has >= 3 LOD MeshInstance3D nodes: %s (actual=%d)" % [sc_path, lod_cnt])
 				if inst_sc:
 					inst_sc.queue_free()
-		var bg_node: Node = world.find_child("BackdropTrees_" + sp_name, true, false)
-		var bg_count: int = 0
-		if bg_node is MultiMeshInstance3D and bg_node.multimesh != null:
-			bg_count = bg_node.multimesh.instance_count
-		elif bg_node != null:
-			for c: Node in bg_node.get_children():
+		_assert_true(world.find_child("BackdropTrees_" + sp_name, true, false) == null, "No unharvestable BackdropTrees_" + sp_name + " exists")
+		var hv_node: Node = world.find_child("HarvestableTrees_" + sp_name, true, false)
+		var hv_count: int = 0
+		if hv_node != null:
+			for c: Node in hv_node.get_children():
 				var cm := c as MultiMeshInstance3D
 				if cm != null and cm.multimesh != null:
-					bg_count += cm.multimesh.instance_count
-		_assert_true(bg_node != null and bg_count > 0, "Backdrop MultiMesh chunks exist and non-empty: BackdropTrees_" + sp_name)
+					hv_count += cm.multimesh.instance_count
+		_assert_true(hv_node != null and hv_count > 0, "Harvestable 3-LOD MultiMesh chunks exist and non-empty: HarvestableTrees_" + sp_name)
+
+	# Verify dark-green forest zones are genuinely thicker (>= 2.5x per unit area) than light-green grasslands
+	var dense_area_samples: int = 0
+	var sparse_area_samples: int = 0
+	for gx in range(-450, 460, 30):
+		for gz in range(-450, 460, 30):
+			var fd: float = TerrainMath.get_forest_density(float(gx), float(gz))
+			if fd >= 0.5:
+				dense_area_samples += 1
+			elif fd < 0.3:
+				sparse_area_samples += 1
+	var trees_in_dense: int = 0
+	var trees_in_sparse: int = 0
+	var sample_mm_tree: ResourceNode = null
+	for uid in world.resource_nodes:
+		var rn_t: ResourceNode = world.resource_nodes[uid]
+		if rn_t.resource_type != "wood":
+			continue
+		if sample_mm_tree == null and rn_t.use_shared_multimesh:
+			sample_mm_tree = rn_t
+		var fd_t: float = TerrainMath.get_forest_density(rn_t.global_position.x, rn_t.global_position.z)
+		if fd_t >= 0.5:
+			trees_in_dense += 1
+		elif fd_t < 0.3:
+			trees_in_sparse += 1
+	var dense_per_sample: float = float(trees_in_dense) / maxf(1.0, float(dense_area_samples))
+	var sparse_per_sample: float = float(trees_in_sparse) / maxf(1.0, float(sparse_area_samples))
+	_assert_true(dense_per_sample >= sparse_per_sample * 2.5, "Mixed forest density >= 2.5x meadow density (dense=%.2f vs meadow=%.2f)" % [dense_per_sample, sparse_per_sample])
+
+	# Verify chopping a MultiMesh-backed tree gives wood, hides its MultiMesh instances, and respawns cleanly
+	_assert_true(sample_mm_tree != null, "At least one MultiMesh-backed harvestable tree exists")
+	if sample_mm_tree != null:
+		var chop_res: Dictionary = sample_mm_tree.apply_harvest(60, 1)
+		_assert_true(int(chop_res.get("amount", 0)) > 0 and String(chop_res.get("resource", "")) == "wood", "Chopping MultiMesh tree yields wood")
+		_assert_true(sample_mm_tree.depleted, "MultiMesh tree marks depleted when HP hits 0")
+		if sample_mm_tree._mm_entries.size() > 0:
+			var e0: Array = sample_mm_tree._mm_entries[0]
+			var mm0: MultiMesh = e0[0]
+			var idx0: int = int(e0[1])
+			_assert_true(sample_mm_tree._mm_hidden and sample_mm_tree._collider.disabled, "Depleted MultiMesh tree marks hidden and disables trunk collider")
+			if DisplayServer.get_name() != "headless":
+				var hidden_t: Transform3D = mm0.get_instance_transform(idx0)
+				_assert_true(hidden_t.origin.y < -500.0 and hidden_t.basis.get_scale().length() < 0.01, "Depleted MultiMesh GPU transform hidden below world (origin=%s)" % str(hidden_t.origin))
+			sample_mm_tree.respawn_node()
+			_assert_true(not sample_mm_tree.depleted and not sample_mm_tree._mm_hidden and not sample_mm_tree._collider.disabled, "Respawned MultiMesh tree restores active state and trunk collider")
+			if DisplayServer.get_name() != "headless":
+				var restored_t: Transform3D = mm0.get_instance_transform(idx0)
+				_assert_true(restored_t.basis.get_scale().length() > 0.5, "Respawned MultiMesh GPU transform restores full scale (scale=%.3f)" % restored_t.basis.get_scale().length())
 	for mat_path: String in [
 		"res://assets/models/cosmo_trees/bark_woodland.tres",
 		"res://assets/models/cosmo_trees/bark_birch.tres",
@@ -826,29 +893,29 @@ func _test_world_territory_building_combat_scoring() -> void:
 	blue_inv["wood"] = 20
 	blue_inv["stone"] = 20
 
-	var outside_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(25.0, 0.0, 0.0), 0.0)
+	var outside_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(25.0, 0.0, 60.0), 0.0)
 	_assert_true(not outside_res["ok"], "Building rejected outside 14m perimeter")
 
-	var water_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(-44.0, 0.0, 0.0), 0.0)
+	var water_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(-48.0, 0.0, 60.0), 0.0)
 	_assert_true(not water_res["ok"], "Building rejected inside river water")
 
-	var enemy_node_res := world.try_place_structure(GameConfig.TEAM_RED, red_inv, unlocked, "wood_palisade", Vector3(6.0, 0.0, 0.0), 0.0)
+	var enemy_node_res := world.try_place_structure(GameConfig.TEAM_RED, red_inv, unlocked, "wood_palisade", Vector3(6.0, 0.0, 60.0), 0.0)
 	_assert_true(not enemy_node_res["ok"], "Building rejected inside enemy-owned node perimeter")
 
-	var valid_wall := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(7.0, 0.0, 0.0), 0.0)
+	var valid_wall := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(7.0, 0.0, 60.0), 0.0)
 	_assert_true(valid_wall["ok"], "Building succeeds inside allied 14m perimeter")
 	_assert_eq(int(blue_inv["wood"]), 14, "Building deducts 6 wood")
 
 	# 3. Smelting & Combat/Siege
-	var smelter_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "smelter", Vector3(-6.0, 0.0, 0.0), 0.0)
+	var smelter_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "smelter", Vector3(-6.0, 0.0, 60.0), 0.0)
 	_assert_true(smelter_res["ok"], "Smelter placed inside allied 14m perimeter")
 
 	blue_inv["copper"] = 2
 	blue_inv["tin"] = 1
-	var smelt_far := world.try_smelt_bronze(GameConfig.TEAM_BLUE, blue_inv, Vector3(40.0, 0.0, 0.0))
+	var smelt_far := world.try_smelt_bronze(GameConfig.TEAM_BLUE, blue_inv, Vector3(40.0, 0.0, 60.0))
 	_assert_true(not smelt_far["ok"], "Smelting rejected when far from allied Smelter")
 
-	var smelt_near := world.try_smelt_bronze(GameConfig.TEAM_BLUE, blue_inv, Vector3(-5.0, 0.0, 0.0))
+	var smelt_near := world.try_smelt_bronze(GameConfig.TEAM_BLUE, blue_inv, Vector3(-5.0, 0.0, 60.0))
 	_assert_true(smelt_near["ok"] and int(blue_inv["bronze"]) == 2, "Smelting 2 Copper + 1 Tin -> 2 Bronze succeeds near Smelter")
 
 	var wall_uid: String = valid_wall["uid"]
