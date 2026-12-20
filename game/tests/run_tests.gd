@@ -38,6 +38,7 @@ func _run_all() -> void:
 	await _test_animal_animations()
 	await _test_inventory_and_equipment()
 	await _test_tactical_map()
+	await _test_graphics_settings()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -870,6 +871,132 @@ func _test_tactical_map() -> void:
 	world.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()
+
+
+func _test_graphics_settings() -> void:
+	# Save original user settings so tests never permanently overwrite player preferences
+	var orig_settings: Dictionary = GraphicsManager.settings.duplicate(true)
+
+	# 1. Registry, defaults, clamping, preset, custom, persistence
+	_assert_eq(GraphicsManager.TECHNIQUES.size(), 10, "GraphicsManager defines all 10 graphical techniques")
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
+	_assert_eq(GraphicsManager.get_overall_preset(), GraphicsManager.QUALITY_HIGH, "apply_preset(HIGH) sets overall preset to High")
+
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_LOW, false)
+	_assert_eq(GraphicsManager.get_overall_preset(), GraphicsManager.QUALITY_LOW, "apply_preset(LOW) sets overall preset to Low")
+	for tech: Dictionary in GraphicsManager.TECHNIQUES:
+		_assert_eq(GraphicsManager.get_setting(String(tech["id"])), GraphicsManager.QUALITY_LOW, "Low preset sets technique: " + String(tech["id"]))
+
+	GraphicsManager.set_setting("water", -5, false)
+	_assert_eq(GraphicsManager.get_setting("water"), GraphicsManager.QUALITY_LOW, "set_setting clamps lower bound to Low (0)")
+	GraphicsManager.set_setting("water", 99, false)
+	_assert_eq(GraphicsManager.get_setting("water"), GraphicsManager.QUALITY_HIGH, "set_setting clamps upper bound to High (2)")
+	_assert_eq(GraphicsManager.get_overall_preset(), GraphicsManager.PRESET_CUSTOM, "Mixing technique levels yields PRESET_CUSTOM (3)")
+
+	# Persistence round-trip
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_MEDIUM, true)
+	GraphicsManager.set_setting("shadows", GraphicsManager.QUALITY_HIGH, true)
+	GraphicsManager.set_setting("clutter", GraphicsManager.QUALITY_LOW, true)
+	GraphicsManager.load_settings()
+	_assert_eq(GraphicsManager.get_setting("shadows"), GraphicsManager.QUALITY_HIGH, "Saved shadows=High reloads from graphics_settings.cfg")
+	_assert_eq(GraphicsManager.get_setting("clutter"), GraphicsManager.QUALITY_LOW, "Saved clutter=Low reloads from graphics_settings.cfg")
+	_assert_eq(GraphicsManager.get_setting("water"), GraphicsManager.QUALITY_MEDIUM, "Saved water=Medium reloads from graphics_settings.cfg")
+
+	# 2. MainMenu exposes graphics modal & all 10 technique controls
+	var menu_scene := load("res://scenes/main_menu.tscn") as PackedScene
+	var menu: Control = menu_scene.instantiate()
+	get_tree().root.add_child(menu)
+	await get_tree().process_frame
+	var m_gfx_modal: PanelContainer = menu.get("_graphics_modal")
+	var m_gfx_panel: GraphicsSettingsPanel = menu.get("_graphics_settings_panel")
+	_assert_true(m_gfx_modal != null and m_gfx_panel != null, "MainMenu exposes Graphics modal and GraphicsSettingsPanel")
+	if m_gfx_panel != null:
+		_assert_eq(m_gfx_panel.technique_opts.size(), 10, "MainMenu GraphicsSettingsPanel renders all 10 technique dropdowns")
+	menu.queue_free()
+	await get_tree().process_frame
+
+	# 3. Live World + HUD integration across Low -> Medium -> High
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
+	var solo_err: int = NetworkManager.start_solo_test("GfxTester", GameConfig.TEAM_RED, {}, false)
+	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for graphics settings test")
+	var world_scene: PackedScene = load("res://scenes/world.tscn") as PackedScene
+	var world: World = world_scene.instantiate()
+	get_tree().root.add_child(world)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	# Verify HUD Graphics modal wiring
+	_assert_true(world.hud != null and world.hud._graphics_panel != null and world.hud._graphics_settings_panel != null, "HUD exposes in-game Graphics Settings modal and panel")
+	_assert_eq(world.hud._graphics_settings_panel.technique_opts.size(), 10, "HUD GraphicsSettingsPanel exposes all 10 technique controls")
+	world.hud._graphics_panel.visible = true
+	_assert_true(world.hud.is_modal_open(), "is_modal_open returns true while Graphics Settings modal is open")
+	world.hud._graphics_panel.visible = false
+	_assert_true(not world.hud.is_modal_open(), "is_modal_open returns false after closing Graphics Settings modal")
+
+	# Low tier assertions
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_LOW, false)
+	await get_tree().process_frame
+	var low_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
+	var vp: Viewport = world.get_viewport()
+	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Low shadows uses 2 splits")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 55.0) < 0.1, "Low shadows caps distance at 55m")
+	_assert_true(not world._world_env_res.ssao_enabled, "Low SSAO disables SSAO")
+	_assert_true(not world._world_env_res.ssil_enabled, "Low SSIL disables SSIL")
+	_assert_true(not world._world_env_res.glow_enabled, "Low Post-FX disables glow")
+	_assert_eq(vp.msaa_3d, Viewport.MSAA_DISABLED, "Low AA disables MSAA")
+	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_DISABLED, "Low AA disables FXAA")
+	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 0, "Low water sets shader quality_level=0")
+	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 0, "Low sky sets shader quality_level=0")
+	_assert_true(not world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled, "Low terrain disables macro variation & dual scaling")
+	var lod0_arr: Array = world._forest_lod_groups.get("lod0", [])
+	_assert_true(lod0_arr.size() > 0 and absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 16.0) < 0.1, "Low forest_lod sets LOD0 end to 16m")
+
+	# Medium tier assertions
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_MEDIUM, false)
+	await get_tree().process_frame
+	var med_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
+	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "Medium shadows uses 4 splits")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 85.0) < 0.1, "Medium shadows sets distance to 85m")
+	_assert_true(world._world_env_res.ssao_enabled and world._world_env_res.ssil_enabled and world._world_env_res.glow_enabled, "Medium enables SSAO, SSIL, and glow")
+	_assert_eq(vp.msaa_3d, Viewport.MSAA_DISABLED, "Medium AA disables MSAA")
+	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_FXAA, "Medium AA enables FXAA")
+	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 1, "Medium water sets shader quality_level=1")
+	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 1, "Medium sky sets shader quality_level=1")
+	_assert_true(world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled, "Medium terrain enables macro variation without dual scaling")
+	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 22.0) < 0.1, "Medium forest_lod sets LOD0 end to 22m")
+
+	# High tier assertions
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
+	await get_tree().process_frame
+	var high_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 115.0) < 0.1, "High shadows sets distance to 115m")
+	_assert_eq(vp.msaa_3d, Viewport.MSAA_2X, "High AA enables 2x MSAA")
+	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 2, "High water sets shader quality_level=2")
+	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 2, "High sky sets shader quality_level=2")
+	_assert_true(world.terrain.material.macro_variation_enabled and world.terrain.material.dual_scaling_enabled, "High terrain enables macro variation & dual scaling")
+	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 28.0) < 0.1, "High forest_lod sets LOD0 end to 28m")
+	_assert_true(low_grass < med_grass and med_grass < high_grass, "Clutter density scales Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])
+
+	world.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
+
+	# Restore original saved settings cleanly
+	GraphicsManager.settings = orig_settings.duplicate(true)
+	GraphicsManager.apply_global_render_settings()
+	GraphicsManager.save_settings()
+	GraphicsManager.settings_changed.emit()
+
+
+func _sum_multimesh_instances(root_node: Node) -> int:
+	if root_node == null:
+		return 0
+	var total: int = 0
+	for c: Node in root_node.get_children():
+		var mmi := c as MultiMeshInstance3D
+		if mmi != null and mmi.multimesh != null:
+			total += mmi.multimesh.instance_count
+	return total
 
 
 func _test_world_territory_building_combat_scoring() -> void:

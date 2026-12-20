@@ -14,6 +14,7 @@ uniform float wave_scale = 0.018;
 uniform float depth_fade = 0.72;
 uniform float foam_width = 0.62;
 uniform float normal_strength = 0.52;
+uniform int quality_level = 2; // 0 = Low, 1 = Medium, 2 = High
 
 uniform sampler2D wave_noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap;
@@ -23,8 +24,11 @@ uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 varying vec3 v_world_pos;
 
 float water_height(vec2 xz, float t) {
-	// Seamless flowing southward (+Z) dual-layer current ripples with gentle domain warp
 	vec2 flow_a = vec2(0.04, -1.0) * t * flow_speed;
+	if (quality_level <= 0) {
+		return texture(wave_noise, xz * wave_scale + flow_a).r;
+	}
+	// Seamless flowing southward (+Z) dual-layer current ripples with gentle domain warp
 	vec2 flow_b = vec2(-0.22, -1.0) * t * (flow_speed * 0.72);
 	vec2 warp = texture(wave_noise, xz * (wave_scale * 0.42) + flow_b * 0.6).rg - 0.5;
 	float h1 = texture(wave_noise, xz * wave_scale + flow_a + warp * 0.08).r;
@@ -58,51 +62,68 @@ void fragment() {
 	view_scene.xyz /= max(view_scene.w, 0.0001);
 	float water_depth = max(0.0, -view_scene.z + VERTEX.z);
 
-	// Screen-space refraction scaled smoothly by water depth
-	float refr_str = 0.018 * clamp(water_depth / 1.1, 0.0, 1.0);
-	vec2 refr_uv = clamp(SCREEN_UV + world_n.xz * refr_str, vec2(0.002), vec2(0.998));
-	vec3 bg_col = texture(screen_tex, refr_uv).rgb;
-
-	// Dual-layer animated underwater riverbed caustics in shallow/mid water
-	vec2 c_uv1 = xz * 0.055 + vec2(0.04, -t * flow_speed * 1.15) + world_n.xz * 0.05;
-	vec2 c_uv2 = xz * 0.072 + vec2(-0.10, -t * flow_speed * 0.88) - world_n.xz * 0.04;
-	float c1 = abs(texture(detail_noise, c_uv1).r - 0.5);
-	float c2 = abs(texture(wave_noise, c_uv2 + vec2(0.31, 0.67)).r - 0.5);
-	float caustics = pow(clamp(1.0 - (c1 + c2) * 2.1, 0.0, 1.0), 3.0);
-	float caustic_mask = (1.0 - smoothstep(0.05, 2.5, water_depth)) * smoothstep(0.02, 0.25, water_depth);
-	bg_col += sun_color * caustics * caustic_mask * 0.42;
-
 	// Beer-Lambert shallow emerald -> cerulean -> deep slate-blue absorption
 	float beer = 1.0 - exp(-water_depth * depth_fade);
 	vec3 absorb_col = mix(shallow_color, mid_color, clamp(beer * 1.35, 0.0, 1.0));
 	absorb_col = mix(absorb_col, deep_color, clamp((beer - 0.35) / 0.65, 0.0, 1.0));
-	vec3 transmitted = mix(bg_col * mix(vec3(1.0), shallow_color * 1.35, 0.22), absorb_col, clamp(0.24 + beer * 0.72, 0.0, 0.94));
 
-	// Schlick Fresnel sky & drifting cloud reflection
+	vec3 transmitted;
+	if (quality_level <= 0) {
+		// Low: skip screen refraction read & caustics for fast fill-rate
+		transmitted = absorb_col;
+	} else {
+		float refr_str = 0.018 * clamp(water_depth / 1.1, 0.0, 1.0);
+		vec2 refr_uv = clamp(SCREEN_UV + world_n.xz * refr_str, vec2(0.002), vec2(0.998));
+		vec3 bg_col = texture(screen_tex, refr_uv).rgb;
+
+		if (quality_level >= 2) {
+			// High: dual-layer animated underwater riverbed caustics
+			vec2 c_uv1 = xz * 0.055 + vec2(0.04, -t * flow_speed * 1.15) + world_n.xz * 0.05;
+			vec2 c_uv2 = xz * 0.072 + vec2(-0.10, -t * flow_speed * 0.88) - world_n.xz * 0.04;
+			float c1 = abs(texture(detail_noise, c_uv1).r - 0.5);
+			float c2 = abs(texture(wave_noise, c_uv2 + vec2(0.31, 0.67)).r - 0.5);
+			float caustics = pow(clamp(1.0 - (c1 + c2) * 2.1, 0.0, 1.0), 3.0);
+			float caustic_mask = (1.0 - smoothstep(0.05, 2.5, water_depth)) * smoothstep(0.02, 0.25, water_depth);
+			bg_col += sun_color * caustics * caustic_mask * 0.42;
+		}
+		transmitted = mix(bg_col * mix(vec3(1.0), shallow_color * 1.35, 0.22), absorb_col, clamp(0.24 + beer * 0.72, 0.0, 0.94));
+	}
+
+	// Schlick Fresnel sky (and cloud reflection on High)
 	vec3 world_view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float ndv = clamp(dot(world_n, world_view_dir), 0.0, 1.0);
 	float fresnel = 0.05 + 0.90 * pow(1.0 - ndv, 4.0);
 	vec3 refl_dir = reflect(-world_view_dir, world_n);
 	vec3 sky_refl = mix(sky_horizon_col, sky_zenith_col, clamp(refl_dir.y * 1.4, 0.0, 1.0));
-	float refl_cloud = smoothstep(0.47, 0.72, texture(wave_noise, refl_dir.xz / (max(refl_dir.y, 0.08) + 0.16) * 0.16 - vec2(0.85, 0.52) * t * 0.009).r);
-	sky_refl = mix(sky_refl, vec3(0.98, 0.96, 0.93), refl_cloud * 0.52 * smoothstep(0.02, 0.25, refl_dir.y));
+	if (quality_level >= 2) {
+		float refl_cloud = smoothstep(0.47, 0.72, texture(wave_noise, refl_dir.xz / (max(refl_dir.y, 0.08) + 0.16) * 0.16 - vec2(0.85, 0.52) * t * 0.009).r);
+		sky_refl = mix(sky_refl, vec3(0.98, 0.96, 0.93), refl_cloud * 0.52 * smoothstep(0.02, 0.25, refl_dir.y));
+	}
 
 	vec3 col = mix(transmitted, sky_refl, clamp(fresnel * 0.78, 0.0, 0.85));
 
-	// Crisp directional sun specular sparkle / glints
+	// Directional sun specular sparkle / glints
 	vec3 l_dir = normalize(-sun_dir);
 	vec3 half_v = normalize(l_dir + world_view_dir);
 	float spec_broad = pow(max(dot(world_n, half_v), 0.0), 48.0) * 0.38;
-	float spec_tight = pow(max(dot(world_n, half_v), 0.0), 260.0) * 2.4;
+	float spec_tight = (quality_level >= 1) ? pow(max(dot(world_n, half_v), 0.0), 260.0) * 2.4 : 0.0;
 	col += sun_color * (spec_broad + spec_tight);
 
-	// Organic shoreline foam + subtle flowing whitewater current streaks
-	float shore_noise = texture(detail_noise, xz * 0.065 + vec2(0.0, -t * flow_speed * 1.1)).r;
-	float foam_edge = 1.0 - smoothstep(0.0, foam_width + shore_noise * 0.38, water_depth);
-	float shore_foam = smoothstep(0.32, 0.72, foam_edge * (0.58 + 0.65 * shore_noise));
-	float streak_noise = texture(detail_noise, vec2(xz.x * 0.075, xz.y * 0.022 - t * flow_speed * 1.45)).r;
-	float current_foam = smoothstep(0.62, 0.86, h_c) * smoothstep(0.48, 0.82, streak_noise) * 0.36 * smoothstep(0.25, 1.2, water_depth);
-	float foam_mask = clamp(shore_foam * 0.90 + current_foam, 0.0, 0.95);
+	// Shoreline foam + flowing whitewater current streaks (High)
+	float foam_mask = 0.0;
+	if (quality_level <= 0) {
+		foam_mask = (1.0 - smoothstep(0.0, foam_width * 0.85, water_depth)) * 0.65;
+	} else {
+		float shore_noise = texture(detail_noise, xz * 0.065 + vec2(0.0, -t * flow_speed * 1.1)).r;
+		float foam_edge = 1.0 - smoothstep(0.0, foam_width + shore_noise * 0.38, water_depth);
+		float shore_foam = smoothstep(0.32, 0.72, foam_edge * (0.58 + 0.65 * shore_noise));
+		float current_foam = 0.0;
+		if (quality_level >= 2) {
+			float streak_noise = texture(detail_noise, vec2(xz.x * 0.075, xz.y * 0.022 - t * flow_speed * 1.45)).r;
+			current_foam = smoothstep(0.62, 0.86, h_c) * smoothstep(0.48, 0.82, streak_noise) * 0.36 * smoothstep(0.25, 1.2, water_depth);
+		}
+		foam_mask = clamp(shore_foam * 0.90 + current_foam, 0.0, 0.95);
+	}
 	col = mix(col, foam_color, foam_mask);
 
 	ALBEDO = col;

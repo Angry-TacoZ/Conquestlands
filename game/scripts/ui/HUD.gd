@@ -34,6 +34,10 @@ var _end_panel: PanelContainer
 var _end_title_lbl: Label
 var _end_scores_lbl: Label
 var _pause_panel: PanelContainer
+var _pause_gfx_opt: OptionButton
+var _graphics_panel: PanelContainer
+var _graphics_settings_panel: GraphicsSettingsPanel
+var _syncing_gfx: bool = false
 var _sfx_slider: HSlider
 var _sfx_pct_lbl: Label
 var _mus_slider: HSlider
@@ -50,6 +54,14 @@ var _map_node_rows: Dictionary = {} # node_id -> {"swatch": ColorRect, "status":
 
 func _ready() -> void:
 	_build_hud()
+	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(_sync_pause_gfx_opt):
+		GraphicsManager.settings_changed.connect(_sync_pause_gfx_opt)
+	_sync_pause_gfx_opt()
+
+
+func _exit_tree() -> void:
+	if GraphicsManager != null and GraphicsManager.settings_changed.is_connected(_sync_pause_gfx_opt):
+		GraphicsManager.settings_changed.disconnect(_sync_pause_gfx_opt)
 
 
 func bind_world(w: World) -> void:
@@ -64,7 +76,7 @@ func bind_world(w: World) -> void:
 
 
 func is_modal_open() -> bool:
-	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_inv_panel != null and _inv_panel.visible) or (_map_panel != null and _map_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
+	return (_tech_panel != null and _tech_panel.visible) or (_craft_panel != null and _craft_panel.visible) or (_inv_panel != null and _inv_panel.visible) or (_map_panel != null and _map_panel.visible) or (_graphics_panel != null and _graphics_panel.visible) or (_pause_panel != null and _pause_panel.visible) or (_end_panel != null and _end_panel.visible)
 
 
 func toggle_map_panel() -> void:
@@ -123,10 +135,13 @@ func _unhandled_input(event: InputEvent) -> void:
 				_inv_panel.visible = false
 				if _map_panel:
 					_map_panel.visible = false
+				if _graphics_panel:
+					_graphics_panel.visible = false
 				_pause_panel.visible = false
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			else:
 				_sync_pause_audio_sliders()
+				_sync_pause_gfx_opt()
 				_pause_panel.visible = true
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -138,6 +153,8 @@ func _toggle_modal(target: PanelContainer) -> void:
 	_inv_panel.visible = false
 	if _map_panel:
 		_map_panel.visible = false
+	if _graphics_panel:
+		_graphics_panel.visible = false
 	_pause_panel.visible = false
 	target.visible = not was_open
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED
@@ -636,7 +653,7 @@ func _build_hud() -> void:
 	end_vb.add_child(back_btn)
 
 	# --- PAUSE MODAL (Esc) ---
-	_pause_panel = _make_modal("PAUSED", Vector2(400, 300))
+	_pause_panel = _make_modal("PAUSED", Vector2(430, 355))
 	var pause_vb: VBoxContainer = _pause_panel.get_child(0)
 
 	var sfx_row := HBoxContainer.new()
@@ -684,6 +701,41 @@ func _build_hud() -> void:
 	mus_row.add_child(_mus_pct_lbl)
 	_sync_pause_audio_sliders()
 
+	var gfx_row := HBoxContainer.new()
+	gfx_row.add_theme_constant_override("separation", 8)
+	pause_vb.add_child(gfx_row)
+	var gfx_lbl := Label.new()
+	gfx_lbl.text = "Graphics"
+	gfx_lbl.custom_minimum_size = Vector2(105, 0)
+	gfx_row.add_child(gfx_lbl)
+	_pause_gfx_opt = OptionButton.new()
+	_pause_gfx_opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for lbl: String in GraphicsManager.PRESET_LABELS:
+		_pause_gfx_opt.add_item(lbl)
+	_pause_gfx_opt.item_selected.connect(func(idx: int):
+		if _syncing_gfx:
+			return
+		if idx >= GraphicsManager.QUALITY_LOW and idx <= GraphicsManager.QUALITY_HIGH:
+			AudioManager.play_sfx_2d("ui_click", -6.0)
+			GraphicsManager.apply_preset(idx)
+	)
+	gfx_row.add_child(_pause_gfx_opt)
+	_sync_pause_gfx_opt()
+
+	var gfx_opts_btn := Button.new()
+	gfx_opts_btn.text = "Graphics Options..."
+	gfx_opts_btn.custom_minimum_size = Vector2(0, 34)
+	gfx_opts_btn.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		_pause_panel.visible = false
+		if _graphics_panel:
+			_graphics_panel.visible = true
+			if _graphics_settings_panel:
+				_graphics_settings_panel.sync_from_manager()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	)
+	pause_vb.add_child(gfx_opts_btn)
+
 	var resume_btn := Button.new()
 	resume_btn.text = "Resume"
 	resume_btn.custom_minimum_size = Vector2(0, 38)
@@ -701,6 +753,33 @@ func _build_hud() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
 	pause_vb.add_child(quit_menu_btn)
+
+	# --- IN-GAME GRAPHICS SETTINGS MODAL ---
+	_graphics_panel = _make_modal("GRAPHICS SETTINGS", Vector2(700, 420))
+	var g_vb: VBoxContainer = _graphics_panel.get_child(0)
+	_graphics_settings_panel = GraphicsSettingsPanel.new()
+	_graphics_settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	g_vb.add_child(_graphics_settings_panel)
+	var g_back_btn := Button.new()
+	g_back_btn.text = "Back to Pause Menu"
+	g_back_btn.custom_minimum_size = Vector2(0, 36)
+	g_back_btn.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		_graphics_panel.visible = false
+		_sync_pause_audio_sliders()
+		_sync_pause_gfx_opt()
+		_pause_panel.visible = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	)
+	g_vb.add_child(g_back_btn)
+
+
+func _sync_pause_gfx_opt() -> void:
+	if _pause_gfx_opt == null or GraphicsManager == null:
+		return
+	_syncing_gfx = true
+	_pause_gfx_opt.selected = GraphicsManager.get_overall_preset()
+	_syncing_gfx = false
 
 
 func _sync_pause_audio_sliders() -> void:

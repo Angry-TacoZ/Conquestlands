@@ -58,6 +58,12 @@ var _players_root: Node3D
 var _projectiles_root: Node3D
 
 var _world_env_res: Environment = null
+var _sun_light: DirectionalLight3D = null
+var _water_mat: ShaderMaterial = null
+var _sky_mat: ShaderMaterial = null
+var _forest_lod_groups: Dictionary = {} # group_key -> Array[MultiMeshInstance3D]
+var _clutter_density_mult: float = 1.0
+var _applied_clutter_quality: int = -1
 var hud: Control = null
 var local_player: Player = null
 
@@ -101,6 +107,9 @@ func _ready() -> void:
 	_spawn_animals()
 	_spawn_players()
 	_spawn_ground_clutter()
+	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(apply_graphics_settings):
+		GraphicsManager.settings_changed.connect(apply_graphics_settings)
+	apply_graphics_settings()
 	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
 	force_refresh_clutter_around(init_center)
 
@@ -110,6 +119,11 @@ func _ready() -> void:
 		hud.bind_world(self)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		AudioManager.play_music("explore_theme")
+
+
+func _exit_tree() -> void:
+	if GraphicsManager != null and GraphicsManager.settings_changed.is_connected(apply_graphics_settings):
+		GraphicsManager.settings_changed.disconnect(apply_graphics_settings)
 
 
 func is_ui_blocking_input() -> bool:
@@ -157,6 +171,7 @@ func _build_environment_and_terrain() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ShaderMaterial.new()
+	_sky_mat = sky_mat
 	sky_mat.shader = SKY_SHADER
 	sky_mat.set_shader_parameter("cloud_noise", noise_macro)
 	sky_mat.set_shader_parameter("detail_noise", noise_detail)
@@ -196,6 +211,7 @@ func _build_environment_and_terrain() -> void:
 	add_child(world_env)
 
 	var sun := DirectionalLight3D.new()
+	_sun_light = sun
 	sun.rotation_degrees = Vector3(-48.0, 32.0, 0.0)
 	sun.light_color = Color(1.0, 0.94, 0.82)
 	sun.light_energy = 2.15
@@ -230,6 +246,7 @@ func _build_environment_and_terrain() -> void:
 	water_mesh.position = Vector3.ZERO
 	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var w_mat := ShaderMaterial.new()
+	_water_mat = w_mat
 	w_mat.shader = WATER_SHADER
 	w_mat.set_shader_parameter("wave_noise", noise_macro)
 	w_mat.set_shader_parameter("detail_noise", noise_detail)
@@ -725,9 +742,10 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	if slot < _grass_chunks.size():
 		var g_transforms: Array[Transform3D] = []
 		var g_tints: Array[Color] = []
-		var g_target: int = 720
+		var g_target: int = maxi(1, int(round(720.0 * _clutter_density_mult)))
 		var g_attempts: int = 0
-		while g_transforms.size() < g_target and g_attempts < 1440:
+		var g_max_attempts: int = maxi(2, int(round(1440.0 * _clutter_density_mult)))
+		while g_transforms.size() < g_target and g_attempts < g_max_attempts:
 			g_attempts += 1
 			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
@@ -759,9 +777,10 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	if slot < _fern_chunks.size():
 		var f_transforms: Array[Transform3D] = []
 		var f_tints: Array[Color] = []
-		var f_target: int = 92
+		var f_target: int = maxi(1, int(round(92.0 * _clutter_density_mult)))
 		var f_attempts: int = 0
-		while f_transforms.size() < f_target and f_attempts < 280:
+		var f_max_attempts: int = maxi(2, int(round(280.0 * _clutter_density_mult)))
+		while f_transforms.size() < f_target and f_attempts < f_max_attempts:
 			f_attempts += 1
 			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
@@ -788,7 +807,7 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	# 3. Canopy-driven wildflowers (sun-loving meadows & forest clearings only)
 	if slot < _flower_chunks.size():
 		var fl_transforms: Array[Transform3D] = []
-		var fl_target: int = 48
+		var fl_target: int = maxi(1, int(round(48.0 * _clutter_density_mult)))
 		var fl_attempts: int = 0
 		while fl_transforms.size() < fl_target and fl_attempts < fl_target * 2:
 			fl_attempts += 1
@@ -1031,7 +1050,274 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 	_spawn_forest_prop_chunks(forest_root, "Layer5_Outcrops", "res://assets/models/forest_outcrop.glb", forest_ecosystem.layer5_outcrops, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 165.0, 6)
 	_spawn_forest_prop_chunks(forest_root, "Layer5_Mushrooms", "res://assets/models/forest_mushroom.glb", forest_ecosystem.layer5_mushrooms, false, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 42.0, 8)
 
+	_index_forest_lod_groups(forest_root)
 	print("[WORLD] Appalachian forest built in %.1fms | %s" % [(Time.get_ticks_usec() - t0) / 1000.0, forest_ecosystem.get_telemetry_summary()])
+
+
+func _index_forest_lod_groups(forest_root: Node3D) -> void:
+	_forest_lod_groups = {
+		"lod0": [],
+		"lod1": [],
+		"lod2": [],
+		"impostor": [],
+		"sap_lod0": [],
+		"sap_lod1": [],
+		"shrubs": [],
+		"logs": [],
+		"branches": [],
+		"rocks": [],
+		"outcrops": [],
+		"mushrooms": [],
+	}
+	for child: Node in forest_root.get_children():
+		var cname: String = child.name
+		if cname.begins_with("HarvestableTrees_"):
+			for m: Node in child.get_children():
+				var mmi := m as MultiMeshInstance3D
+				if mmi == null:
+					continue
+				if mmi.name.ends_with("_lod0"):
+					(_forest_lod_groups["lod0"] as Array).append(mmi)
+				elif mmi.name.ends_with("_lod1"):
+					(_forest_lod_groups["lod1"] as Array).append(mmi)
+				elif mmi.name.ends_with("_lod2"):
+					(_forest_lod_groups["lod2"] as Array).append(mmi)
+				elif mmi.name.ends_with("_impostor"):
+					(_forest_lod_groups["impostor"] as Array).append(mmi)
+		elif cname.begins_with("Saplings_"):
+			for m: Node in child.get_children():
+				var mmi := m as MultiMeshInstance3D
+				if mmi == null:
+					continue
+				if mmi.name.ends_with("_lod0"):
+					(_forest_lod_groups["sap_lod0"] as Array).append(mmi)
+				elif mmi.name.ends_with("_lod1"):
+					(_forest_lod_groups["sap_lod1"] as Array).append(mmi)
+		elif cname == "Layer4_Shrubs":
+			_append_mmis(child, _forest_lod_groups["shrubs"] as Array)
+		elif cname == "Layer5_Logs":
+			_append_mmis(child, _forest_lod_groups["logs"] as Array)
+		elif cname == "Layer5_Branches":
+			_append_mmis(child, _forest_lod_groups["branches"] as Array)
+		elif cname == "Layer5_Rocks":
+			_append_mmis(child, _forest_lod_groups["rocks"] as Array)
+		elif cname == "Layer5_Outcrops":
+			_append_mmis(child, _forest_lod_groups["outcrops"] as Array)
+		elif cname == "Layer5_Mushrooms":
+			_append_mmis(child, _forest_lod_groups["mushrooms"] as Array)
+
+
+func _append_mmis(parent: Node, out: Array) -> void:
+	for c: Node in parent.get_children():
+		if c is MultiMeshInstance3D:
+			out.append(c)
+
+
+func _set_group_range(key: String, begin_d: float, end_d: float) -> void:
+	if not _forest_lod_groups.has(key):
+		return
+	var arr: Array = _forest_lod_groups[key]
+	var b_margin: float = 4.0 if begin_d > 0.0 else 0.0
+	for item in arr:
+		var mmi: MultiMeshInstance3D = item
+		if is_instance_valid(mmi):
+			mmi.visibility_range_begin = begin_d
+			mmi.visibility_range_begin_margin = b_margin
+			mmi.visibility_range_end = end_d
+			mmi.visibility_range_end_margin = 8.0 if end_d > 0.0 else 0.0
+
+
+func _set_group_shadow(key: String, mode: int) -> void:
+	if not _forest_lod_groups.has(key):
+		return
+	var arr: Array = _forest_lod_groups[key]
+	for item in arr:
+		var mmi: MultiMeshInstance3D = item
+		if is_instance_valid(mmi):
+			mmi.cast_shadow = mode
+
+
+func apply_graphics_settings() -> void:
+	GraphicsManager.apply_global_render_settings(get_viewport())
+
+	# 1. Shadows
+	var sh_q: int = GraphicsManager.get_setting("shadows")
+	if _sun_light != null:
+		match sh_q:
+			GraphicsManager.QUALITY_LOW:
+				_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				_sun_light.directional_shadow_max_distance = 55.0
+				_sun_light.shadow_blur = 0.6
+			GraphicsManager.QUALITY_MEDIUM:
+				_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				_sun_light.directional_shadow_max_distance = 85.0
+				_sun_light.shadow_blur = 1.0
+				_sun_light.directional_shadow_split_1 = 0.10
+				_sun_light.directional_shadow_split_2 = 0.25
+				_sun_light.directional_shadow_split_3 = 0.50
+			_:
+				_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+				_sun_light.directional_shadow_max_distance = 115.0
+				_sun_light.shadow_blur = 1.35
+				_sun_light.directional_shadow_split_1 = 0.09
+				_sun_light.directional_shadow_split_2 = 0.24
+				_sun_light.directional_shadow_split_3 = 0.50
+	var sh_on: int = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var sh_off: int = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_set_group_shadow("lod0", sh_on)
+	_set_group_shadow("lod1", sh_off if sh_q == GraphicsManager.QUALITY_LOW else sh_on)
+	_set_group_shadow("sap_lod0", sh_on if sh_q >= GraphicsManager.QUALITY_HIGH else sh_off)
+	_set_group_shadow("shrubs", sh_on if sh_q >= GraphicsManager.QUALITY_HIGH else sh_off)
+	_set_group_shadow("logs", sh_off if sh_q == GraphicsManager.QUALITY_LOW else sh_on)
+	_set_group_shadow("rocks", sh_on if sh_q >= GraphicsManager.QUALITY_HIGH else sh_off)
+	_set_group_shadow("outcrops", sh_off if sh_q == GraphicsManager.QUALITY_LOW else sh_on)
+
+	# 2. SSAO, SSIL, Post-FX & Atmospheric Perspective
+	if _world_env_res != null:
+		match GraphicsManager.get_setting("ssao"):
+			GraphicsManager.QUALITY_LOW:
+				_world_env_res.ssao_enabled = false
+			GraphicsManager.QUALITY_MEDIUM:
+				_world_env_res.ssao_enabled = true
+				_world_env_res.ssao_radius = 1.1
+				_world_env_res.ssao_intensity = 1.45
+				_world_env_res.ssao_detail = 0.35
+			_:
+				_world_env_res.ssao_enabled = true
+				_world_env_res.ssao_radius = 1.35
+				_world_env_res.ssao_intensity = 1.85
+				_world_env_res.ssao_detail = 0.55
+
+		match GraphicsManager.get_setting("ssil"):
+			GraphicsManager.QUALITY_LOW:
+				_world_env_res.ssil_enabled = false
+			GraphicsManager.QUALITY_MEDIUM:
+				_world_env_res.ssil_enabled = true
+				_world_env_res.ssil_radius = 3.2
+				_world_env_res.ssil_intensity = 0.40
+			_:
+				_world_env_res.ssil_enabled = true
+				_world_env_res.ssil_radius = 4.5
+				_world_env_res.ssil_intensity = 0.55
+
+		match GraphicsManager.get_setting("post_fx"):
+			GraphicsManager.QUALITY_LOW:
+				_world_env_res.glow_enabled = false
+				_world_env_res.fog_aerial_perspective = 0.0
+				_world_env_res.fog_sky_affect = 0.0
+			GraphicsManager.QUALITY_MEDIUM:
+				_world_env_res.glow_enabled = true
+				_world_env_res.glow_intensity = 0.18
+				_world_env_res.glow_bloom = 0.06
+				_world_env_res.fog_aerial_perspective = 0.18
+				_world_env_res.fog_sky_affect = 0.06
+			_:
+				_world_env_res.glow_enabled = true
+				_world_env_res.glow_intensity = 0.24
+				_world_env_res.glow_bloom = 0.10
+				_world_env_res.fog_aerial_perspective = 0.30
+				_world_env_res.fog_sky_affect = 0.12
+
+	# 3. Forest LOD & Draw Distances
+	match GraphicsManager.get_setting("forest_lod"):
+		GraphicsManager.QUALITY_LOW:
+			_set_group_range("lod0", 0.0, 16.0)
+			_set_group_range("lod1", 14.0, 40.0)
+			_set_group_range("lod2", 36.0, 85.0)
+			_set_group_range("impostor", 80.0, 420.0)
+			_set_group_range("sap_lod0", 0.0, 18.0)
+			_set_group_range("sap_lod1", 15.0, 45.0)
+			_set_group_range("shrubs", 0.0, 48.0)
+			_set_group_range("logs", 0.0, 48.0)
+			_set_group_range("branches", 0.0, 34.0)
+			_set_group_range("rocks", 0.0, 38.0)
+			_set_group_range("outcrops", 0.0, 95.0)
+			_set_group_range("mushrooms", 0.0, 22.0)
+		GraphicsManager.QUALITY_MEDIUM:
+			_set_group_range("lod0", 0.0, 22.0)
+			_set_group_range("lod1", 20.0, 54.0)
+			_set_group_range("lod2", 50.0, 115.0)
+			_set_group_range("impostor", 108.0, 560.0)
+			_set_group_range("sap_lod0", 0.0, 25.0)
+			_set_group_range("sap_lod1", 22.0, 68.0)
+			_set_group_range("shrubs", 0.0, 72.0)
+			_set_group_range("logs", 0.0, 70.0)
+			_set_group_range("branches", 0.0, 50.0)
+			_set_group_range("rocks", 0.0, 55.0)
+			_set_group_range("outcrops", 0.0, 130.0)
+			_set_group_range("mushrooms", 0.0, 32.0)
+		_:
+			_set_group_range("lod0", 0.0, 28.0)
+			_set_group_range("lod1", 24.0, 68.0)
+			_set_group_range("lod2", 62.0, 145.0)
+			_set_group_range("impostor", 138.0, 680.0)
+			_set_group_range("sap_lod0", 0.0, 32.0)
+			_set_group_range("sap_lod1", 28.0, 88.0)
+			_set_group_range("shrubs", 0.0, 95.0)
+			_set_group_range("logs", 0.0, 92.0)
+			_set_group_range("branches", 0.0, 68.0)
+			_set_group_range("rocks", 0.0, 72.0)
+			_set_group_range("outcrops", 0.0, 165.0)
+			_set_group_range("mushrooms", 0.0, 42.0)
+
+	# 4. Ground Clutter & Wind
+	var cl_q: int = GraphicsManager.get_setting("clutter")
+	var g_end: float = 112.0
+	var f_end: float = 136.0
+	var fl_end: float = 124.0
+	var flutter_v: float = 0.048
+	var g_wind: float = 0.22
+	var f_wind: float = 0.10
+	match cl_q:
+		GraphicsManager.QUALITY_LOW:
+			_clutter_density_mult = 0.35
+			g_end = 56.0
+			f_end = 68.0
+			fl_end = 62.0
+			flutter_v = 0.0
+			g_wind = 0.14
+			f_wind = 0.06
+		GraphicsManager.QUALITY_MEDIUM:
+			_clutter_density_mult = 0.65
+			g_end = 84.0
+			f_end = 102.0
+			fl_end = 92.0
+			flutter_v = 0.025
+			g_wind = 0.18
+			f_wind = 0.08
+		_:
+			_clutter_density_mult = 1.0
+	for mmi: MultiMeshInstance3D in _grass_chunks:
+		mmi.visibility_range_end = g_end
+	for mmi: MultiMeshInstance3D in _fern_chunks:
+		mmi.visibility_range_end = f_end
+	for mmi: MultiMeshInstance3D in _flower_chunks:
+		mmi.visibility_range_end = fl_end
+	if _grass_mat != null:
+		_grass_mat.set_shader_parameter("flutter_strength", flutter_v)
+		_grass_mat.set_shader_parameter("wind_strength", g_wind)
+	if _fern_mat != null:
+		_fern_mat.set_shader_parameter("flutter_strength", flutter_v * 0.85)
+		_fern_mat.set_shader_parameter("wind_strength", f_wind)
+	if _applied_clutter_quality != -1 and _applied_clutter_quality != cl_q:
+		var active_cam := get_viewport().get_camera_3d()
+		var center: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
+		force_refresh_clutter_around(center)
+	_applied_clutter_quality = cl_q
+
+	# 5. Water & Sky Shader Tiers
+	if _water_mat != null:
+		_water_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("water"))
+	if _sky_mat != null:
+		_sky_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("sky_clouds"))
+
+	# 6. Terrain3D Detail
+	if terrain != null and is_instance_valid(terrain):
+		var ter_q: int = GraphicsManager.get_setting("terrain")
+		terrain.cast_shadows = sh_off if ter_q == GraphicsManager.QUALITY_LOW else sh_on
+		if terrain.material != null:
+			terrain.material.macro_variation_enabled = ter_q >= GraphicsManager.QUALITY_MEDIUM
+			terrain.material.dual_scaling_enabled = ter_q >= GraphicsManager.QUALITY_HIGH
 
 
 func _collect_mesh_instances_recursive(n: Node, out: Array[MeshInstance3D]) -> void:

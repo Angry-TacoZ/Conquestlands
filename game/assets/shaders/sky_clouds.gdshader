@@ -11,11 +11,15 @@ uniform float cloud_speed = 0.009;
 uniform float cloud_coverage = 0.47;
 uniform float cloud_softness = 0.22;
 uniform float cirrus_amount = 0.34;
+uniform int quality_level = 2; // 0 = Low, 1 = Medium, 2 = High
 uniform sampler2D cloud_noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap;
 
 float sample_cumulus(vec2 uv) {
 	float n1 = texture(cloud_noise, uv).r;
+	if (quality_level <= 0) {
+		return smoothstep(cloud_coverage, cloud_coverage + cloud_softness, n1);
+	}
 	float n2 = texture(detail_noise, uv * 2.15 + vec2(0.17, -0.31)).r;
 	float d = n1 * 0.76 + n2 * 0.24;
 	return smoothstep(cloud_coverage, cloud_coverage + cloud_softness, d);
@@ -51,8 +55,8 @@ void sky() {
 		vec2 w_dir = normalize(wind_direction);
 		float horizon_fade = smoothstep(0.015, 0.22, dir.y);
 
-		// Layer 2: High wispy cirrus streaks drifting gently
-		if (!AT_CUBEMAP_PASS && cirrus_amount > 0.01) {
+		// Layer 2: High wispy cirrus streaks drifting gently (High only)
+		if (quality_level >= 2 && !AT_CUBEMAP_PASS && cirrus_amount > 0.01) {
 			vec2 c_uv = dir.xz / (dir.y + 0.16) * 0.22 - w_dir * TIME * (cloud_speed * 0.40);
 			c_uv *= vec2(1.0, 2.2);
 			float cir = texture(detail_noise, c_uv).r * 0.72 + texture(cloud_noise, c_uv * 0.65 + vec2(0.31, 0.19)).r * 0.28;
@@ -61,18 +65,22 @@ void sky() {
 			sky_col = mix(sky_col, cir_col, cir_mask * 0.58);
 		}
 
-		// Layer 1: Fluffy sunlit cumulus deck with directional sun self-shadowing
+		// Layer 1: Fluffy sunlit cumulus deck with tiered directional self-shadowing
 		vec2 uv = dir.xz / (dir.y + 0.15) * 0.16 - w_dir * TIME * cloud_speed;
 		float density = sample_cumulus(uv);
 		if (density > 0.001) {
-			float self_lit = 1.0;
-			if (!AT_CUBEMAP_PASS) {
+			float self_lit = 0.85;
+			if (!AT_CUBEMAP_PASS && quality_level >= 1) {
 				vec2 s_step = to_sun.xz * 0.018;
 				float occ1 = sample_cumulus(uv + s_step);
-				float occ2 = sample_cumulus(uv + s_step * 2.4);
-				self_lit = clamp(1.0 - (occ1 * 0.50 + occ2 * 0.36), 0.18, 1.0);
+				if (quality_level >= 2) {
+					float occ2 = sample_cumulus(uv + s_step * 2.4);
+					self_lit = clamp(1.0 - (occ1 * 0.50 + occ2 * 0.36), 0.18, 1.0);
+				} else {
+					self_lit = clamp(1.0 - occ1 * 0.62, 0.28, 1.0);
+				}
 			}
-			float silver = pow(sun_dot, 6.0) * (1.0 - density * 0.55) * 0.42;
+			float silver = (quality_level >= 1) ? pow(sun_dot, 6.0) * (1.0 - density * 0.55) * 0.42 : 0.0;
 			vec3 c_col = mix(cloud_shadow_color, cloud_lit_color, clamp(self_lit * 0.88 + 0.12, 0.0, 1.0));
 			c_col += sun_col * silver;
 			c_col = mix(sky_horizon_color, c_col, smoothstep(0.02, 0.26, dir.y));

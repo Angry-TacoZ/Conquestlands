@@ -21,6 +21,7 @@ GameConfig="*res://scripts/autoload/GameConfig.gd"
 TechTree="*res://scripts/autoload/TechTree.gd"
 NetworkManager="*res://scripts/autoload/NetworkManager.gd"
 AudioManager="*res://scripts/autoload/AudioManager.gd"
+GraphicsManager="*res://scripts/autoload/GraphicsManager.gd"
 
 [display]
 

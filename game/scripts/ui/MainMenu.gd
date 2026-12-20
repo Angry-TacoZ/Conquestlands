@@ -24,6 +24,10 @@ var _music_slider: HSlider
 var _music_pct_lbl: Label
 var _sfx_slider: HSlider
 var _sfx_pct_lbl: Label
+var _gfx_quick_opt: OptionButton
+var _graphics_modal: PanelContainer
+var _graphics_settings_panel: GraphicsSettingsPanel
+var _syncing_gfx: bool = false
 
 
 func _ready() -> void:
@@ -34,9 +38,17 @@ func _ready() -> void:
 	NetworkManager.connection_succeeded.connect(_on_conn_ok)
 	AudioManager.volumes_changed.connect(_on_audio_volumes_changed)
 	_on_audio_volumes_changed(AudioManager.sfx_volume, AudioManager.music_volume)
+	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(_sync_gfx_quick_opt):
+		GraphicsManager.settings_changed.connect(_sync_gfx_quick_opt)
+	_sync_gfx_quick_opt()
 	_refresh_lobby()
 	if not NetworkManager.autotest_mp:
 		AudioManager.play_music("menu_theme")
+
+
+func _exit_tree() -> void:
+	if GraphicsManager != null and GraphicsManager.settings_changed.is_connected(_sync_gfx_quick_opt):
+		GraphicsManager.settings_changed.disconnect(_sync_gfx_quick_opt)
 
 
 func _build_ui() -> void:
@@ -269,6 +281,89 @@ func _build_ui() -> void:
 	test_sfx_btn.pressed.connect(func(): AudioManager.play_sfx_2d("chop_wood", -2.0))
 	audio_row.add_child(test_sfx_btn)
 
+	var gfx_sep := VSeparator.new()
+	audio_row.add_child(gfx_sep)
+
+	var gfx_hdr := Label.new()
+	gfx_hdr.text = "GRAPHICS:"
+	gfx_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	audio_row.add_child(gfx_hdr)
+
+	_gfx_quick_opt = OptionButton.new()
+	_gfx_quick_opt.custom_minimum_size = Vector2(102, 28)
+	for lbl: String in GraphicsManager.PRESET_LABELS:
+		_gfx_quick_opt.add_item(lbl)
+	_gfx_quick_opt.item_selected.connect(func(idx: int):
+		if _syncing_gfx:
+			return
+		if idx >= GraphicsManager.QUALITY_LOW and idx <= GraphicsManager.QUALITY_HIGH:
+			AudioManager.play_sfx_2d("ui_click", -6.0)
+			GraphicsManager.apply_preset(idx)
+	)
+	audio_row.add_child(_gfx_quick_opt)
+
+	var gfx_more_btn := Button.new()
+	gfx_more_btn.text = "Graphics Options..."
+	gfx_more_btn.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		if _graphics_modal != null:
+			_graphics_modal.visible = true
+			if _graphics_settings_panel != null:
+				_graphics_settings_panel.sync_from_manager()
+	)
+	audio_row.add_child(gfx_more_btn)
+
+	# Graphics Options Modal Overlay
+	_graphics_modal = PanelContainer.new()
+	_graphics_modal.visible = false
+	_graphics_modal.set_anchors_preset(Control.PRESET_CENTER)
+	_graphics_modal.custom_minimum_size = Vector2(700, 400)
+	_graphics_modal.offset_left = -350
+	_graphics_modal.offset_right = 350
+	_graphics_modal.offset_top = -200
+	_graphics_modal.offset_bottom = 200
+	var gsb := StyleBoxFlat.new()
+	gsb.bg_color = Color(0.10, 0.11, 0.14, 0.98)
+	gsb.border_color = Color(0.75, 0.58, 0.28, 1.0)
+	gsb.set_border_width_all(2)
+	gsb.set_corner_radius_all(8)
+	gsb.set_content_margin_all(18)
+	_graphics_modal.add_theme_stylebox_override("panel", gsb)
+	add_child(_graphics_modal)
+
+	var g_vb := VBoxContainer.new()
+	g_vb.add_theme_constant_override("separation", 12)
+	_graphics_modal.add_child(g_vb)
+
+	var g_hdr_row := HBoxContainer.new()
+	g_vb.add_child(g_hdr_row)
+	var g_title := Label.new()
+	g_title.text = "GRAPHICS SETTINGS"
+	g_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	g_title.add_theme_font_size_override("font_size", 20)
+	g_title.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	g_hdr_row.add_child(g_title)
+	var g_close_top := Button.new()
+	g_close_top.text = "Close"
+	g_close_top.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		_graphics_modal.visible = false
+	)
+	g_hdr_row.add_child(g_close_top)
+
+	_graphics_settings_panel = GraphicsSettingsPanel.new()
+	_graphics_settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	g_vb.add_child(_graphics_settings_panel)
+
+	var g_close_btn := Button.new()
+	g_close_btn.text = "Done"
+	g_close_btn.custom_minimum_size = Vector2(0, 36)
+	g_close_btn.pressed.connect(func():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		_graphics_modal.visible = false
+	)
+	g_vb.add_child(g_close_btn)
+
 	# Bottom Rules / Controls footer
 	var footer := PanelContainer.new()
 	root_vbox.add_child(footer)
@@ -398,6 +493,14 @@ func _on_audio_volumes_changed(sfx_vol: float, mus_vol: float) -> void:
 		_music_slider.set_value_no_signal(mus_vol)
 	if _music_pct_lbl:
 		_music_pct_lbl.text = "%d%%" % int(round(mus_vol * 100.0))
+
+
+func _sync_gfx_quick_opt() -> void:
+	if _gfx_quick_opt == null or GraphicsManager == null:
+		return
+	_syncing_gfx = true
+	_gfx_quick_opt.selected = GraphicsManager.get_overall_preset()
+	_syncing_gfx = false
 
 
 func _refresh_lobby() -> void:
