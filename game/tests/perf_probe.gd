@@ -5,6 +5,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var gc = root.get_node("GameConfig")
+	gc.automated_test_mode = true
 	var nm = root.get_node("NetworkManager")
 	nm.start_solo_test("Perf", gc.TEAM_RED, {}, false)
 	var world = (load("res://scenes/world.tscn") as PackedScene).instantiate()

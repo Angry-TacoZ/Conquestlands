@@ -91,6 +91,26 @@ const STARTING_INVENTORY := {
 
 const STARTING_TECH_POINTS: int = 2
 
+var automated_test_mode: bool = false
+
+
+func _ready() -> void:
+	var all_args: Array[String] = []
+	for a: String in OS.get_cmdline_args():
+		all_args.append(a)
+	for a: String in OS.get_cmdline_user_args():
+		all_args.append(a)
+	if DisplayServer.get_name() == "headless" or all_args.has("--no-capture") or all_args.has("--background-test"):
+		automated_test_mode = true
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func set_mouse_mode_safe(mode: int) -> void:
+	if automated_test_mode and mode == Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	Input.mouse_mode = mode
+
 
 static func create_empty_inventory() -> Dictionary:
 	return STARTING_INVENTORY.duplicate(true)

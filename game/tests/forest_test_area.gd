@@ -18,6 +18,7 @@ var _env: Environment = null
 
 
 func _ready() -> void:
+	PerfTestUtil.configure_background_test_window()
 	call_deferred("_run_test")
 
 

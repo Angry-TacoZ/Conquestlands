@@ -6,6 +6,7 @@ var _prefix: String = "before"
 
 
 func _ready() -> void:
+	PerfTestUtil.configure_background_test_window()
 	var all_args: Array[String] = []
 	for a in OS.get_cmdline_args():
 		all_args.append(a)

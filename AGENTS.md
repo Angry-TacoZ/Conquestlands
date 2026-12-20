@@ -31,12 +31,21 @@ python tools/generate_sfx.py
 # 3. Import Godot project resources
 & "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --import
 
-# 4. Run headless gameplay unit tests
+# 4. Run gameplay unit tests completely headless (zero desktop windows)
 & "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game res://tests/test_runner.tscn
 
-# 5. Run 2-process ENet multiplayer loopback verification
+# 4b. Run CPU/streaming probe headless
+& "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf_probe.gd
+
+# 4c. Run GPU-rendered captures/benchmarks off-screen without stealing mouse/focus/audio
+powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 res://tests/capture_graphics_tiers.tscn
+powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 res://tests/capture_shots.tscn -- --prefix tmp_shot
+powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 res://tests/forest_test_area.tscn
+
+# 5. Run 2-process ENet multiplayer loopback verification (headless)
 powershell -ExecutionPolicy Bypass -File tools/test_multiplayer_loopback.ps1
 
-# 6. Export standalone Windows EXE
+# 6. Export standalone Windows EXE & smoke-boot off-screen
 powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1
+powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 -Executable "$PWD\build\windows\Conquestlands.exe" --quit-after 5
 ```

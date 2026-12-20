@@ -1,10 +1,13 @@
 extends Node
 
+const PerfTestUtil = preload("res://tests/PerfTestUtil.gd")
+
 var _failures: Array[String] = []
 var _passed: int = 0
 
 
 func _ready() -> void:
+	PerfTestUtil.configure_background_test_window()
 	call_deferred("_run_all")
 
 
@@ -924,6 +927,12 @@ func _test_graphics_settings() -> void:
 	get_tree().root.add_child(world)
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+	# Verify background test mode blocks mouse capture even after World spawns
+	_assert_true(GameConfig.automated_test_mode, "GameConfig.automated_test_mode is enabled in test suite")
+	GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
+	_assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE, "set_mouse_mode_safe blocks MOUSE_MODE_CAPTURED in test mode")
+	_assert_eq(Input.mouse_mode, Input.MOUSE_MODE_VISIBLE, "World spawn keeps mouse mode visible during tests")
 
 	# Verify HUD Graphics modal wiring
 	_assert_true(world.hud != null and world.hud._graphics_panel != null and world.hud._graphics_settings_panel != null, "HUD exposes in-game Graphics Settings modal and panel")

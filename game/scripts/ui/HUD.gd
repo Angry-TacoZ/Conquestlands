@@ -138,7 +138,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				if _graphics_panel:
 					_graphics_panel.visible = false
 				_pause_panel.visible = false
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+				GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
 			else:
 				_sync_pause_audio_sliders()
 				_sync_pause_gfx_opt()
@@ -157,7 +157,7 @@ func _toggle_modal(target: PanelContainer) -> void:
 		_graphics_panel.visible = false
 	_pause_panel.visible = false
 	target.visible = not was_open
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED
+	GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED)
 
 
 func _build_hud() -> void:
@@ -741,7 +741,7 @@ func _build_hud() -> void:
 	resume_btn.custom_minimum_size = Vector2(0, 38)
 	resume_btn.pressed.connect(func():
 		_pause_panel.visible = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
 	)
 	pause_vb.add_child(resume_btn)
 	var quit_menu_btn := Button.new()
@@ -827,7 +827,7 @@ func _make_modal(title_txt: String, modal_size: Vector2) -> PanelContainer:
 	close_btn.text = "Close [Esc]"
 	close_btn.pressed.connect(func():
 		p.visible = false
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
 	)
 	hdr.add_child(close_btn)
 	return p

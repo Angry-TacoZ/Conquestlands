@@ -117,8 +117,9 @@ func _ready() -> void:
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
 		hud.bind_world(self)
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		AudioManager.play_music("explore_theme")
+		GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
+		if not GameConfig.automated_test_mode:
+			AudioManager.play_music("explore_theme")
 
 
 func _exit_tree() -> void:

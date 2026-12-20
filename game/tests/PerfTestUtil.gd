@@ -5,6 +5,18 @@ extends RefCounted
 ## modifying gameplay defaults in project.godot or GraphicsManager.gd.
 
 
+static func configure_background_test_window() -> void:
+	var ml := Engine.get_main_loop() as SceneTree
+	if ml != null and ml.root != null:
+		var gc := ml.root.get_node_or_null("GameConfig")
+		if gc != null:
+			gc.set("automated_test_mode", true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_NO_FOCUS, true)
+		DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_MOUSE_PASSTHROUGH, true)
+
+
 static func uncap_framerate(tag: String) -> void:
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)

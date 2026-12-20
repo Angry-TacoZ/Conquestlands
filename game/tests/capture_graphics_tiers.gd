@@ -4,6 +4,7 @@ const PerfTestUtil = preload("res://tests/PerfTestUtil.gd")
 
 
 func _ready() -> void:
+	PerfTestUtil.configure_background_test_window()
 	call_deferred("_run")
 
 

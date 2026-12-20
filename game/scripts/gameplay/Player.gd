@@ -293,7 +293,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			request_interact.rpc_id(1)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
 			return
 		_perform_primary_action()
 
