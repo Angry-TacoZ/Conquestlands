@@ -204,9 +204,9 @@ func _build_environment_and_terrain() -> void:
 	water_mesh.material_override = w_mat
 	add_child(water_mesh)
 
-	# Two symmetric timber plank bridges crossing the river forks onto Central Citadel Island
-	_build_citadel_bridge("CitadelBridge_West", -57.0, -31.0, 0.0)
-	_build_citadel_bridge("CitadelBridge_East", 31.0, 57.0, 0.0)
+	# Two symmetric arched timber bridges crossing the 360-degree river moat onto Central Citadel Island
+	_build_citadel_bridge("CitadelBridge_West", -69.0, -27.0, 0.0)
+	_build_citadel_bridge("CitadelBridge_East", 27.0, 69.0, 0.0)
 
 	# Invisible 1 km x 1 km arena perimeter collision walls
 	var edge: float = GameConfig.ARENA_HALF_EXTENT
@@ -423,7 +423,7 @@ func _build_citadel_bridge(bridge_name: String, x_start: float, x_end: float, z_
 	var y0: float = maxf(get_terrain_height(x_start, z_center), GameConfig.WATER_LEVEL + 1.2)
 	var y1: float = maxf(get_terrain_height(x_end, z_center), GameConfig.WATER_LEVEL + 1.2)
 	var width: float = 5.4
-	var segs: int = 8
+	var segs: int = 12
 	var span_x: float = x_end - x_start
 	var seg_len: float = absf(span_x) / float(segs)
 
@@ -432,8 +432,8 @@ func _build_citadel_bridge(bridge_name: String, x_start: float, x_end: float, z_
 		var t1: float = float(i + 1) / float(segs)
 		var tm: float = (t0 + t1) * 0.5
 		var xm: float = lerpf(x_start, x_end, tm)
-		var ym0: float = lerpf(y0, y1, t0) + sin(t0 * PI) * 0.95 + 0.12
-		var ym1: float = lerpf(y0, y1, t1) + sin(t1 * PI) * 0.95 + 0.12
+		var ym0: float = lerpf(y0, y1, t0) + sin(t0 * PI) * 1.15 + 0.14
+		var ym1: float = lerpf(y0, y1, t1) + sin(t1 * PI) * 1.15 + 0.14
 		var ym: float = (ym0 + ym1) * 0.5
 		var slope_rad: float = atan2(ym1 - ym0, span_x / float(segs))
 
@@ -454,30 +454,31 @@ func _build_citadel_bridge(bridge_name: String, x_start: float, x_end: float, z_
 		deck_col.rotation.z = slope_rad
 		bridge_root.add_child(deck_col)
 
-		# Support pilings into riverbed + side railing posts
+		# Support pilings into riverbed + side railing posts (matching exact deck arch height)
 		if i % 2 == 0 or i == segs - 1:
 			for sz in [-width * 0.46, width * 0.46]:
 				var post := MeshInstance3D.new()
 				var p_cyl := CylinderMesh.new()
-				p_cyl.top_radius = 0.16
-				p_cyl.bottom_radius = 0.20
-				p_cyl.height = ym + 3.8
+				var post_top_y: float = ym + 1.05
+				var post_bot_y: float = -2.8
+				p_cyl.top_radius = 0.14
+				p_cyl.bottom_radius = 0.18
+				p_cyl.height = post_top_y - post_bot_y
 				post.mesh = p_cyl
-				post.position = Vector3(xm, (ym + 1.0 - 2.8) * 0.5, z_center + sz)
+				post.position = Vector3(xm, (post_top_y + post_bot_y) * 0.5, z_center + sz)
 				post.material_override = post_mat
 				bridge_root.add_child(post)
 
-	# Continuous timber handrails along both sides of the bridge
-	for sz in [-width * 0.46, width * 0.46]:
-		var rail_mid_x: float = (x_start + x_end) * 0.5
-		var rail_mid_y: float = (y0 + y1) * 0.5 + 1.55
-		var rail := MeshInstance3D.new()
-		var r_box := BoxMesh.new()
-		r_box.size = Vector3(absf(span_x) + 0.4, 0.16, 0.16)
-		rail.mesh = r_box
-		rail.position = Vector3(rail_mid_x, rail_mid_y, z_center + sz)
-		rail.material_override = post_mat
-		bridge_root.add_child(rail)
+		# Segmented timber handrails following the exact slope and arch of the deck
+		for sz in [-width * 0.46, width * 0.46]:
+			var rail := MeshInstance3D.new()
+			var r_box := BoxMesh.new()
+			r_box.size = Vector3(seg_len + 0.30, 0.14, 0.14)
+			rail.mesh = r_box
+			rail.position = Vector3(xm, ym + 0.96, z_center + sz)
+			rail.rotation.z = slope_rad
+			rail.material_override = post_mat
+			bridge_root.add_child(rail)
 
 
 func _extract_first_mesh(glb_path: String) -> Mesh:
@@ -994,7 +995,7 @@ func _spawn_animals() -> void:
 
 
 func _spawn_ground_pickups() -> void:
-	# 36 symmetric West/East pairs = 72 fallen sticks & loose stones (grounded on terrain, clear of river)
+	# Guaranteed symmetric West/East pairs outside camps, on Citadel Island, and around outer nodes
 	var half_pickups: Array[Array] = [
 		# Right outside Spawn Camps (+-400, 0) so players can craft Stone Axe & Pickaxe right away
 		["stick", Vector3(-389.0, 0.0, -5.5)],
@@ -1009,6 +1010,9 @@ func _spawn_ground_pickups() -> void:
 		["stone", Vector3(-382.0, 0.0, 7.2)],
 		["stone", Vector3(-374.0, 0.0, 5.8)],
 		["stone", Vector3(-374.0, 0.0, -5.8)],
+		# Central Citadel Island (mirrored -> 2 sticks + 2 stones on the island)
+		["stick", Vector3(-18.0, 0.0, -11.0)],
+		["stone", Vector3(-17.0, 0.0, 13.0)],
 		# West Outpost & mid-trail approaches
 		["stick", Vector3(-335.0, 0.0, -18.0)],
 		["stick", Vector3(-335.0, 0.0, 14.0)],
@@ -1017,10 +1021,8 @@ func _spawn_ground_pickups() -> void:
 		["stick", Vector3(-210.0, 0.0, -12.0)],
 		["stick", Vector3(-164.0, 0.0, -22.0)],
 		["stick", Vector3(-120.0, 0.0, -14.0)],
-		["stick", Vector3(-78.0, 0.0, -8.5)],
-		["stick", Vector3(-70.0, 0.0, 7.5)],
-		["stick", Vector3(-68.0, 0.0, -14.0)],
-		["stick", Vector3(-64.0, 0.0, 11.0)],
+		["stick", Vector3(-82.0, 0.0, -10.0)],
+		["stick", Vector3(-78.0, 0.0, 12.0)],
 		["stick", Vector3(-22.0, 0.0, -198.0)],
 		["stone", Vector3(-342.0, 0.0, -10.0)],
 		["stone", Vector3(-318.0, 0.0, 8.0)],
@@ -1028,14 +1030,12 @@ func _spawn_ground_pickups() -> void:
 		["stone", Vector3(-206.0, 0.0, -34.0)],
 		["stone", Vector3(-172.0, 0.0, 12.0)],
 		["stone", Vector3(-126.0, 0.0, 8.0)],
-		["stone", Vector3(-84.0, 0.0, -6.5)],
-		["stone", Vector3(-72.0, 0.0, 6.2)],
-		["stone", Vector3(-66.0, 0.0, 3.0)],
-		["stone", Vector3(-64.0, 0.0, -5.0)],
-		["stone", Vector3(-16.0, 0.0, -18.0)],
+		["stone", Vector3(-88.0, 0.0, -6.5)],
+		["stone", Vector3(-79.0, 0.0, 6.2)],
 		["stone", Vector3(-30.0, 0.0, -220.0)],
 	]
 
+	var placed_2d: Array[Vector2] = []
 	var idx: int = 0
 	for item in half_pickups:
 		var kind: String = item[0]
@@ -1051,6 +1051,59 @@ func _spawn_ground_pickups() -> void:
 			_pickups_root.add_child(gp)
 			gp.setup(uid, kind, Vector3(raw_pos.x, h, raw_pos.z), float(idx) * 0.9)
 			ground_pickups[uid] = gp
+			placed_2d.append(Vector2(raw_pos.x, raw_pos.z))
+
+	# Procedural, strictly point-symmetric scatter of sticks & stones across the entire 1 km x 1 km valley
+	var pick_rng := RandomNumberGenerator.new()
+	pick_rng.seed = 51823
+	var pairs_target: int = 115
+	var pairs_placed: int = 0
+	var attempts: int = 0
+	while pairs_placed < pairs_target and attempts < 8000:
+		attempts += 1
+		var px: float = pick_rng.randf_range(-476.0, -4.0)
+		var pz: float = pick_rng.randf_range(-476.0, 476.0)
+		var h_w: float = get_terrain_height(px, pz)
+		var h_e: float = get_terrain_height(-px, -pz)
+		if h_w < GameConfig.WATER_LEVEL + 0.85 or h_e < GameConfig.WATER_LEVEL + 0.85:
+			continue
+		var p_w := Vector2(px, pz)
+		var p_e := Vector2(-px, -pz)
+		if p_w.distance_to(p_e) < 16.0:
+			continue
+		if p_w.distance_to(Vector2(-GameConfig.CAMP_X, 0.0)) < 10.0 or p_w.distance_to(Vector2(GameConfig.CAMP_X, 0.0)) < 10.0:
+			continue
+		var blocked: bool = false
+		for def in GameConfig.NODE_DEFINITIONS:
+			var np: Vector3 = def["pos"]
+			var np2 := Vector2(np.x, np.z)
+			if p_w.distance_to(np2) < 5.0 or p_e.distance_to(np2) < 5.0:
+				blocked = true
+				break
+		if blocked:
+			continue
+		for existing in placed_2d:
+			if p_w.distance_to(existing) < 16.0 or p_e.distance_to(existing) < 16.0:
+				blocked = true
+				break
+		if blocked:
+			continue
+
+		# Balanced ~50/50 split with slight biome bias (stones higher/near banks, sticks in meadows/woodlands)
+		var river_d: float = TerrainMath.get_river_signed_distance(px, pz)
+		var stone_prob: float = 0.62 if (h_w > 12.5 or river_d < 28.0) else 0.42
+		var kind_s: String = "stone" if pick_rng.randf() < stone_prob else "stick"
+		var yaw_w: float = pick_rng.randf_range(0.0, TAU)
+		for entry in [[Vector3(px, h_w, pz), yaw_w], [Vector3(-px, h_e, -pz), yaw_w + PI]]:
+			idx += 1
+			var uid := "pick_%03d" % idx
+			var gp: GroundPickup = PICKUP_SCENE.instantiate()
+			_pickups_root.add_child(gp)
+			gp.setup(uid, kind_s, entry[0], float(entry[1]))
+			ground_pickups[uid] = gp
+			var ep: Vector3 = entry[0]
+			placed_2d.append(Vector2(ep.x, ep.z))
+		pairs_placed += 1
 
 
 func _spawn_players() -> void:

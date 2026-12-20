@@ -33,15 +33,15 @@ func _capture() -> void:
 
 	var p1: Player = world.players.get(1)
 	var p2: Player = world.players.get(2)
-	var fp_x: float = -68.0
-	var fp_z: float = 16.0
+	var fp_x: float = -76.0
+	var fp_z: float = 18.0
 	var fp_y: float = world.get_terrain_height(fp_x, fp_z)
 	if p1:
 		p1.global_position = Vector3(fp_x, fp_y + 0.15, fp_z)
-		p1.look_at(Vector3(-26.0, 2.8, 0.0), Vector3.UP)
+		p1.look_at(Vector3(-24.0, 3.2, 0.0), Vector3.UP)
 		p1.rotation.x = 0.0
 		p1.rotation.z = 0.0
-		p1._camera.rotation.x = -0.05
+		p1._camera.rotation.x = -0.04
 	if p2:
 		var p2_x: float = -18.0
 		var p2_z: float = 4.0
@@ -64,13 +64,13 @@ func _capture() -> void:
 	fp_img.save_png(fp_path)
 	print("[CAPTURE] Saved ", fp_path)
 
-	# Elevated panoramic overview showing the meandering river, Citadel Island, bridges, rolling hills & 1 km² forest
+	# Elevated panoramic overview showing the complete 360° Citadel Island moat, West & East bridges, rolling hills & 1 km² forest
 	var ov_cam := Camera3D.new()
 	ov_cam.fov = 60.0
 	ov_cam.far = 1400.0
 	world.add_child(ov_cam)
-	ov_cam.global_position = Vector3(-150.0, 82.0, 160.0)
-	ov_cam.look_at(Vector3(0.0, 4.0, 0.0), Vector3.UP)
+	ov_cam.global_position = Vector3(-125.0, 98.0, 135.0)
+	ov_cam.look_at(Vector3(0.0, 3.0, 0.0), Vector3.UP)
 	ov_cam.current = true
 	world.force_refresh_clutter_around(Vector3(-12.0, 3.6, 12.0))
 
@@ -95,9 +95,9 @@ func _capture() -> void:
 		elif an.species == "bear" and bear_inst == null:
 			bear_inst = an
 
-	# Stage wildlife on an open sunlit western meadow slope overlooking the meandering river & Citadel Island
-	var w_cx: float = -64.0
-	var w_cz: float = 22.0
+	# Stage wildlife on an open sunlit western meadow slope outside the 360° Citadel moat
+	var w_cx: float = -78.0
+	var w_cz: float = 26.0
 	var sight_mid := Vector2(w_cx, w_cz + 3.6)
 	for uid in world.resource_nodes:
 		var rn: ResourceNode = world.resource_nodes[uid]

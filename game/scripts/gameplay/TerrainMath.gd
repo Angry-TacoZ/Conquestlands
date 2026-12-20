@@ -2,16 +2,19 @@ extends RefCounted
 class_name TerrainMath
 
 ## Deterministic, strictly point-symmetric (eval(x, z) == eval(-x, -z)) 1 km x 1 km valley heightmap,
-## meandering forest river (forking cleanly around Central Citadel Island), dirt trails, and plateaus.
+## meandering forest river forming a full 360-degree moat around Central Citadel Island, dirt trails, and plateaus.
 
 const WATER_LEVEL: float = 0.0
+const ISLAND_RING_RADIUS: float = 48.0
 const RIVER_HALF_WIDTH: float = 11.5
 const RIVER_BANK_WIDTH: float = 18.0
 const TRAIL_HALF_WIDTH: float = 4.6
 
 const PLATEAUS := [
 	# [x, z, target_height, flat_radius, blend_radius]
-	[0.0, 0.0, 3.6, 18.0, 28.0],        # Central Citadel River Island
+	[0.0, 0.0, 3.6, 36.0, 50.0],        # Central Citadel River Island (flat past inner bank -> zero crater rim)
+	[-71.0, 0.0, 3.2, 8.0, 18.0],       # West Bridge Landing Pad
+	[71.0, 0.0, 3.2, 8.0, 18.0],        # East Bridge Landing Pad
 	[-400.0, 0.0, 10.5, 22.0, 44.0],    # Crimson Base Camp
 	[400.0, 0.0, 10.5, 22.0, 44.0],     # Cobalt Base Camp
 	[-230.0, -25.0, 11.5, 18.0, 38.0],  # West Outpost
@@ -22,13 +25,14 @@ const PLATEAUS := [
 
 const TRAIL_SEGMENTS := [
 	[Vector2(-400.0, 0.0), Vector2(-230.0, -25.0)],
-	[Vector2(-230.0, -25.0), Vector2(-58.0, 0.0)],
-	[Vector2(-58.0, 0.0), Vector2(0.0, 0.0)],
-	[Vector2(0.0, 0.0), Vector2(58.0, 0.0)],
-	[Vector2(58.0, 0.0), Vector2(230.0, 25.0)],
+	[Vector2(-230.0, -25.0), Vector2(-69.0, 0.0)],
+	[Vector2(-27.0, 0.0), Vector2(27.0, 0.0)],
+	[Vector2(69.0, 0.0), Vector2(230.0, 25.0)],
 	[Vector2(230.0, 25.0), Vector2(400.0, 0.0)],
-	[Vector2(0.0, 0.0), Vector2(-25.0, -245.0)],
-	[Vector2(0.0, 0.0), Vector2(25.0, 245.0)],
+	[Vector2(-74.0, 0.0), Vector2(-58.0, 115.0)],
+	[Vector2(-58.0, 115.0), Vector2(25.0, 245.0)],
+	[Vector2(74.0, 0.0), Vector2(58.0, -115.0)],
+	[Vector2(58.0, -115.0), Vector2(-25.0, -245.0)],
 ]
 
 
@@ -47,26 +51,23 @@ static func _dist_to_segment(p: Vector2, a: Vector2, b: Vector2) -> float:
 
 
 static func get_river_center_x(z: float) -> float:
-	# Odd function -> cx(-z) == -cx(z), guaranteeing exact point symmetry of the meandering valley river
-	return 155.0 * sin(z * 0.0072) + 46.0 * sin(z * 0.0185)
+	# Odd function -> cx(-z) == -cx(z), straightening cleanly into x=0 around the Central Citadel Island basin
+	var meander_env: float = _smoothstep(65.0, 175.0, absf(z))
+	return (155.0 * sin(z * 0.0072) + 46.0 * sin(z * 0.0185)) * meander_env
 
 
 static func get_river_signed_distance(x: float, z: float) -> float:
-	var cx: float = get_river_center_x(z)
-	var main_d: float = absf(x - cx)
+	# Complete 360-degree circular river moat around Central Citadel Island
+	var r: float = sqrt(x * x + z * z)
+	var ring_d: float = absf(r - ISLAND_RING_RADIUS)
 
-	# Smoothly fork symmetrically around Central Citadel Island (|z| < 96m -> passes through (+-44, 0))
-	var az: float = absf(z)
-	if az < 96.0:
-		var fork_env: float = 1.0 - _smoothstep(24.0, 92.0, az)
-		var island_offset: float = 44.0 * fork_env
-		var d_west: float = absf(x - (cx - island_offset))
-		var d_east: float = absf(x - (cx + island_offset))
-		var fork_d: float = minf(d_west, d_east)
-		# Keep the island fork channels active near z=0 and smoothly merge back into main_d
-		var blend: float = _smoothstep(0.0, 28.0, 96.0 - az)
-		return lerpf(main_d, fork_d, blend)
-	return main_d
+	# North & South river stems joining the circular moat cleanly at (0, -ISLAND_RING_RADIUS) and (0, +ISLAND_RING_RADIUS)
+	var main_stem_d: float
+	if absf(z) >= ISLAND_RING_RADIUS:
+		main_stem_d = absf(x - get_river_center_x(z))
+	else:
+		main_stem_d = Vector2(x, ISLAND_RING_RADIUS - absf(z)).length()
+	return minf(ring_d, main_stem_d)
 
 
 static func get_trail_distance(x: float, z: float) -> float:
@@ -102,26 +103,22 @@ static func get_height(x: float, z: float) -> float:
 			var w: float = 1.0 - _smoothstep(flat_r, blend_r, d)
 			h = lerpf(h, float(pl[2]), w)
 
-	# Smooth Citadel Island mask so there is zero vertical seam around (0, 0)
+	# Two-stage gentle grassy river valley + deep continuous 360-degree river channel
 	var citadel_r: float = sqrt(x * x + z * z)
-	var island_w: float = 1.0 - _smoothstep(18.0, 32.0, citadel_r)
-
-	# Two-stage gentle grassy river valley + smooth channel carve
 	var river_d: float = get_river_signed_distance(x, z)
-	var trail_d: float = get_trail_distance(x, z)
-	# Stage A: wide gentle grassy valley sloping down from rolling hills over 18..95m
-	var valley_w: float = (1.0 - _smoothstep(18.0, 95.0, river_d)) * (1.0 - island_w)
+	# Stage A: wide gentle grassy valley sloping down from rolling hills over 17.5..92m
+	var valley_w: float = 1.0 - _smoothstep(17.5, 92.0, river_d)
 	h = lerpf(h, minf(h, 2.8 + 0.025 * river_d), valley_w * 0.85)
-	# Stage B: smooth river channel carving down from grassy bank to riverbed (-2.2m, or -0.55m at fords)
-	var channel_w: float = (1.0 - _smoothstep(6.0, 18.0, river_d)) * (1.0 - island_w)
-	var bed_h: float = -0.55 if (trail_d < 8.5 and absf(z) > 22.0) else -2.2
-	h = lerpf(h, bed_h, channel_w)
+	# Stage B: deep continuous river channel around island & main valley (smooth grassy bank)
+	var channel_w: float = 1.0 - _smoothstep(9.0, 18.5, river_d)
+	h = lerpf(h, -2.4, channel_w)
 
-	# Smoothly blend elevated Central Citadel Island back in over the island mask
-	h = lerpf(h, 3.6, island_w)
+	# Lock the flat inner island cap cleanly at 3.6m (shoreline descends smoothly outside r=26m)
+	var cap_w: float = 1.0 - _smoothstep(26.0, 30.0, citadel_r)
+	h = lerpf(h, 3.6, cap_w)
 
 	# Ensure non-river dry meadow stays >= +1.8m so Water plane at y=0.0 never pokes through meadows
-	if river_d >= 18.0 and citadel_r >= 32.0:
+	if river_d >= 18.5 and citadel_r >= 30.0:
 		h = maxf(h, 1.8)
 
 	# Frame the 1 km x 1 km arena with scenic surrounding alpine mountain ridges

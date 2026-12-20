@@ -195,8 +195,8 @@ func _draw() -> void:
 		draw_line(Vector2(w * frac, 0.0), Vector2(w * frac, h), grid_col, 1.0)
 		draw_line(Vector2(0.0, h * frac), Vector2(w, h * frac), grid_col, 1.0)
 
-	# Two Citadel timber bridges spanning river forks
-	for b_span: Array in [[-57.0, -31.0], [31.0, 57.0]]:
+	# Two Citadel timber bridges spanning the 360-degree river moat (West & East only)
+	for b_span: Array in [[-69.0, -27.0], [27.0, 69.0]]:
 		var p0: Vector2 = world_to_map(float(b_span[0]), 0.0)
 		var p1: Vector2 = world_to_map(float(b_span[1]), 0.0)
 		draw_line(p0, p1, Color(0.16, 0.10, 0.05, 0.95), 7.0)

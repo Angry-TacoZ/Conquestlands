@@ -15,7 +15,17 @@ func _init() -> void:
 
 func _bake() -> void:
 	await process_frame
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MAP_DIR))
+	var map_abs_dir: String = ProjectSettings.globalize_path(MAP_DIR)
+	DirAccess.make_dir_recursive_absolute(map_abs_dir)
+	var old_dir := DirAccess.open(map_abs_dir)
+	if old_dir != null:
+		old_dir.list_dir_begin()
+		var fname: String = old_dir.get_next()
+		while fname != "":
+			if not old_dir.current_is_dir() and fname.ends_with(".res"):
+				old_dir.remove(fname)
+			fname = old_dir.get_next()
+		old_dir.list_dir_end()
 
 	print("=== BAKING 1KM x 1KM TERRAIN3D MAP ===")
 	var t0: int = Time.get_ticks_usec()
@@ -83,10 +93,10 @@ func _bake() -> void:
 			var over_id: int = 0
 			var blend_f: float = 0.0
 
-			if h < 1.8 or river_d < 16.5:
+			if h < 1.5 or river_d < 15.5:
 				over_id = 2 # Riverbed/bank pebble
-				var bank_w: float = clampf((16.5 - river_d) / 5.5, 0.0, 1.0)
-				var low_w: float = clampf((2.2 - h) / 1.8, 0.0, 1.0)
+				var bank_w: float = clampf((15.5 - river_d) / 5.0, 0.0, 1.0)
+				var low_w: float = clampf((2.0 - h) / 1.6, 0.0, 1.0)
 				blend_f = maxf(bank_w, low_w)
 			elif trail_d < 5.2 and h > 0.6:
 				over_id = 1 # Dirt trail
@@ -107,10 +117,10 @@ func _bake() -> void:
 		min_h, max_h, water_pixels, trail_pixels, rock_pixels
 	])
 
-	# 3. Import into Terrain3D (region_size=512, vertex_spacing=1.25 -> 2x2 = 4 regions) and save to disk
+	# 3. Import into Terrain3D (region_size=256, vertex_spacing=1.25 -> 4x4 = 16 regions matching World.gd) and save to disk
 	var terrain := Terrain3D.new()
 	terrain.name = "Terrain3D"
-	terrain.region_size = 512
+	terrain.region_size = 256
 	terrain.vertex_spacing = VERTEX_SPACING
 	terrain.assets = assets
 	root.add_child(terrain)
@@ -123,11 +133,15 @@ func _bake() -> void:
 	terrain.data.save_directory(MAP_DIR)
 
 	var test_h: float = terrain.data.get_height(Vector3(0.0, 0.0, 0.0))
-	var test_riv: float = terrain.data.get_height(Vector3(-44.0, 0.0, 0.0))
+	var test_w: float = terrain.data.get_height(Vector3(-48.0, 0.0, 0.0))
+	var test_e: float = terrain.data.get_height(Vector3(48.0, 0.0, 0.0))
+	var test_n: float = terrain.data.get_height(Vector3(0.0, 0.0, -48.0))
+	var test_s: float = terrain.data.get_height(Vector3(0.0, 0.0, 48.0))
+	var test_ne: float = terrain.data.get_height(Vector3(34.0, 0.0, -34.0))
 	var test_camp: float = terrain.data.get_height(Vector3(-400.0, 0.0, 0.0))
 	var elapsed_ms: float = (Time.get_ticks_usec() - t0) / 1000.0
-	print("[OK] Saved Terrain3D regions to %s in %.1fms | citadel_h=%.2fm river_west_h=%.2fm camp_h=%.2fm" % [
-		MAP_DIR, elapsed_ms, test_h, test_riv, test_camp
+	print("[OK] Saved Terrain3D regions to %s in %.1fms | citadel=%.2f W=%.2f E=%.2f N=%.2f S=%.2f NE=%.2f camp=%.2f" % [
+		MAP_DIR, elapsed_ms, test_h, test_w, test_e, test_n, test_s, test_ne, test_camp
 	])
 
 	terrain.queue_free()

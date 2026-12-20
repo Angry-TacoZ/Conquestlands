@@ -51,6 +51,7 @@ func _build_visuals() -> void:
 		if packed:
 			var inst := packed.instantiate()
 			inst.scale = Vector3(1.25, 1.25, 1.25)
+			_apply_mesh_cull_distance(inst, 75.0, 12.0)
 			_mesh_holder.add_child(inst)
 
 	if not _collider:
@@ -111,3 +112,11 @@ func _update_visuals() -> void:
 		_collider.disabled = collected
 	if _label:
 		_label.visible = not collected
+
+
+func _apply_mesh_cull_distance(node: Node, end_dist: float, margin: float) -> void:
+	if node is MeshInstance3D:
+		node.visibility_range_end = end_dist
+		node.visibility_range_end_margin = margin
+	for c in node.get_children():
+		_apply_mesh_cull_distance(c, end_dist, margin)

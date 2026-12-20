@@ -210,15 +210,69 @@ func _test_survival_tools_and_pickups() -> void:
 		_assert_eq(String(p1.axe_tier_id), "stone_axe", "Crafting stone_axe equips Stone Axe on host")
 		_assert_true(p1.unlocked_techs.has("stone_tools"), "stone_tools remains unlocked after crafting Stone Axe")
 
-	_assert_true(world.ground_pickups.size() >= 48, "World spawns >= 48 ground stick/stone pickups")
+	_assert_true(world.ground_pickups.size() >= 220, "World spawns >= 220 ground stick/stone pickups across full map (actual=%d)" % world.ground_pickups.size())
+	var stick_count: int = 0
+	var stone_count: int = 0
+	var submerged_pickups: int = 0
+	var quad_counts: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
+	var quad_sticks: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
+	var quad_stones: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
+	for gp_uid_all in world.ground_pickups:
+		var gp_all: Node = world.ground_pickups[gp_uid_all]
+		if gp_all.pickup_kind == "stick":
+			stick_count += 1
+		else:
+			stone_count += 1
+		var gpx: float = gp_all.global_position.x
+		var gpz: float = gp_all.global_position.z
+		if world.get_terrain_height(gpx, gpz) < GameConfig.WATER_LEVEL + 0.45:
+			submerged_pickups += 1
+		var qkey: String = ""
+		if gpx < -100.0 and gpz < -100.0:
+			qkey = "NW"
+		elif gpx > 100.0 and gpz < -100.0:
+			qkey = "NE"
+		elif gpx < -100.0 and gpz > 100.0:
+			qkey = "SW"
+		elif gpx > 100.0 and gpz > 100.0:
+			qkey = "SE"
+		if qkey != "":
+			quad_counts[qkey] = int(quad_counts[qkey]) + 1
+			if gp_all.pickup_kind == "stick":
+				quad_sticks[qkey] = int(quad_sticks[qkey]) + 1
+			else:
+				quad_stones[qkey] = int(quad_stones[qkey]) + 1
+	_assert_true(stick_count >= 90 and stone_count >= 90, "Balanced world-wide pickups (sticks=%d, stones=%d)" % [stick_count, stone_count])
+	_assert_eq(submerged_pickups, 0, "Zero ground pickups spawn submerged in river water")
+	for qk: String in ["NW", "NE", "SW", "SE"]:
+		_assert_true(int(quad_counts[qk]) >= 10, "Quadrant %s has >= 10 scattered pickups (actual=%d)" % [qk, int(quad_counts[qk])])
+		_assert_true(int(quad_sticks[qk]) >= 1 and int(quad_stones[qk]) >= 1, "Quadrant %s contains both sticks (%d) and stones (%d)" % [qk, int(quad_sticks[qk]), int(quad_stones[qk])])
+
 	_assert_eq(GameConfig.ARENA_HALF_EXTENT, 500.0, "1 km x 1 km map uses ARENA_HALF_EXTENT == 500.0")
 	_assert_true(world.terrain != null and world.terrain.collision_mode == 3, "Terrain3D loaded with FULL_GAME collision")
 	_assert_true(world.find_child("RiverWater", true, false) != null, "RiverWater mesh spawned")
 	_assert_true(world.find_child("CitadelBridge_West", true, false) != null and world.find_child("CitadelBridge_East", true, false) != null, "Both Citadel timber bridges spawned")
+
+	# 360-degree Central Citadel Island moat check
+	for dry_pt: Vector2 in [Vector2(0, 0), Vector2(-14, 0), Vector2(14, 0), Vector2(0, -14), Vector2(0, 14)]:
+		var dh: float = world.get_terrain_height(dry_pt.x, dry_pt.y)
+		_assert_true(dh >= 3.0, "Central Citadel island dry at (%.0f, %.0f): h=%.2fm" % [dry_pt.x, dry_pt.y, dh])
+	for moat_pt: Vector2 in [
+		Vector2(0, -48), Vector2(0, 48), Vector2(-48, 0), Vector2(48, 0),
+		Vector2(-34, -34), Vector2(34, -34), Vector2(-34, 34), Vector2(34, 34),
+	]:
+		var mh: float = world.get_terrain_height(moat_pt.x, moat_pt.y)
+		_assert_true(mh < GameConfig.WATER_LEVEL - 1.0, "Island moat submerged at (%.0f, %.0f): h=%.2fm" % [moat_pt.x, moat_pt.y, mh])
+	var w_br_l: float = world.get_terrain_height(-69.0, 0.0)
+	var w_br_r: float = world.get_terrain_height(-27.0, 0.0)
+	var e_br_l: float = world.get_terrain_height(27.0, 0.0)
+	var e_br_r: float = world.get_terrain_height(69.0, 0.0)
+	_assert_true(absf(w_br_l - 3.2) <= 0.6 and absf(w_br_r - 3.6) <= 0.6 and absf(e_br_l - 3.6) <= 0.6 and absf(e_br_r - 3.2) <= 0.6, "West & East bridge abutments sit flush on level banks with no berm (W:%.2f/%.2f E:%.2f/%.2f)" % [w_br_l, w_br_r, e_br_l, e_br_r])
+
 	var min_th: float = 9999.0
 	var max_th: float = -9999.0
 	var sym_ok: bool = true
-	for sample_pt: Vector2 in [Vector2(0, 0), Vector2(-44, 0), Vector2(-150, 80), Vector2(-230, -25), Vector2(-25, -245), Vector2(-400, 0)]:
+	for sample_pt: Vector2 in [Vector2(0, 0), Vector2(-48, 0), Vector2(-150, 80), Vector2(-230, -25), Vector2(-25, -245), Vector2(-400, 0)]:
 		var h1: float = world.get_terrain_height(sample_pt.x, sample_pt.y)
 		var h2: float = world.get_terrain_height(-sample_pt.x, -sample_pt.y)
 		min_th = minf(min_th, minf(h1, h2))
