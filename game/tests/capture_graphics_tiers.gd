@@ -104,6 +104,30 @@ func _run() -> void:
 			float(mf["buf_mb"]),
 		])
 
+	# Close-up ground/road-edge shot on High preset (meadow grass, wildflowers & dirt trail seam)
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
+	var edge_x: float = -82.0
+	var edge_z: float = 82.0
+	# Walk north/south from (-82, 82) to land right on the trail edge (dist ~= 3.6m from centerline)
+	var best_z: float = edge_z
+	var best_err: float = 999.0
+	for dz in range(-28, 29):
+		var tz: float = edge_z + float(dz) * 0.5
+		var err: float = absf(TerrainMath.get_trail_distance(edge_x, tz) - 3.6)
+		if err < best_err:
+			best_err = err
+			best_z = tz
+	var c_y: float = world.get_terrain_height(edge_x, best_z) + 1.65
+	cam.fov = 58.0
+	cam.global_position = Vector3(edge_x, c_y, best_z)
+	cam.look_at(Vector3(edge_x + 2.35, world.get_terrain_height(edge_x + 2.35, best_z), best_z), Vector3.UP)
+	world.force_refresh_clutter_around(Vector3(edge_x, c_y, best_z))
+	for _w in range(20):
+		await get_tree().process_frame
+	var c_img := get_viewport().get_texture().get_image()
+	c_img.save_png(out_dir.path_join("gfx_closeup_high.png"))
+	print("[GFX_CLOSEUP] Saved gfx_closeup_high.png at (%.1f, %.1f, %.1f) trail_d=%.2f" % [edge_x, c_y, best_z, TerrainMath.get_trail_distance(edge_x, best_z)])
+
 	# Restore High preset and Vista camera pose for clean Graphics Settings modal screenshot
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
 	cam.fov = 62.0

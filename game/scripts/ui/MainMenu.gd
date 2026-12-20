@@ -317,11 +317,11 @@ func _build_ui() -> void:
 	_graphics_modal = PanelContainer.new()
 	_graphics_modal.visible = false
 	_graphics_modal.set_anchors_preset(Control.PRESET_CENTER)
-	_graphics_modal.custom_minimum_size = Vector2(700, 400)
-	_graphics_modal.offset_left = -350
-	_graphics_modal.offset_right = 350
-	_graphics_modal.offset_top = -200
-	_graphics_modal.offset_bottom = 200
+	_graphics_modal.custom_minimum_size = Vector2(740, 485)
+	_graphics_modal.offset_left = -370
+	_graphics_modal.offset_right = 370
+	_graphics_modal.offset_top = -242
+	_graphics_modal.offset_bottom = 243
 	var gsb := StyleBoxFlat.new()
 	gsb.bg_color = Color(0.10, 0.11, 0.14, 0.98)
 	gsb.border_color = Color(0.75, 0.58, 0.28, 1.0)

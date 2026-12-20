@@ -879,9 +879,11 @@ func _test_tactical_map() -> void:
 func _test_graphics_settings() -> void:
 	# Save original user settings so tests never permanently overwrite player preferences
 	var orig_settings: Dictionary = GraphicsManager.settings.duplicate(true)
+	var orig_res: String = GraphicsManager.resolution_id
+	var orig_dm: int = GraphicsManager.display_mode
 
 	# 1. Registry, defaults, clamping, preset, custom, persistence
-	_assert_eq(GraphicsManager.TECHNIQUES.size(), 10, "GraphicsManager defines all 10 graphical techniques")
+	_assert_eq(GraphicsManager.TECHNIQUES.size(), 12, "GraphicsManager defines all 12 graphical techniques")
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
 	_assert_eq(GraphicsManager.get_overall_preset(), GraphicsManager.QUALITY_HIGH, "apply_preset(HIGH) sets overall preset to High")
 
@@ -896,16 +898,33 @@ func _test_graphics_settings() -> void:
 	_assert_eq(GraphicsManager.get_setting("water"), GraphicsManager.QUALITY_HIGH, "set_setting clamps upper bound to High (2)")
 	_assert_eq(GraphicsManager.get_overall_preset(), GraphicsManager.PRESET_CUSTOM, "Mixing technique levels yields PRESET_CUSTOM (3)")
 
+	# Resolution & Display Mode registry + preset independence + persistence
+	_assert_eq(GraphicsManager.RESOLUTIONS.size(), 5, "GraphicsManager defines 5 display resolutions (720p -> 4K)")
+	_assert_eq(GraphicsManager.DISPLAY_MODE_LABELS.size(), 3, "GraphicsManager defines 3 display modes (Windowed/Borderless/Fullscreen)")
+	GraphicsManager.set_resolution("2560x1440", true)
+	GraphicsManager.set_display_mode(GraphicsManager.DISPLAY_MODE_BORDERLESS, true)
+	GraphicsManager.apply_preset(GraphicsManager.QUALITY_LOW, true)
+	_assert_eq(GraphicsManager.resolution_id, "2560x1440", "apply_preset preserves chosen resolution")
+	_assert_eq(GraphicsManager.display_mode, GraphicsManager.DISPLAY_MODE_BORDERLESS, "apply_preset preserves chosen display mode")
+
 	# Persistence round-trip
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_MEDIUM, true)
 	GraphicsManager.set_setting("shadows", GraphicsManager.QUALITY_HIGH, true)
 	GraphicsManager.set_setting("clutter", GraphicsManager.QUALITY_LOW, true)
+	GraphicsManager.set_setting("wind", GraphicsManager.QUALITY_HIGH, true)
+	GraphicsManager.set_setting("textures", GraphicsManager.QUALITY_LOW, true)
+	GraphicsManager.set_resolution("1920x1080", true)
+	GraphicsManager.set_display_mode(GraphicsManager.DISPLAY_MODE_FULLSCREEN, true)
 	GraphicsManager.load_settings()
 	_assert_eq(GraphicsManager.get_setting("shadows"), GraphicsManager.QUALITY_HIGH, "Saved shadows=High reloads from graphics_settings.cfg")
 	_assert_eq(GraphicsManager.get_setting("clutter"), GraphicsManager.QUALITY_LOW, "Saved clutter=Low reloads from graphics_settings.cfg")
+	_assert_eq(GraphicsManager.get_setting("wind"), GraphicsManager.QUALITY_HIGH, "Saved wind=High reloads from graphics_settings.cfg")
+	_assert_eq(GraphicsManager.get_setting("textures"), GraphicsManager.QUALITY_LOW, "Saved textures=Low reloads from graphics_settings.cfg")
 	_assert_eq(GraphicsManager.get_setting("water"), GraphicsManager.QUALITY_MEDIUM, "Saved water=Medium reloads from graphics_settings.cfg")
+	_assert_eq(GraphicsManager.resolution_id, "1920x1080", "Saved resolution=1920x1080 reloads from graphics_settings.cfg")
+	_assert_eq(GraphicsManager.display_mode, GraphicsManager.DISPLAY_MODE_FULLSCREEN, "Saved display_mode=Fullscreen reloads from graphics_settings.cfg")
 
-	# 2. MainMenu exposes graphics modal & all 10 technique controls
+	# 2. MainMenu exposes graphics modal, display controls & all 12 technique controls
 	var menu_scene := load("res://scenes/main_menu.tscn") as PackedScene
 	var menu: Control = menu_scene.instantiate()
 	get_tree().root.add_child(menu)
@@ -914,7 +933,8 @@ func _test_graphics_settings() -> void:
 	var m_gfx_panel: GraphicsSettingsPanel = menu.get("_graphics_settings_panel")
 	_assert_true(m_gfx_modal != null and m_gfx_panel != null, "MainMenu exposes Graphics modal and GraphicsSettingsPanel")
 	if m_gfx_panel != null:
-		_assert_eq(m_gfx_panel.technique_opts.size(), 10, "MainMenu GraphicsSettingsPanel renders all 10 technique dropdowns")
+		_assert_eq(m_gfx_panel.technique_opts.size(), 12, "MainMenu GraphicsSettingsPanel renders all 12 technique dropdowns")
+		_assert_true(m_gfx_panel.resolution_opt != null and m_gfx_panel.display_mode_opt != null, "MainMenu GraphicsSettingsPanel exposes Resolution and Display Mode controls")
 	menu.queue_free()
 	await get_tree().process_frame
 
@@ -936,16 +956,26 @@ func _test_graphics_settings() -> void:
 
 	# Verify HUD Graphics modal wiring
 	_assert_true(world.hud != null and world.hud._graphics_panel != null and world.hud._graphics_settings_panel != null, "HUD exposes in-game Graphics Settings modal and panel")
-	_assert_eq(world.hud._graphics_settings_panel.technique_opts.size(), 10, "HUD GraphicsSettingsPanel exposes all 10 technique controls")
+	_assert_eq(world.hud._graphics_settings_panel.technique_opts.size(), 12, "HUD GraphicsSettingsPanel exposes all 12 technique controls")
 	world.hud._graphics_panel.visible = true
 	_assert_true(world.hud.is_modal_open(), "is_modal_open returns true while Graphics Settings modal is open")
 	world.hud._graphics_panel.visible = false
 	_assert_true(not world.hud.is_modal_open(), "is_modal_open returns false after closing Graphics Settings modal")
 
+	# Move player to open meadow near (-82, 82) for deterministic close-up clutter check
+	var test_pos := Vector3(-82.0, world.get_terrain_height(-82.0, 82.0) + 1.5, 82.0)
+	if world.local_player != null:
+		world.local_player.global_position = test_pos
+	var test_chunk := Vector2i(int(floor(test_pos.x / World.CLUTTER_CHUNK_SIZE)), int(floor(test_pos.z / World.CLUTTER_CHUNK_SIZE)))
+
 	# Low tier assertions
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_LOW, false)
+	world.force_refresh_clutter_around(test_pos)
 	await get_tree().process_frame
 	var low_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
+	var low_chunks: int = world._chunk_slot_by_coord.size()
+	var low_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	var low_center_grass: int = world._grass_chunks[low_center_slot].multimesh.instance_count if low_center_slot >= 0 else 0
 	var vp: Viewport = world.get_viewport()
 	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Low shadows uses 2 splits")
 	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 55.0) < 0.1, "Low shadows caps distance at 55m")
@@ -954,37 +984,60 @@ func _test_graphics_settings() -> void:
 	_assert_true(not world._world_env_res.glow_enabled, "Low Post-FX disables glow")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_DISABLED, "Low AA disables MSAA")
 	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_DISABLED, "Low AA disables FXAA")
+	_assert_true(vp.texture_mipmap_bias > 1.5 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_DISABLED, "Low textures applies mip bias and disables anisotropy")
 	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 0, "Low water sets shader quality_level=0")
 	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 0, "Low sky sets shader quality_level=0")
-	_assert_true(not world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled, "Low terrain disables macro variation & dual scaling")
+	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 0, "Low clutter sets foliage shader quality_level=0")
+	_assert_true(float(world._grass_mat.get_shader_parameter("wind_strength")) == 0.0, "Low wind disables grass wind sway")
+	_assert_true(not world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled and not world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale) < 0.01, "Low terrain disables macro, dual scaling, AO & displacement")
 	var lod0_arr: Array = world._forest_lod_groups.get("lod0", [])
 	_assert_true(lod0_arr.size() > 0 and absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 16.0) < 0.1, "Low forest_lod sets LOD0 end to 16m")
 
+	# Verify independent Wind setting does NOT alter clutter radius or quality_level
+	GraphicsManager.set_setting("wind", GraphicsManager.QUALITY_HIGH, false)
+	_assert_true(float(world._grass_mat.get_shader_parameter("wind_strength")) > 0.2, "Independent wind=High enables grass sway while clutter stays Low")
+	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 0, "Independent wind change keeps clutter shader quality_level=0")
+	_assert_eq(world._clutter_active_radius, 2, "Independent wind change keeps clutter active radius=2")
+
 	# Medium tier assertions
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_MEDIUM, false)
+	world.force_refresh_clutter_around(test_pos)
 	await get_tree().process_frame
 	var med_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
+	var med_chunks: int = world._chunk_slot_by_coord.size()
+	var med_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	var med_center_grass: int = world._grass_chunks[med_center_slot].multimesh.instance_count if med_center_slot >= 0 else 0
 	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "Medium shadows uses 4 splits")
 	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 85.0) < 0.1, "Medium shadows sets distance to 85m")
 	_assert_true(world._world_env_res.ssao_enabled and world._world_env_res.ssil_enabled and world._world_env_res.glow_enabled, "Medium enables SSAO, SSIL, and glow")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_DISABLED, "Medium AA disables MSAA")
 	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_FXAA, "Medium AA enables FXAA")
+	_assert_true(vp.texture_mipmap_bias > 0.5 and vp.texture_mipmap_bias < 1.2 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_4X, "Medium textures applies 1024-tier mip bias and 4x anisotropy")
 	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 1, "Medium water sets shader quality_level=1")
 	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 1, "Medium sky sets shader quality_level=1")
-	_assert_true(world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled, "Medium terrain enables macro variation without dual scaling")
+	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 1, "Medium clutter sets foliage shader quality_level=1")
+	_assert_true(world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled and world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale) < 0.01, "Medium terrain enables macro & AO without dual scaling or displacement")
 	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 22.0) < 0.1, "Medium forest_lod sets LOD0 end to 22m")
 
 	# High tier assertions
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
+	world.force_refresh_clutter_around(test_pos)
 	await get_tree().process_frame
 	var high_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
+	var high_chunks: int = world._chunk_slot_by_coord.size()
+	var high_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	var high_center_grass: int = world._grass_chunks[high_center_slot].multimesh.instance_count if high_center_slot >= 0 else 0
 	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 115.0) < 0.1, "High shadows sets distance to 115m")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_2X, "High AA enables 2x MSAA")
+	_assert_true(absf(vp.texture_mipmap_bias) < 0.01 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_16X, "High textures uses full 2K mip bias 0.0 and 16x anisotropy")
 	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 2, "High water sets shader quality_level=2")
 	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 2, "High sky sets shader quality_level=2")
-	_assert_true(world.terrain.material.macro_variation_enabled and world.terrain.material.dual_scaling_enabled, "High terrain enables macro variation & dual scaling")
+	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 2, "High clutter sets foliage shader quality_level=2")
+	_assert_true(world.terrain.material.macro_variation_enabled and world.terrain.material.dual_scaling_enabled and world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale - 1.0) < 0.05, "High terrain enables macro, dual scaling, AO & 3D displacement")
 	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 28.0) < 0.1, "High forest_lod sets LOD0 end to 28m")
-	_assert_true(low_grass < med_grass and med_grass < high_grass, "Clutter density scales Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])
+	_assert_true(low_center_grass > 0 and low_center_grass == med_center_grass and med_center_grass == high_center_grass, "Close-up center chunk grass density is identical across Low/Med/High (%d == %d == %d)" % [low_center_grass, med_center_grass, high_center_grass])
+	_assert_true(low_chunks == 25 and med_chunks == 49 and high_chunks == 81, "Clutter active chunks scale by draw distance (25 / 49 / 81, actual=%d/%d/%d)" % [low_chunks, med_chunks, high_chunks])
+	_assert_true(low_grass < med_grass and med_grass < high_grass, "Total streamed grass scales by distance Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])
 
 	world.queue_free()
 	await get_tree().process_frame
@@ -992,6 +1045,8 @@ func _test_graphics_settings() -> void:
 
 	# Restore original saved settings cleanly
 	GraphicsManager.settings = orig_settings.duplicate(true)
+	GraphicsManager.resolution_id = orig_res
+	GraphicsManager.display_mode = orig_dm
 	GraphicsManager.apply_global_render_settings()
 	GraphicsManager.save_settings()
 	GraphicsManager.settings_changed.emit()

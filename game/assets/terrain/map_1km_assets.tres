@@ -15,7 +15,12 @@
 name = "MeadowGrass"
 albedo_texture = ExtResource("1_6q01i")
 normal_texture = ExtResource("2_lxjoj")
-uv_scale = 0.08
+normal_depth = 1.35
+ao_strength = 0.65
+ao_light_affect = 0.3
+displacement_scale = 0.08
+displacement_offset = -0.35
+uv_scale = 0.34
 detiling_rotation = 0.75
 detiling_shift = 0.65
 
@@ -24,16 +29,26 @@ name = "DirtTrail"
 id = 1
 albedo_texture = ExtResource("3_bglpk")
 normal_texture = ExtResource("4_ypojt")
-uv_scale = 0.15
-detiling_rotation = 0.3
-detiling_shift = 0.3
+normal_depth = 1.55
+ao_strength = 0.78
+ao_light_affect = 0.35
+displacement_scale = 0.1
+displacement_offset = -0.4
+uv_scale = 0.38
+detiling_rotation = 0.35
+detiling_shift = 0.35
 
 [sub_resource type="Terrain3DTextureAsset" id="Terrain3DTextureAsset_ie783"]
 name = "RiverPebble"
 id = 2
 albedo_texture = ExtResource("5_rixvn")
 normal_texture = ExtResource("6_72dx2")
-uv_scale = 0.18
+normal_depth = 1.65
+ao_strength = 0.8
+ao_light_affect = 0.35
+displacement_scale = 0.12
+displacement_offset = -0.45
+uv_scale = 0.42
 detiling_rotation = 0.4
 detiling_shift = 0.4
 
@@ -42,7 +57,12 @@ name = "AlpineRock"
 id = 3
 albedo_texture = ExtResource("7_iuwba")
 normal_texture = ExtResource("8_uiyjw")
-uv_scale = 0.09
+normal_depth = 1.6
+ao_strength = 0.75
+ao_light_affect = 0.35
+displacement_scale = 0.14
+displacement_offset = -0.5
+uv_scale = 0.24
 detiling_rotation = 0.65
 detiling_shift = 0.65
 
@@ -51,7 +71,12 @@ name = "ForestFloor"
 id = 4
 albedo_texture = ExtResource("9_1qi4l")
 normal_texture = ExtResource("10_2bbpd")
-uv_scale = 0.36
+normal_depth = 1.45
+ao_strength = 0.72
+ao_light_affect = 0.3
+displacement_scale = 0.09
+displacement_offset = -0.35
+uv_scale = 0.42
 detiling_rotation = 0.65
 detiling_shift = 0.55
 

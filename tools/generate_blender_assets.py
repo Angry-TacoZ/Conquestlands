@@ -119,7 +119,8 @@ def create_mesh_part(
     obj.location = location
     obj.rotation_euler = rotation
     obj.data.materials.append(mat)
-    smart_uv_object(obj)
+    if len(obj.data.uv_layers) == 0:
+        smart_uv_object(obj)
     return obj
 
 
@@ -287,19 +288,76 @@ def bm_recurve_bow(half_h: float = 0.54) -> bmesh.types.BMesh:
     return bm
 
 
-def bm_curved_blade(w: float = 0.075, h: float = 0.36, curve_y: float = 0.06) -> bmesh.types.BMesh:
-    """Curved tapered grass blade standing vertically (+Z)."""
+def bm_curved_blade(
+    w: float = 0.055,
+    h: float = 0.36,
+    curve_y: float = 0.06,
+    segs: int = 5,
+    swell: bool = False,
+) -> bmesh.types.BMesh:
+    """Smooth-shaded V-creased tapered curved blade (+Z) with explicit UV layer (u=0/0.5/1, v=t)."""
     bm = bmesh.new()
-    segs = 4
+    uv_layer = bm.loops.layers.uv.new("UVMap")
     rows = []
     for i in range(segs + 1):
         t = i / segs
         z = t * h
         y = (t * t) * curve_y
-        hw = w * 0.5 * (1.0 - t * 0.92)
-        rows.append([bm.verts.new((-hw, y, z)), bm.verts.new((hw, y, z))])
+        if swell:
+            # Fern frond silhouette: narrow stem base, fuller mid-frond, sharp tapered tip
+            prof = math.sin(min(1.0, t * 0.92 + 0.08) * math.pi) * (1.0 - t * 0.35) + (1.0 - t) * 0.14
+            hw = w * 0.5 * max(0.06, prof)
+        else:
+            hw = w * 0.5 * (1.0 - (t ** 1.25) * 0.94)
+        crease = hw * 0.38
+        v_l = bm.verts.new((-hw, y, z))
+        v_m = bm.verts.new((0.0, y - crease, z))
+        v_r = bm.verts.new((hw, y, z))
+        rows.append((t, v_l, v_m, v_r))
     for i in range(segs):
-        bm.faces.new([rows[i][0], rows[i][1], rows[i + 1][1], rows[i + 1][0]])
+        t0, l0, m0, r0 = rows[i]
+        t1, l1, m1, r1 = rows[i + 1]
+        f_left = bm.faces.new([l0, m0, m1, l1])
+        f_left.smooth = True
+        for loop, uv in zip(f_left.loops, [(0.0, t0), (0.5, t0), (0.5, t1), (0.0, t1)]):
+            loop[uv_layer].uv = uv
+        f_right = bm.faces.new([m0, r0, r1, m1])
+        f_right.smooth = True
+        for loop, uv in zip(f_right.loops, [(0.5, t0), (1.0, t0), (1.0, t1), (0.5, t1)]):
+            loop[uv_layer].uv = uv
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def bm_cupped_blossom(petal_radius: float = 0.068, petals: int = 5) -> bmesh.types.BMesh:
+    """Delicate cupped 5-petal wildflower blossom facing +Z (replaces flat hexagonal icosphere)."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    for i in range(petals):
+        ang = (i / petals) * math.tau
+        ca, sa = math.cos(ang), math.sin(ang)
+        px, py = -sa, ca
+        r_in = petal_radius * 0.22
+        r_mid = petal_radius * 0.62
+        r_out = petal_radius * 1.02
+        pw_mid = petal_radius * 0.34
+        pw_out = petal_radius * 0.14
+        z_in = 0.004
+        z_mid = petal_radius * 0.20
+        z_out = petal_radius * 0.30
+        v0 = bm.verts.new((ca * r_in, sa * r_in, z_in))
+        v1 = bm.verts.new((ca * r_mid + px * pw_mid, sa * r_mid + py * pw_mid, z_mid))
+        v2 = bm.verts.new((ca * r_out + px * pw_out, sa * r_out + py * pw_out, z_out))
+        v3 = bm.verts.new((ca * r_out - px * pw_out, sa * r_out - py * pw_out, z_out))
+        v4 = bm.verts.new((ca * r_mid - px * pw_mid, sa * r_mid - py * pw_mid, z_mid))
+        f1 = bm.faces.new([v0, v1, v2, v4])
+        f1.smooth = True
+        for loop, uv in zip(f1.loops, [(0.5, 0.0), (0.0, 0.6), (0.2, 1.0), (1.0, 0.6)]):
+            loop[uv_layer].uv = uv
+        f2 = bm.faces.new([v4, v2, v3])
+        f2.smooth = True
+        for loop, uv in zip(f2.loops, [(1.0, 0.6), (0.2, 1.0), (0.8, 1.0)]):
+            loop[uv_layer].uv = uv
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     return bm
 
@@ -839,60 +897,80 @@ def build_smelter(mats: dict) -> bpy.types.Object:
 
 
 def build_clutter_grass_tuft(mats: dict) -> bpy.types.Object:
-    """Lush 14-blade curved meadow grass clump spanning ~0.58m across."""
+    """Lush 20-blade slender V-creased meadow grass clump spanning ~0.62m across."""
     import random
     rng = random.Random(4242)
     parts = []
-    # Inner tall blades
+    # Inner tall slender blades
+    for i in range(7):
+        ang = (i / 7.0) * math.tau + rng.uniform(-0.22, 0.22)
+        dist = rng.uniform(0.02, 0.10)
+        x, y = math.cos(ang) * dist, math.sin(ang) * dist
+        h = rng.uniform(0.32, 0.52)
+        w = rng.uniform(0.044, 0.068)
+        tilt = rng.uniform(0.10, 0.24)
+        parts.append(create_mesh_part(f"blade_in_{i}", bm_curved_blade(w, h, rng.uniform(0.09, 0.17), segs=5), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
+    # Mid fuller ring
     for i in range(6):
-        ang = (i / 6.0) * math.tau + rng.uniform(-0.2, 0.2)
-        dist = rng.uniform(0.02, 0.11)
+        ang = (i / 6.0) * math.tau + 0.31 + rng.uniform(-0.20, 0.20)
+        dist = rng.uniform(0.08, 0.17)
         x, y = math.cos(ang) * dist, math.sin(ang) * dist
-        h = rng.uniform(0.36, 0.52)
-        w = rng.uniform(0.085, 0.12)
-        tilt = rng.uniform(0.14, 0.30)
-        parts.append(create_mesh_part(f"blade_in_{i}", bm_curved_blade(w, h, rng.uniform(0.10, 0.18)), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
-    # Outer arching blades for wide lush silhouette
-    for i in range(8):
-        ang = (i / 8.0) * math.tau + 0.25 + rng.uniform(-0.18, 0.18)
-        dist = rng.uniform(0.12, 0.25)
+        h = rng.uniform(0.24, 0.42)
+        w = rng.uniform(0.046, 0.072)
+        tilt = rng.uniform(0.22, 0.38)
+        parts.append(create_mesh_part(f"blade_mid_{i}", bm_curved_blade(w, h, rng.uniform(0.12, 0.22), segs=5), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
+    # Outer arching blades for wide natural clump silhouette
+    for i in range(7):
+        ang = (i / 7.0) * math.tau + 0.52 + rng.uniform(-0.20, 0.20)
+        dist = rng.uniform(0.14, 0.26)
         x, y = math.cos(ang) * dist, math.sin(ang) * dist
-        h = rng.uniform(0.22, 0.40)
-        w = rng.uniform(0.08, 0.115)
-        tilt = rng.uniform(0.28, 0.52)
-        parts.append(create_mesh_part(f"blade_out_{i}", bm_curved_blade(w, h, rng.uniform(0.14, 0.24)), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
+        h = rng.uniform(0.18, 0.34)
+        w = rng.uniform(0.042, 0.064)
+        tilt = rng.uniform(0.34, 0.56)
+        parts.append(create_mesh_part(f"blade_out_{i}", bm_curved_blade(w, h, rng.uniform(0.14, 0.24), segs=5), mats["clutter_grass"], (x, y, 0.0), (tilt, 0.0, ang)))
     return join_parts(parts, "clutter_grass_tuft", origin_at_z0=True)
 
 
 def build_clutter_fern(mats: dict) -> bpy.types.Object:
-    """Lush 7-frond woodland fern rosette."""
+    """Lush 9-frond sculpted woodland fern rosette with V-creased arching fronds."""
     parts = []
-    for i in range(7):
-        ang = (i / 7.0) * math.tau + 0.12 * (i % 2)
-        h = 0.52 if i % 2 == 0 else 0.42
-        tilt = 0.88 if i % 2 == 0 else 0.68
-        parts.append(create_mesh_part(f"frond_{i}", bm_curved_blade(0.26, h, 0.26), mats["foliage_oak"], (0.0, 0.0, 0.02), (tilt, 0.0, ang)))
+    for i in range(9):
+        ang = (i / 9.0) * math.tau + 0.14 * (i % 2)
+        h = 0.54 if i % 3 == 0 else (0.44 if i % 3 == 1 else 0.36)
+        w = 0.24 if i % 3 == 0 else 0.20
+        tilt = 0.90 if i % 3 == 0 else (0.70 if i % 3 == 1 else 0.54)
+        parts.append(create_mesh_part(f"frond_{i}", bm_curved_blade(w, h, 0.28, segs=6, swell=True), mats["foliage_oak"], (0.0, 0.0, 0.02), (tilt, 0.0, ang)))
     return join_parts(parts, "clutter_fern", origin_at_z0=True)
 
 
 def build_clutter_wildflower(mats: dict) -> bpy.types.Object:
-    """Delicate meadow wildflower clump with arching green stems and 3 blossom colors."""
+    """Delicate meadow wildflower clump with slender stems, basal leaves & 5-petal cupped blossoms."""
     import random
     rng = random.Random(8811)
     parts = []
     flower_mats = [mats["flower_yellow"], mats["flower_white"], mats["flower_violet"]]
-    for i in range(7):
-        ang = (i / 7.0) * math.tau + rng.uniform(-0.25, 0.25)
-        dist = rng.uniform(0.04, 0.20)
+    pollen_mat = mats["flower_yellow"]
+    for i in range(6):
+        ang = (i / 6.0) * math.tau + rng.uniform(-0.22, 0.22)
+        dist = rng.uniform(0.05, 0.20)
         sx, sy = math.cos(ang) * dist, math.sin(ang) * dist
-        h = rng.uniform(0.30, 0.50)
+        h = rng.uniform(0.28, 0.46)
         tilt = rng.uniform(0.10, 0.26)
         stem_rot = (tilt, 0.0, ang)
-        parts.append(create_mesh_part(f"stem_{i}", bm_curved_blade(0.045, h, 0.08), mats["clutter_grass"], (sx, sy, 0.0), stem_rot))
-        # Position blossom cluster at tip of tilted curved stem
+        parts.append(create_mesh_part(f"stem_{i}", bm_curved_blade(0.024, h, 0.08, segs=4), mats["clutter_grass"], (sx, sy, 0.0), stem_rot))
+        # Small basal leaf near stem root
+        parts.append(create_mesh_part(f"leaf_{i}", bm_curved_blade(0.044, 0.17, 0.06, segs=3, swell=True), mats["clutter_grass"], (sx, sy, 0.01), (0.65, 0.0, ang + 1.1)))
+        # Cupped 5-petal blossom + rounded pollen center at stem tip
         tip_dir = Euler(stem_rot).to_matrix() @ Vector((0.0, 0.08, h))
+        b_loc = (sx + tip_dir.x, sy + tip_dir.y, max(0.20, tip_dir.z))
+        b_rot = (tilt * 0.65, rng.uniform(-0.18, 0.18), ang)
         f_mat = flower_mats[i % 3]
-        parts.append(create_mesh_part(f"bloom_{i}", bm_icosphere(rng.uniform(0.055, 0.078), 1, (1.15, 1.15, 0.62)), f_mat, (sx + tip_dir.x, sy + tip_dir.y, max(0.22, tip_dir.z))))
+        parts.append(create_mesh_part(f"bloom_{i}", bm_cupped_blossom(rng.uniform(0.058, 0.082), petals=5), f_mat, b_loc, b_rot))
+        center_bm = bm_icosphere(0.020, 1, (1.0, 1.0, 0.55))
+        for f in center_bm.faces:
+            f.smooth = True
+        c_mat = pollen_mat if f_mat != pollen_mat else mats["wood_bark"]
+        parts.append(create_mesh_part(f"pollen_{i}", center_bm, c_mat, (b_loc[0], b_loc[1], b_loc[2] + 0.010), b_rot))
     return join_parts(parts, "clutter_wildflower", origin_at_z0=True)
 
 
@@ -912,15 +990,20 @@ def build_clutter_bush(mats: dict) -> bpy.types.Object:
 
 
 def build_clutter_pebbles(mats: dict) -> bpy.types.Object:
+    """5 smooth-shaded natural trail stones resting half-embedded along dirt paths."""
     parts = []
     pebbles = [
-        ((0.0, 0.0, 0.11), 0.20, (1.25, 0.95, 0.62), 61),
-        ((0.26, 0.12, 0.07), 0.13, (1.10, 1.20, 0.58), 62),
-        ((-0.22, 0.16, 0.08), 0.14, (0.95, 1.15, 0.65), 63),
-        ((0.08, -0.22, 0.06), 0.11, (1.20, 0.90, 0.55), 64),
+        ((0.0, 0.0, 0.022), 0.105, (1.28, 0.96, 0.48), 61),
+        ((0.20, 0.11, 0.016), 0.072, (1.12, 1.24, 0.46), 62),
+        ((-0.18, 0.14, 0.018), 0.082, (0.98, 1.18, 0.50), 63),
+        ((0.09, -0.18, 0.014), 0.064, (1.22, 0.88, 0.44), 64),
+        ((-0.11, -0.13, 0.012), 0.052, (1.08, 1.04, 0.46), 65),
     ]
     for idx, (loc, rad, sc, sd) in enumerate(pebbles):
-        parts.append(create_mesh_part(f"pebble_{idx}", bm_icosphere(rad, 1, sc, 0.22, sd), mats["stone"], loc))
+        bm = bm_icosphere(rad, 2, sc, 0.16, sd)
+        for f in bm.faces:
+            f.smooth = True
+        parts.append(create_mesh_part(f"pebble_{idx}", bm, mats["stone"], loc))
     return join_parts(parts, "clutter_pebbles", origin_at_z0=True)
 
 

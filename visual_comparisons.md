@@ -117,3 +117,52 @@ Zero VRAM cost and no FPS regression compared with [benchmarks.md](benchmarks.md
 | **Forest High FPS (tier pass)** | `235.9` FPS (`4.24 ms`) | `198.0` FPS (`5.05 ms`) |
 | **Forest High FPS (`capture_shots`)** | `144.5` FPS (`6.92 ms`) | `137.7` FPS (`7.26 ms`) |
 | **Engine VRAM (High — Vista / Forest)** | `472.7` / `471.5 MiB` | **`472.7` / `471.5 MiB`** (`0.0 MiB` delta) |
+
+---
+
+## Milestone 3 — 2K Stylized PBR Terrain, Bump/Displacement, 3D Clutter & Distance-Scaled Grass (`033e0dd` → Ground PBR Pass)
+
+### What Changed
+
+Close-up inspection revealed blurry `512×512` terrain textures stretched across `6.7–12.5 m`, flat pancake-like pebbles on dirt trails, flat-normal untextured 3D grass blades, hexagonal wildflower blossoms, and a `Low` clutter preset that stripped grass right around the player's feet.
+
+This pass upgraded the entire ground and clutter pipeline:
+
+- **2048×2048 stylized PBR Terrain3D textures (`tools/generate_terrain_textures.py`):** Vectorized `numpy` + `Pillow` generator producing 5 seamless RGBA8 pairs (`t3d_grass`, `t3d_dirt`, `t3d_riverbed`, `t3d_rock`, `t3d_forest`) with normalized height in Albedo Alpha and **per-pixel roughness** in Normal Alpha (`0.24..0.96`). Replaced flat ellipses with **3D-domed stones & recessed soil collars**, layered curved meadow blades & clover flecks, stratified Voronoi rock seams, and veined fallen oak/maple/beech leaf litter.
+- **Terrain3D relief (`game/assets/terrain/map_1km_assets.tres` + `World.gd`):** Tightened `uv_scale` (`0.24–0.42`, ~16–20× higher texel density up close) and enabled `normal_depth` (`1.35–1.65`), `ao_strength` (`0.65–0.80`), `ao_light_affect`, anisotropic filtering, and real 3D height displacement (`displacement_scale = 1.0` on High).
+- **Remodeled 3D clutter (`tools/generate_blender_assets.py`):**
+  - `clutter_grass_tuft.glb`: 20 slender V-creased smooth-shaded arched blades with explicit blade UVs.
+  - `clutter_fern.glb`: 9 sculpted V-creased arching fronds.
+  - `clutter_wildflower.glb`: slender stems + basal leaves + **cupped 5-petal blossoms** with golden pollen centers.
+  - `clutter_pebbles.glb`: 5 smooth-shaded subdivision-2 trail stones scattered along dirt roads on Medium/High.
+- **Bump-mapped backlit foliage shader (`game/assets/shaders/wind_foliage.gdshader`):** Tiered shading (`Low` fast flat normal, `Medium` 3D V-crease normal + vein shade + backlight, `High` procedural tangent-space midrib/vein bump + waxy roughness `0.46→0.86` + sunlit gust backlight).
+- **Distance-based Ground Clutter + Independent Wind + Texture & Resolution Controls:**
+  - Every tier (`Low` / `Medium` / `High`) keeps **100% close-up grass density (`720/chunk`)**; `Ground Clutter` scales active streaming radius (`5×5 = 25`, `7×7 = 49`, `9×9 = 81` chunks) and draw distance (`56–64 m` / `90–102 m` / `124–140 m`).
+  - Split **Foliage Wind (`wind`)** into an independent setting controlling grass, fern, wildflower, and tree-canopy sway (`0.0` skips vertex math on Low).
+  - Added **Texture Quality (`textures`)** (`mip bias 1.75/0.85/0.0` + `Off/4×/16×` anisotropy) and **Resolution (`720p–4K`) / Display Mode (`Windowed / Borderless / Fullscreen`)** to the Graphics Settings menu (clean **6×2 grid**, 12 techniques total).
+
+### Before vs. After — Close-Up Ground, Dirt Trail & Clutter (High Preset)
+
+| Before (`033e0dd` — 512 px Flat Pancakes & Hex Blooms) | After (Ground PBR Pass — 2K Bump/3D Pebbles & 5-Petal Flowers) |
+| :---: | :---: |
+| ![Before ground close-up](art/previews/comparisons/ground_pbr_pass/before_ground_closeup.png) | ![After ground close-up](art/previews/comparisons/ground_pbr_pass/after_ground_closeup.png) |
+
+### Before vs. After — Open Scenic Vista (High Preset)
+
+| Before (`033e0dd`) | After (Ground PBR Pass — Crisp Gravel Road & Trail Pebbles) |
+| :---: | :---: |
+| ![Before vista high](art/previews/comparisons/ground_pbr_pass/before_vista_high.png) | ![After vista high](art/previews/comparisons/ground_pbr_pass/after_vista_high.png) |
+
+### Before vs. After — Low Preset Distance-Based Ground Clutter
+
+| Before (`033e0dd` — 35% Close-Up Density) | After (100% Close-Up Grass, `5×5` Active Chunks) |
+| :---: | :---: |
+| ![Before vista low](art/previews/comparisons/ground_pbr_pass/before_vista_low.png) | ![After vista low](art/previews/comparisons/ground_pbr_pass/after_vista_low.png) |
+
+### After — 2K Forest Floor & Remodeled Ferns
+
+![After 2K forest floor and V-creased ferns](art/previews/comparisons/ground_pbr_pass/after_forest_floor.png)
+
+### Updated Graphics Settings Menu (Resolution, Display Mode & 12 Techniques)
+
+![Graphics settings menu with Resolution, Display Mode, and 12 techniques](art/previews/gfx_menu.png)

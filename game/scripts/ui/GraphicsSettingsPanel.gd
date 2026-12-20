@@ -2,12 +2,14 @@ extends VBoxContainer
 class_name GraphicsSettingsPanel
 
 var overall_opt: OptionButton = null
+var resolution_opt: OptionButton = null
+var display_mode_opt: OptionButton = null
 var technique_opts: Dictionary = {} # tech_id -> OptionButton
 var _syncing: bool = false
 
 
 func _ready() -> void:
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 9)
 	_build_ui()
 	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(sync_from_manager):
 		GraphicsManager.settings_changed.connect(sync_from_manager)
@@ -53,9 +55,44 @@ func _build_ui() -> void:
 		)
 		top_row.add_child(btn)
 
+	# Display row: Resolution & Display Mode (preserved across quality presets)
+	var disp_row := HBoxContainer.new()
+	disp_row.add_theme_constant_override("separation", 12)
+	add_child(disp_row)
+
+	var res_lbl := Label.new()
+	res_lbl.text = "Resolution:"
+	res_lbl.add_theme_color_override("font_color", Color(0.84, 0.87, 0.92))
+	res_lbl.custom_minimum_size = Vector2(126, 0)
+	disp_row.add_child(res_lbl)
+
+	resolution_opt = OptionButton.new()
+	resolution_opt.custom_minimum_size = Vector2(190, 28)
+	resolution_opt.tooltip_text = "Window size (Windowed) or 3D internal resolution scale (Borderless / Fullscreen)"
+	for r_info: Dictionary in GraphicsManager.RESOLUTIONS:
+		resolution_opt.add_item(String(r_info["label"]))
+	resolution_opt.item_selected.connect(_on_resolution_selected)
+	disp_row.add_child(resolution_opt)
+
+	var disp_spacer := Control.new()
+	disp_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	disp_row.add_child(disp_spacer)
+
+	var dm_lbl := Label.new()
+	dm_lbl.text = "Display Mode:"
+	dm_lbl.add_theme_color_override("font_color", Color(0.84, 0.87, 0.92))
+	disp_row.add_child(dm_lbl)
+
+	display_mode_opt = OptionButton.new()
+	display_mode_opt.custom_minimum_size = Vector2(130, 28)
+	for dm_name: String in GraphicsManager.DISPLAY_MODE_LABELS:
+		display_mode_opt.add_item(dm_name)
+	display_mode_opt.item_selected.connect(_on_display_mode_selected)
+	disp_row.add_child(display_mode_opt)
+
 	add_child(HSeparator.new())
 
-	# 2-column grid with all 10 individual graphical technique selectors
+	# 2-column grid with all 12 individual graphical technique selectors (6 rows x 2 cols)
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 24)
@@ -97,7 +134,7 @@ func _build_ui() -> void:
 		technique_opts[tid] = opt
 
 	var hint := Label.new()
-	hint.text = "Changes apply live and save automatically. Higher settings increase visual richness; lower settings boost FPS on modest GPUs."
+	hint.text = "Changes apply live and save automatically. Ground Clutter always keeps full close-up grass while scaling draw distance. Resolution & Display Mode persist across presets."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 12)
 	hint.add_theme_color_override("font_color", Color(0.68, 0.72, 0.78))
@@ -112,12 +149,31 @@ func _on_overall_selected(idx: int) -> void:
 		GraphicsManager.apply_preset(idx)
 
 
+func _on_resolution_selected(idx: int) -> void:
+	if _syncing:
+		return
+	if idx >= 0 and idx < GraphicsManager.RESOLUTIONS.size():
+		AudioManager.play_sfx_2d("ui_click", -6.0)
+		GraphicsManager.set_resolution(String(GraphicsManager.RESOLUTIONS[idx]["id"]))
+
+
+func _on_display_mode_selected(idx: int) -> void:
+	if _syncing:
+		return
+	AudioManager.play_sfx_2d("ui_click", -6.0)
+	GraphicsManager.set_display_mode(idx)
+
+
 func sync_from_manager() -> void:
 	if GraphicsManager == null:
 		return
 	_syncing = true
 	if overall_opt != null:
 		overall_opt.selected = GraphicsManager.get_overall_preset()
+	if resolution_opt != null:
+		resolution_opt.selected = GraphicsManager.get_resolution_index()
+	if display_mode_opt != null:
+		display_mode_opt.selected = GraphicsManager.display_mode
 	for tid_v in technique_opts.keys():
 		var tid: String = String(tid_v)
 		var opt: OptionButton = technique_opts[tid]

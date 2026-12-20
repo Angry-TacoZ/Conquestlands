@@ -755,7 +755,7 @@ func _build_hud() -> void:
 	pause_vb.add_child(quit_menu_btn)
 
 	# --- IN-GAME GRAPHICS SETTINGS MODAL ---
-	_graphics_panel = _make_modal("GRAPHICS SETTINGS", Vector2(700, 420))
+	_graphics_panel = _make_modal("GRAPHICS SETTINGS", Vector2(740, 505))
 	var g_vb: VBoxContainer = _graphics_panel.get_child(0)
 	_graphics_settings_panel = GraphicsSettingsPanel.new()
 	_graphics_settings_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -27,17 +27,24 @@ var players: Dictionary = {} # peer_id -> Player
 var _clutter_root: Node3D = null
 var _fern_root: Node3D = null
 var _flower_root: Node3D = null
+var _pebble_root: Node3D = null
 var _grass_mesh: Mesh = null
 var _fern_mesh: Mesh = null
 var _flower_mesh: Mesh = null
+var _pebble_mesh: Mesh = null
 var _grass_mat: ShaderMaterial = null
 var _fern_mat: ShaderMaterial = null
+var _flower_mats: Array[ShaderMaterial] = []
+var _tree_leaf_mats: Array[ShaderMaterial] = []
 var _last_clutter_chunk := Vector2i(99999, 99999)
 var _chunk_slot_by_coord: Dictionary = {} # Vector2i -> int
 var _slot_coord: Array[Vector2i] = []
 var _grass_chunks: Array[MultiMeshInstance3D] = []
 var _fern_chunks: Array[MultiMeshInstance3D] = []
 var _flower_chunks: Array[MultiMeshInstance3D] = []
+var _pebble_chunks: Array[MultiMeshInstance3D] = []
+var _clutter_active_radius: int = CLUTTER_GRID_RADIUS
+var _pebble_draw_end: float = 66.0
 
 var scores := {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
 var point_cap: int = GameConfig.DEFAULT_POINT_CAP
@@ -587,7 +594,8 @@ func _make_wind_material(
 	sm.set_shader_parameter("flutter_strength", flutter_val)
 	sm.set_shader_parameter("gust_color_strength", gust_color_val)
 	sm.set_shader_parameter("use_instance_color", use_inst_col)
-	sm.set_shader_parameter("roughness_val", 0.74)
+	sm.set_shader_parameter("roughness_val", 0.64)
+	sm.set_shader_parameter("quality_level", 2)
 	return sm
 
 
@@ -601,17 +609,36 @@ func _apply_per_surface_wind(mesh: Mesh, height_m: float, strength: float, speed
 		var base_c := col.darkened(0.28)
 		var tip_c := col.lightened(0.18)
 		var sm := _make_wind_material(base_c, tip_c, height_m, strength, speed, false, 0.075, 0.045, gust_color_val)
+		sm.set_shader_parameter("backlight_color", col.lightened(0.22))
 		dup_mesh.surface_set_material(s_idx, sm)
+		_flower_mats.append(sm)
 	return dup_mesh
 
 
 func _spawn_ground_clutter() -> void:
-	# Dynamic camera-centered 9x9 streaming grid (288m x 288m lush meadow carpet following the player)
+	# Dynamic camera-centered 9x9 streaming pool (active radius scales 5x5 / 7x7 / 9x9 by Ground Clutter setting)
 	_grass_mesh = _extract_first_mesh("res://assets/models/clutter_grass_tuft.glb")
 	_fern_mesh = _extract_first_mesh("res://assets/models/clutter_fern.glb")
+	_pebble_mesh = _extract_first_mesh("res://assets/models/clutter_pebbles.glb")
+	_flower_mats.clear()
 	var raw_flower_mesh := _extract_first_mesh("res://assets/models/clutter_wildflower.glb")
 	if raw_flower_mesh != null:
 		_flower_mesh = _apply_per_surface_wind(raw_flower_mesh, 0.50, 0.18, 1.35, 0.20)
+
+	_tree_leaf_mats.clear()
+	for leaf_path: String in [
+		"res://assets/models/cosmo_trees/leaves_autumn.tres",
+		"res://assets/models/cosmo_trees/leaves_beech.tres",
+		"res://assets/models/cosmo_trees/leaves_birch.tres",
+		"res://assets/models/cosmo_trees/leaves_hemlock.tres",
+		"res://assets/models/cosmo_trees/leaves_maple.tres",
+		"res://assets/models/cosmo_trees/leaves_oak.tres",
+		"res://assets/models/cosmo_trees/leaves_pine.tres",
+	]:
+		if ResourceLoader.exists(leaf_path):
+			var lm := load(leaf_path) as ShaderMaterial
+			if lm != null:
+				_tree_leaf_mats.append(lm)
 
 	_grass_mat = _make_wind_material(
 		Color(0.07, 0.19, 0.05),
@@ -647,10 +674,14 @@ func _spawn_ground_clutter() -> void:
 	_flower_root = Node3D.new()
 	_flower_root.name = "WildflowerClutter"
 	add_child(_flower_root)
+	_pebble_root = Node3D.new()
+	_pebble_root.name = "TrailPebbleClutter"
+	add_child(_pebble_root)
 
 	_grass_chunks.clear()
 	_fern_chunks.clear()
 	_flower_chunks.clear()
+	_pebble_chunks.clear()
 	_chunk_slot_by_coord.clear()
 	_slot_coord.clear()
 	var total_chunks: int = (CLUTTER_GRID_RADIUS * 2 + 1) * (CLUTTER_GRID_RADIUS * 2 + 1)
@@ -666,7 +697,7 @@ func _spawn_ground_clutter() -> void:
 			g_mmi.multimesh = g_mm
 			g_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			g_mmi.extra_cull_margin = 2.5
-			g_mmi.visibility_range_end = 112.0
+			g_mmi.visibility_range_end = 124.0
 			g_mmi.visibility_range_end_margin = 24.0
 			g_mmi.material_override = _grass_mat
 			_clutter_root.add_child(g_mmi)
@@ -681,7 +712,7 @@ func _spawn_ground_clutter() -> void:
 			f_mmi.multimesh = f_mm
 			f_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			f_mmi.extra_cull_margin = 2.5
-			f_mmi.visibility_range_end = 136.0
+			f_mmi.visibility_range_end = 140.0
 			f_mmi.visibility_range_end_margin = 24.0
 			f_mmi.material_override = _fern_mat
 			_fern_root.add_child(f_mmi)
@@ -695,10 +726,23 @@ func _spawn_ground_clutter() -> void:
 			fl_mmi.multimesh = fl_mm
 			fl_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			fl_mmi.extra_cull_margin = 2.5
-			fl_mmi.visibility_range_end = 124.0
+			fl_mmi.visibility_range_end = 128.0
 			fl_mmi.visibility_range_end_margin = 20.0
 			_flower_root.add_child(fl_mmi)
 			_flower_chunks.append(fl_mmi)
+		if _pebble_mesh != null:
+			var pb_mm := MultiMesh.new()
+			pb_mm.transform_format = MultiMesh.TRANSFORM_3D
+			pb_mm.mesh = _pebble_mesh
+			var pb_mmi := MultiMeshInstance3D.new()
+			pb_mmi.name = "PebbleChunk_%02d" % i
+			pb_mmi.multimesh = pb_mm
+			pb_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			pb_mmi.extra_cull_margin = 1.5
+			pb_mmi.visibility_range_end = 66.0
+			pb_mmi.visibility_range_end_margin = 14.0
+			_pebble_root.add_child(pb_mmi)
+			_pebble_chunks.append(pb_mmi)
 
 
 func force_refresh_clutter_around(center_pos: Vector3) -> void:
@@ -720,8 +764,8 @@ func _update_clutter_streaming(center_pos: Vector3) -> void:
 	_last_clutter_chunk = chunk_key
 
 	var desired: Dictionary = {}
-	for dz in range(-CLUTTER_GRID_RADIUS, CLUTTER_GRID_RADIUS + 1):
-		for dx in range(-CLUTTER_GRID_RADIUS, CLUTTER_GRID_RADIUS + 1):
+	for dz in range(-_clutter_active_radius, _clutter_active_radius + 1):
+		for dx in range(-_clutter_active_radius, _clutter_active_radius + 1):
 			desired[Vector2i(cx + dx, cz + dz)] = true
 
 	var free_slots: Array[int] = []
@@ -729,6 +773,7 @@ func _update_clutter_streaming(center_pos: Vector3) -> void:
 		var cur_coord: Vector2i = _slot_coord[slot]
 		if not desired.has(cur_coord):
 			_chunk_slot_by_coord.erase(cur_coord)
+			_slot_coord[slot] = Vector2i(999999, 999999)
 			free_slots.append(slot)
 
 	for coord in desired.keys():
@@ -741,6 +786,25 @@ func _update_clutter_streaming(center_pos: Vector3) -> void:
 			_chunk_slot_by_coord[c_vec] = slot_idx
 			_populate_clutter_slot(slot_idx, c_vec.x, c_vec.y)
 
+	# Clear and hide unused slots outside active draw radius (5x5 Low, 7x7 Medium, 9x9 High)
+	for unused_slot: int in free_slots:
+		_clear_clutter_slot(unused_slot)
+
+
+func _clear_clutter_slot(slot: int) -> void:
+	if slot < _grass_chunks.size():
+		_grass_chunks[slot].multimesh.instance_count = 0
+		_grass_chunks[slot].visible = false
+	if slot < _fern_chunks.size():
+		_fern_chunks[slot].multimesh.instance_count = 0
+		_fern_chunks[slot].visible = false
+	if slot < _flower_chunks.size():
+		_flower_chunks[slot].multimesh.instance_count = 0
+		_flower_chunks[slot].visible = false
+	if slot < _pebble_chunks.size():
+		_pebble_chunks[slot].multimesh.instance_count = 0
+		_pebble_chunks[slot].visible = false
+
 
 func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	var min_x: float = float(cx) * CLUTTER_CHUNK_SIZE
@@ -752,9 +816,9 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	if slot < _grass_chunks.size():
 		var g_transforms: Array[Transform3D] = []
 		var g_tints: Array[Color] = []
-		var g_target: int = maxi(1, int(round(720.0 * _clutter_density_mult)))
+		var g_target: int = 720
 		var g_attempts: int = 0
-		var g_max_attempts: int = maxi(2, int(round(1440.0 * _clutter_density_mult)))
+		var g_max_attempts: int = 1440
 		while g_transforms.size() < g_target and g_attempts < g_max_attempts:
 			g_attempts += 1
 			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
@@ -782,14 +846,15 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 		for i in range(g_transforms.size()):
 			g_mm.set_instance_transform(i, g_transforms[i])
 			g_mm.set_instance_color(i, g_tints[i])
+		_grass_chunks[slot].visible = not g_transforms.is_empty()
 
 	# 2. Canopy-driven woodland ferns (thrive beneath shaded moist canopy)
 	if slot < _fern_chunks.size():
 		var f_transforms: Array[Transform3D] = []
 		var f_tints: Array[Color] = []
-		var f_target: int = maxi(1, int(round(92.0 * _clutter_density_mult)))
+		var f_target: int = 92
 		var f_attempts: int = 0
-		var f_max_attempts: int = maxi(2, int(round(280.0 * _clutter_density_mult)))
+		var f_max_attempts: int = 280
 		while f_transforms.size() < f_target and f_attempts < f_max_attempts:
 			f_attempts += 1
 			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
@@ -813,11 +878,12 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 		for i in range(f_transforms.size()):
 			f_mm.set_instance_transform(i, f_transforms[i])
 			f_mm.set_instance_color(i, f_tints[i])
+		_fern_chunks[slot].visible = not f_transforms.is_empty()
 
 	# 3. Canopy-driven wildflowers (sun-loving meadows & forest clearings only)
 	if slot < _flower_chunks.size():
 		var fl_transforms: Array[Transform3D] = []
-		var fl_target: int = maxi(1, int(round(48.0 * _clutter_density_mult)))
+		var fl_target: int = 48
 		var fl_attempts: int = 0
 		while fl_transforms.size() < fl_target and fl_attempts < fl_target * 2:
 			fl_attempts += 1
@@ -838,6 +904,34 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 		fl_mm.instance_count = fl_transforms.size()
 		for i in range(fl_transforms.size()):
 			fl_mm.set_instance_transform(i, fl_transforms[i])
+		_flower_chunks[slot].visible = not fl_transforms.is_empty()
+
+	# 4. Small 3D trail pebbles along dirt roads & banks (Medium/High clutter)
+	if slot < _pebble_chunks.size():
+		if _pebble_draw_end <= 0.0:
+			_pebble_chunks[slot].multimesh.instance_count = 0
+			_pebble_chunks[slot].visible = false
+		else:
+			var pb_transforms: Array[Transform3D] = []
+			var pb_target: int = 28
+			var pb_attempts: int = 0
+			while pb_transforms.size() < pb_target and pb_attempts < 240:
+				pb_attempts += 1
+				var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
+				var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
+				if TerrainMath.get_trail_distance(px, pz) > 4.8:
+					continue
+				var py: float = get_terrain_height(px, pz)
+				if py < TerrainMath.get_water_level(px, pz) + 0.35:
+					continue
+				var sc: float = rng.randf_range(0.65, 1.35)
+				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc))
+				pb_transforms.append(Transform3D(basis, Vector3(px, py - 0.015, pz)))
+			var pb_mm: MultiMesh = _pebble_chunks[slot].multimesh
+			pb_mm.instance_count = pb_transforms.size()
+			for i in range(pb_transforms.size()):
+				pb_mm.set_instance_transform(i, pb_transforms[i])
+			_pebble_chunks[slot].visible = not pb_transforms.is_empty()
 
 
 func _spawn_territory_nodes() -> void:
@@ -1271,50 +1365,91 @@ func apply_graphics_settings() -> void:
 			_set_group_range("outcrops", 0.0, 165.0)
 			_set_group_range("mushrooms", 0.0, 42.0)
 
-	# 4. Ground Clutter & Wind
+	# 4. Ground Clutter (100% close-up density on ALL tiers; scales active radius, draw distance, pebbles & bump detail)
 	var cl_q: int = GraphicsManager.get_setting("clutter")
-	var g_end: float = 112.0
-	var f_end: float = 136.0
-	var fl_end: float = 124.0
-	var flutter_v: float = 0.048
-	var g_wind: float = 0.22
-	var f_wind: float = 0.10
+	_clutter_density_mult = 1.0
+	var g_end: float = 124.0
+	var f_end: float = 140.0
+	var fl_end: float = 128.0
+	var peb_end: float = 66.0
+	var fol_q: int = 2
 	match cl_q:
 		GraphicsManager.QUALITY_LOW:
-			_clutter_density_mult = 0.35
+			_clutter_active_radius = 2 # 5x5 = 25 chunks
 			g_end = 56.0
-			f_end = 68.0
-			fl_end = 62.0
-			flutter_v = 0.0
-			g_wind = 0.14
-			f_wind = 0.06
+			f_end = 64.0
+			fl_end = 58.0
+			peb_end = 0.0
+			fol_q = 0
 		GraphicsManager.QUALITY_MEDIUM:
-			_clutter_density_mult = 0.65
-			g_end = 84.0
+			_clutter_active_radius = 3 # 7x7 = 49 chunks
+			g_end = 90.0
 			f_end = 102.0
 			fl_end = 92.0
-			flutter_v = 0.025
-			g_wind = 0.18
-			f_wind = 0.08
+			peb_end = 42.0
+			fol_q = 1
 		_:
-			_clutter_density_mult = 1.0
+			_clutter_active_radius = 4 # 9x9 = 81 chunks
+	_pebble_draw_end = peb_end
 	for mmi: MultiMeshInstance3D in _grass_chunks:
 		mmi.visibility_range_end = g_end
 	for mmi: MultiMeshInstance3D in _fern_chunks:
 		mmi.visibility_range_end = f_end
 	for mmi: MultiMeshInstance3D in _flower_chunks:
 		mmi.visibility_range_end = fl_end
+	for mmi: MultiMeshInstance3D in _pebble_chunks:
+		mmi.visibility_range_end = peb_end
+		if peb_end <= 0.0:
+			mmi.visible = false
 	if _grass_mat != null:
-		_grass_mat.set_shader_parameter("flutter_strength", flutter_v)
-		_grass_mat.set_shader_parameter("wind_strength", g_wind)
+		_grass_mat.set_shader_parameter("quality_level", fol_q)
 	if _fern_mat != null:
-		_fern_mat.set_shader_parameter("flutter_strength", flutter_v * 0.85)
-		_fern_mat.set_shader_parameter("wind_strength", f_wind)
+		_fern_mat.set_shader_parameter("quality_level", fol_q)
+	for fm: ShaderMaterial in _flower_mats:
+		fm.set_shader_parameter("quality_level", fol_q)
 	if _applied_clutter_quality != -1 and _applied_clutter_quality != cl_q:
 		var active_cam := get_viewport().get_camera_3d()
 		var center: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
 		force_refresh_clutter_around(center)
 	_applied_clutter_quality = cl_q
+
+	# 4b. Independent Foliage Wind (grass, ferns, wildflowers & tree canopy sway)
+	var wind_q: int = GraphicsManager.get_setting("wind")
+	var g_wind: float = 0.22
+	var g_flut: float = 0.050
+	var f_wind: float = 0.10
+	var f_flut: float = 0.042
+	var fl_wind: float = 0.18
+	var fl_flut: float = 0.045
+	var tree_wind: float = 0.075
+	match wind_q:
+		GraphicsManager.QUALITY_LOW:
+			g_wind = 0.0
+			g_flut = 0.0
+			f_wind = 0.0
+			f_flut = 0.0
+			fl_wind = 0.0
+			fl_flut = 0.0
+			tree_wind = 0.0
+		GraphicsManager.QUALITY_MEDIUM:
+			g_wind = 0.16
+			g_flut = 0.022
+			f_wind = 0.07
+			f_flut = 0.018
+			fl_wind = 0.12
+			fl_flut = 0.018
+			tree_wind = 0.04
+	if _grass_mat != null:
+		_grass_mat.set_shader_parameter("wind_strength", g_wind)
+		_grass_mat.set_shader_parameter("flutter_strength", g_flut)
+	if _fern_mat != null:
+		_fern_mat.set_shader_parameter("wind_strength", f_wind)
+		_fern_mat.set_shader_parameter("flutter_strength", f_flut)
+	for fm: ShaderMaterial in _flower_mats:
+		fm.set_shader_parameter("wind_strength", fl_wind)
+		fm.set_shader_parameter("flutter_strength", fl_flut)
+	for lm: ShaderMaterial in _tree_leaf_mats:
+		lm.set_shader_parameter("wind_strength", tree_wind)
 
 	# 5. Water & Sky Shader Tiers
 	if _water_mat != null:
@@ -1322,13 +1457,17 @@ func apply_graphics_settings() -> void:
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("sky_clouds"))
 
-	# 6. Terrain3D Detail
+	# 6. Terrain3D Detail (bump/AO/filtering/3D displacement)
 	if terrain != null and is_instance_valid(terrain):
 		var ter_q: int = GraphicsManager.get_setting("terrain")
 		terrain.cast_shadows = sh_off if ter_q == GraphicsManager.QUALITY_LOW else sh_on
 		if terrain.material != null:
 			terrain.material.macro_variation_enabled = ter_q >= GraphicsManager.QUALITY_MEDIUM
 			terrain.material.dual_scaling_enabled = ter_q >= GraphicsManager.QUALITY_HIGH
+			terrain.material.output_ambient_occlusion = ter_q >= GraphicsManager.QUALITY_MEDIUM
+			terrain.material.displacement_scale = 1.0 if ter_q >= GraphicsManager.QUALITY_HIGH else 0.0
+			terrain.material.displacement_sharpness = 0.35
+			terrain.material.texture_filtering = 1 if ter_q == GraphicsManager.QUALITY_LOW else 0
 
 
 func _collect_mesh_instances_recursive(n: Node, out: Array[MeshInstance3D]) -> void:

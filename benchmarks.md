@@ -142,6 +142,29 @@ Measurements reported earlier on commits `3321aed` and `7f2b256` (~`59.0–63.4 
 
 ---
 
+## Run — 2026-12-20 (2K PBR Terrain, Displacement, Remodeled Clutter & Distance-Scaled Grass)
+
+- **Changes:** Upgraded all 5 Terrain3D layers to `2048×2048` RGBA8 PBR (height + per-pixel roughness) with bump/AO/3D displacement (`High`), remodeled 3D grass/ferns/wildflowers/trail pebbles with bump-mapped backlit `wind_foliage.gdshader`, added `Texture Quality` (mip bias + anisotropy) and independent `Foliage Wind`, switched `Ground Clutter` to distance-based streaming (`5×5=25` / `7×7=49` / `9×9=81` chunks, identical `720/chunk` close-up density on all tiers).
+- **Environment:** Godot `4.8-stable` (`Forward+`, Vulkan 1.4.357) | RTX 4090 | i9-13900KF | 32 GB RAM | Windows | `1280×720` off-screen (`tools/run_godot_bg.ps1`)
+- **Mode verified:** `vsync=0 (0=DISABLED) max_fps=0`
+
+| Scene | Tier | Avg FPS | Avg ms | P95 ms | Frames (`n`) | Draw Calls | Primitives | Grass | Engine VRAM (MiB) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Open Scenic Vista** | Low | **503.5** | 1.99 | 4.93 | 252 | 688 | 190,692 | 16,184 | `608.2` (`tex=473.7`) |
+| **Open Scenic Vista** | Medium | **327.5** | 3.05 | 8.31 | 164 | 1,102 | 287,920 | 29,215 | `646.9` (`tex=511.5`) |
+| **Open Scenic Vista** | High | **112.1** | 8.92 | 16.39 | 60 | 1,341 | 360,072 | 46,358 | `705.8` (`tex=569.2`) |
+| **Dense Forest Interior** | Low | **411.9** | 2.43 | 11.16 | 207 | 305 | 302,382 | 4,074 | `607.5` (`tex=473.7`) |
+| **Dense Forest Interior** | Medium | **248.0** | 4.03 | 10.84 | 124 | 606 | 2,857,127 | 11,691 | `645.9` (`tex=511.5`) |
+| **Dense Forest Interior** | High | **204.0** | 4.90 | 9.51 | 102 | 848 | 4,535,927 | 24,042 | `704.6` (`tex=569.2`) |
+| **Panoramic Overview (`capture_shots`)** | High | **289.1** | 3.46 | 8.86 | 145 | 1,331 | 411,922 | — | `706.0` |
+| **Forest Interior (`capture_shots`)** | High | **157.6** | 6.35 | 14.57 | 79 | 872 | 4,612,893 | — | `705.6` |
+
+- **Key tradeoffs:**
+  - Engine VRAM rose **`+233 MiB`** (`472.7 → 705.8 MiB` High, still `< 3%` of 24 GiB RTX 4090 VRAM) from the 5 `2048×2048` RGBA8 albedo+normal mip chains.
+  - Open Vista High remains well above 60 FPS average (**`112.1 FPS`**, `8.92 ms` avg), though **`P95 ms` hit `16.39 ms`** right near the `16.67 ms` 60 FPS ceiling (due to full 2K displacement + V-creased bump-mapped grass + trail pebbles). Low is **4.49× faster** (`503.5 FPS`) and Medium is **2.92× faster** (`327.5 FPS`) while **keeping 100% full close-up grass density**.
+
+---
+
 ## Entry Template for Future Runs
 
 Copy and fill out this section when logging a new hardware test or optimization run:
