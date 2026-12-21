@@ -465,6 +465,29 @@ func _test_survival_tools_and_pickups() -> void:
 				p1.set("aimed_resource", null)
 				p1.global_position = yarrow_home
 				_assert_true(not gp.is_processing(), "Uncollected yarrow pickup does not poll _process for its label")
+				# Walking straight at the plant with the reticle on it: the
+				# label must appear the frame the player crosses 10 m from
+				# the node origin (collider front hits sooner than 10 m).
+				var p1_cam: Camera3D = p1.get("_camera")
+				var p1_head: Node3D = p1.get("_head")
+				var walk_dists: Array = [10.5, 9.5, 5.0, 10.5]
+				var walk_expect: Array = [false, true, true, false]
+				for wi in range(walk_dists.size()):
+					var wd: float = float(walk_dists[wi])
+					p1.global_position = Vector3(gp.global_position.x + wd, gp.global_position.y, gp.global_position.z)
+					var to_col: Vector3 = (gp.global_position + Vector3(0.0, 0.65, 0.0)) - p1_cam.global_position
+					p1.rotation.y = atan2(-to_col.x, -to_col.z)
+					var pitch_val: float = asin(clampf(to_col.y / to_col.length(), -1.0, 1.0))
+					if p1_head != null:
+						p1_head.rotation.x = pitch_val
+					p1.set("_pitch", pitch_val)
+					p1_cam.get_global_transform()
+					await get_tree().physics_frame
+					p1.call("_update_resource_aim")
+					var want_aimed: bool = bool(walk_expect[wi])
+					_assert_true((p1.get("aimed_resource") == gp) == want_aimed and gp._label.visible == want_aimed, "Walk-in step %.1f m: aimed/label=%s (expect %s)" % [wd, str(p1.get("aimed_resource") == gp), str(want_aimed)])
+				p1.set("aimed_resource", null)
+				p1.global_position = yarrow_home
 			tested_yarrow = true
 		if tested_stick and tested_stone and tested_yarrow:
 			break

@@ -659,7 +659,12 @@ func _update_resource_aim() -> void:
 			var hit := space.intersect_ray(rq)
 			if not hit.is_empty():
 				var col = hit["collider"]
-				if col is GroundPickup or col is ResourceNode:
+				# Gate on origin distance, not just the ray hit: a collider
+				# front surface is hit up to its radius before the origin
+				# reaches 10 m. Using the same <=10.0 check as the label
+				# owners keeps aimed_resource transitions in sync with
+				# label visibility (no stuck-hidden labels while walking in).
+				if (col is GroundPickup or col is ResourceNode) and col.global_position.distance_to(global_position) <= 10.0:
 					new_target = col
 	aimed_resource = new_target
 	if prev_aimed != aimed_resource:
