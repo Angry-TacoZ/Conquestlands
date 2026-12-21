@@ -1,0 +1,339 @@
+Type,Resource,Width,Height,Mip levels after base,Full chain after base,Assessment,Scene references (unique scenes)
+IMG,res://addons/cosmo_tree_gen/textures/bark.png,128,128,7,7,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_01.png,164,256,8,8,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_02.png,144,208,7,7,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_03.png,100,256,8,8,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_04.png,172,256,8,8,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_05.png,176,256,8,8,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_06.png,256,228,8,8,Complete,3
+IMG,res://addons/cosmo_tree_gen/textures/branchlet_07.png,196,256,8,8,Complete,0
+IMG,res://addons/cosmo_tree_gen/textures/foliage.png,128,128,7,7,Complete,0
+IMG,res://addons/cosmo_tree_gen/tree.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/autoshader.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/color_paint.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_add.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_div.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_flat.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_mul.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_slope.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_smooth.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/height_sub.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/holes.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/layers.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/multimesh.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/navigation.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/picker_checked.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/region_add.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/region_remove.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/terrain3d.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/texture_paint.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/texture_spray.svg,16,16,0,4,UI or editor,0
+IMG,res://addons/terrain_3d/icons/wetness.svg,16,16,0,4,UI or editor,0
+IMG,res://assets/icons/arrows.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_axe.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_boots.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_buckler.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_cuirass.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_greaves.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_helm.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_pickaxe.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_spear.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/bronze_vambraces.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/copper.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/hide.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/hide_boots.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/hide_bracers.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/hide_hood.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/hide_leggings.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/hide_tunic.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/leather_boots.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/leather_bracers.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/leather_helm.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/leather_jerkin.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/leather_trousers.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/light_bow.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_chest.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_feet.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_head.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_legs.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_off_hand.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_weapon.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/slot_wrists.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/spear.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/stone.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/stone_axe.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/stone_pickaxe.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/tin.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/wood.png,64,64,0,6,UI or editor,0
+IMG,res://assets/icons/wood_shield.png,64,64,0,6,UI or editor,0
+IMG,res://assets/models/clutter_bush_foliage.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_bush_foliage_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_bush_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_bush_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_grass_tuft_grass.png,512,512,9,9,Complete,0
+IMG,res://assets/models/clutter_grass_tuft_grass_normal.png,512,512,9,9,Complete,0
+IMG,res://assets/models/clutter_pebbles_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_pebbles_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_wildflower_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/clutter_wildflower_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/copper_node_copper_ore.png,512,512,9,9,Complete,1
+IMG,res://assets/models/copper_node_copper_ore_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/cosmo_trees/bark_beech.png,512,512,9,9,Complete,5
+IMG,res://assets/models/cosmo_trees/bark_beech_normal.png,512,512,9,9,Complete,5
+IMG,res://assets/models/cosmo_trees/bark_birch.png,512,512,0,9,BUG-015,6
+IMG,res://assets/models/cosmo_trees/bark_dead.png,512,512,9,9,Complete,3
+EMBED,res://assets/models/cosmo_trees/beech_mid_0.scn::PortableCompressedTexture2D_j5ifg,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_mid_0.scn::PortableCompressedTexture2D_d08bd,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_mid_1.scn::PortableCompressedTexture2D_8di3o,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_mid_1.scn::PortableCompressedTexture2D_xduc0,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_upper_0.scn::PortableCompressedTexture2D_5v2k0,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_upper_0.scn::PortableCompressedTexture2D_efjp7,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_upper_1.scn::PortableCompressedTexture2D_4hn7u,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/beech_upper_1.scn::PortableCompressedTexture2D_eeh88,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/birch_mid_0.scn::PortableCompressedTexture2D_2qvvk,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/birch_mid_0.scn::PortableCompressedTexture2D_k3suv,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/birch_mid_1.scn::PortableCompressedTexture2D_3lg6v,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/birch_mid_1.scn::PortableCompressedTexture2D_j6ah6,512,512,9,9,Complete,1
+IMG,res://assets/models/cosmo_trees/branchlet_autumn.png,190,296,0,8,BUG-015,3
+EMBED,res://assets/models/cosmo_trees/broken_trunk_0.scn::PortableCompressedTexture2D_itypj,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/broken_trunk_0.scn::PortableCompressedTexture2D_ls0r7,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/dead_snag_0.scn::PortableCompressedTexture2D_qovem,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/dead_snag_0.scn::PortableCompressedTexture2D_7als3,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/dead_snag_1.scn::PortableCompressedTexture2D_elyq8,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/dead_snag_1.scn::PortableCompressedTexture2D_kd354,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/hemlock_upper_0.scn::PortableCompressedTexture2D_sb3s1,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/hemlock_upper_0.scn::PortableCompressedTexture2D_npkeh,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/hemlock_upper_1.scn::PortableCompressedTexture2D_7173i,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/hemlock_upper_1.scn::PortableCompressedTexture2D_oq0u5,512,512,9,9,Complete,1
+IMG,res://assets/models/cosmo_trees/leaf_beech.png,512,512,9,9,Complete,5
+IMG,res://assets/models/cosmo_trees/leaf_birch.png,512,512,9,9,Complete,6
+IMG,res://assets/models/cosmo_trees/leaf_hemlock.png,512,512,9,9,Complete,3
+IMG,res://assets/models/cosmo_trees/leaf_maple.png,512,512,9,9,Complete,7
+IMG,res://assets/models/cosmo_trees/leaf_oak.png,512,512,9,9,Complete,8
+EMBED,res://assets/models/cosmo_trees/leaning_tree_0.scn::PortableCompressedTexture2D_27lpi,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/leaning_tree_0.scn::PortableCompressedTexture2D_1ih6r,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/leaning_tree_1.scn::PortableCompressedTexture2D_8iib3,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/leaning_tree_1.scn::PortableCompressedTexture2D_u70uq,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_mid_0.scn::PortableCompressedTexture2D_yrfk5,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_mid_0.scn::PortableCompressedTexture2D_kocjk,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_mid_1.scn::PortableCompressedTexture2D_oy5mk,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_mid_1.scn::PortableCompressedTexture2D_hubi1,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_upper_0.scn::PortableCompressedTexture2D_7rtky,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_upper_0.scn::PortableCompressedTexture2D_efpl7,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_upper_1.scn::PortableCompressedTexture2D_rnbk3,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_upper_1.scn::PortableCompressedTexture2D_e1566,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_upper_2.scn::PortableCompressedTexture2D_o8sex,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/maple_upper_2.scn::PortableCompressedTexture2D_5ew2h,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_mid_0.scn::PortableCompressedTexture2D_6jt0v,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_mid_0.scn::PortableCompressedTexture2D_1awud,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_upper_0.scn::PortableCompressedTexture2D_ixv35,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_upper_0.scn::PortableCompressedTexture2D_8xwk8,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_upper_1.scn::PortableCompressedTexture2D_cli5m,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_upper_1.scn::PortableCompressedTexture2D_0rdqt,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_upper_2.scn::PortableCompressedTexture2D_wtclp,512,512,9,9,Complete,1
+EMBED,res://assets/models/cosmo_trees/oak_upper_2.scn::PortableCompressedTexture2D_y6iwi,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_branches_bark_dead.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_branches_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_log_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_log_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_outcrop_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_outcrop_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_rock_small_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_rock_small_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_shrub_leaf_beech.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_shrub_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/forest_shrub_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_node_neutral.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bow_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_axe_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_axe_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_axe_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_axe_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_axe_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_axe_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_buckler_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_buckler_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_buckler_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_buckler_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_buckler_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_buckler_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_pickaxe_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_pickaxe_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_pickaxe_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_pickaxe_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_pickaxe_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_pickaxe_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_spear_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_spear_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_spear_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_spear_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_spear_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_bronze_spear_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_spear_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_spear_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_spear_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_spear_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_spear_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_spear_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_axe_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_stone_pickaxe_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/fp_wood_shield_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/pickup_stick_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/pickup_stick_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/pickup_stick_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/pickup_stick_wood_plank_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/pickup_stone_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/pickup_stone_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_hide_leather.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_hide_leather_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_node_neutral.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/player_character_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/smelter_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/smelter_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/smelter_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/smelter_stone_brick.png,512,512,9,9,Complete,1
+IMG,res://assets/models/smelter_stone_brick_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/smelter_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/stone_node_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/stone_node_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/territory_node_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/territory_node_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/territory_node_node_neutral.png,512,512,9,9,Complete,0
+IMG,res://assets/models/territory_node_stone.png,512,512,9,9,Complete,1
+IMG,res://assets/models/territory_node_stone_brick.png,512,512,9,9,Complete,1
+IMG,res://assets/models/territory_node_stone_brick_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/territory_node_stone_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/tin_node_tin_ore.png,512,512,9,9,Complete,1
+IMG,res://assets/models/tin_node_tin_ore_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/tree_autumn_wood_bark.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_autumn_wood_bark_normal.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_birch_wood_bark.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_birch_wood_bark_normal.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_node_foliage.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_node_foliage_normal.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_node_grass.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_node_wood_bark.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_node_wood_bark_normal.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_oak_wood_bark.png,512,512,9,9,Complete,0
+IMG,res://assets/models/tree_oak_wood_bark_normal.png,512,512,9,9,Complete,0
+IMG,res://assets/models/wall_bronze_stone_bronze_metal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_bronze_stone_bronze_metal_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_bronze_stone_stone_brick.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_bronze_stone_stone_brick_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_wood_wood_bark.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_wood_wood_bark_normal.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_wood_wood_plank.png,512,512,9,9,Complete,1
+IMG,res://assets/models/wall_wood_wood_plank_normal.png,512,512,9,9,Complete,1
+color_map,res://assets/terrain/map_1km/terrain3d-01-01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-01-01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-01-01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-01-02.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-01-02.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-01-02.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-01_00.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-01_00.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-01_00.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-01_01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-01_01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-01_01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-02-01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-02-01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-02-01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-02-02.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-02-02.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-02-02.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-02_00.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-02_00.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-02_00.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d-02_01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d-02_01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d-02_01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_00-01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_00-01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_00-01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_00-02.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_00-02.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_00-02.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_00_00.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_00_00.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_00_00.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_00_01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_00_01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_00_01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_01-01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_01-01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_01-01.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_01-02.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_01-02.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_01-02.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_01_00.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_01_00.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_01_00.res,256,256,0,8,Data map,0
+color_map,res://assets/terrain/map_1km/terrain3d_01_01.res,256,256,8,8,Complete,0
+height_map,res://assets/terrain/map_1km/terrain3d_01_01.res,256,256,0,8,Data map,0
+control_map,res://assets/terrain/map_1km/terrain3d_01_01.res,256,256,0,8,Data map,0
+IMG,res://assets/terrain/textures/t3d_dirt_albedo.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_dirt_normal.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_forest_albedo.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_forest_normal.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_grass_albedo.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_grass_normal.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_riverbed_albedo.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_riverbed_normal.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_rock_albedo.png,2048,2048,11,11,Complete,0
+IMG,res://assets/terrain/textures/t3d_rock_normal.png,2048,2048,11,11,Complete,0
+IMG,res://assets/textures/bronze_metal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/bronze_metal_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/copper_ore.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/copper_ore_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/dirt_path.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/dirt_path_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/foliage.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/foliage_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/grass.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/grass_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/hide_leather.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/hide_leather_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/node_neutral.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/stone.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/stone_brick.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/stone_brick_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/stone_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/team_blue.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/team_red.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/tin_ore.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/tin_ore_normal.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/wood_bark.png,512,512,0,9,BUG-015,24
+IMG,res://assets/textures/wood_bark_normal.png,512,512,0,9,BUG-015,33
+IMG,res://assets/textures/wood_plank.png,512,512,0,9,BUG-015,0
+IMG,res://assets/textures/wood_plank_normal.png,512,512,0,9,BUG-015,0

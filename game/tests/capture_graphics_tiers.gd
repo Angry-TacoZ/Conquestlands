@@ -346,6 +346,24 @@ func _capture_mipmaps(world: World, cam: Camera3D) -> bool:
 		"forest": [eye, eye + Vector3(28, 0, -36)],
 		"vista": [cam.global_position, Vector3(18, 18, 16)],
 	}
+	# A short fixed slide isolates subpixel changes on static masonry.
+	if "--pad-motion" in OS.get_cmdline_user_args():
+		cam.global_position = views.pad[0]
+		cam.look_at(views.pad[1])
+		world.force_refresh_clutter_around(cam.global_position)
+		for frame in range(30):
+			await get_tree().process_frame
+		for step in range(16):
+			cam.global_position = views.pad[0] + Vector3(0, 0, step * 0.002)
+			await RenderingServer.frame_post_draw
+			var frame_image := get_viewport().get_texture().get_image()
+			if frame_image.get_size() != Vector2i(2560, 1440):
+				return false
+			var region := frame_image.get_region(Rect2i(480, 560, 1600, 320))
+			if region.save_png(output.path_join("slide_%02d.png" % step)) != OK:
+				return false
+		return true
+
 	for view in views:
 		cam.global_position = views[view][0]
 		cam.look_at(views[view][1])
