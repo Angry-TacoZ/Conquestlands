@@ -237,3 +237,11 @@ $check = @('--resolution', '2560x1440', 'res://tests/capture_graphics_tiers.tscn
 & ./tools/run_godot_bg.ps1 -PassArgs $check
 & ./tools/run_godot_bg.ps1 -PassArgs ($check + '--pad-motion')
 ```
+
+## Deer and rabbit footfalls · 2026-12-21
+
+[Before](art/previews/comparisons/wildlife/before.png) · [After](art/previews/comparisons/wildlife/after.png) · [Game speed and one-third speed](art/previews/comparisons/wildlife/gaits.mp4)
+
+Compared `ddead37` and `e5dfb9b` in the same 1200 × 800 orthographic view at 60 steps per second. The scene advances the actual game rigs in place at each species' walk and flee speeds. Rabbits are shown at 2.05× for visibility. Compare the planted hooves, foreleg flexion and rear paw extension.
+
+Use Blender with `-b --factory-startup -P tools/generate_blender_assets.py -- --wildlife-only` to regenerate the rigged meshes. Godot drives the poses. After import, run `tools/run_godot_bg.ps1 -PassArgs @("--resolution","1200x800","--fixed-fps","60","res://tests/wildlife_motion.tscn")` to produce 180 frames under `build/wildlife_motion`.
