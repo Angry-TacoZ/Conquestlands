@@ -862,28 +862,6 @@ def build_animal_bear(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "animal_bear", origin_at_z0=True)
 
 
-def build_boulder_cluster(name: str, base_mat: bpy.types.Material, accent_mat: bpy.types.Material | None, seed: int) -> bpy.types.Object:
-    parts = []
-    parts.append(create_mesh_part("main_rock", bm_icosphere(1.05, 2, (1.15, 0.95, 0.82), 0.18, seed), base_mat, (0.0, 0.0, 0.72)))
-    parts.append(create_mesh_part("side_rock_a", bm_icosphere(0.65, 1, (1.1, 1.0, 0.8), 0.2, seed + 1), base_mat, (0.75, 0.35, 0.45)))
-    parts.append(create_mesh_part("side_rock_b", bm_icosphere(0.58, 1, (1.0, 1.15, 0.75), 0.2, seed + 2), base_mat, (-0.68, -0.35, 0.42)))
-    if accent_mat:
-        offsets = [
-            ((0.52, 0.55, 1.15), (0.35, -0.55, 0.2)),
-            ((-0.58, 0.38, 1.05), (-0.45, 0.50, -0.2)),
-            ((0.22, -0.68, 0.92), (0.65, 0.25, 0.4)),
-            ((-0.12, 0.02, 1.56), (0.12, 0.18, 0.0)),
-            ((0.88, -0.15, 0.72), (0.20, -0.75, 0.1)),
-        ]
-        for idx, (loc, rot) in enumerate(offsets):
-            parts.append(create_mesh_part(f"ore_{idx}", bm_cylinder(0.28, 0.05, 0.72, 5, 0.0), accent_mat, loc, rot))
-    obj = join_parts(parts, name, origin_at_z0=True)
-    # Embed wide boulder base cleanly into terrain so no floating shadow gap appears
-    for v in obj.data.vertices:
-        v.co.z -= 0.26
-    return obj
-
-
 def build_territory_node(mats: dict) -> bpy.types.Object:
     parts = []
     # Stepped stone pedestal + carved obelisk + bronze crown collar (team crystal spawned by TerritoryNode.gd)
@@ -1275,10 +1253,6 @@ def main() -> None:
         "stone": make_textured_material("MatStone", "stone.png", roughness=0.88),
         "pickup_stone": make_textured_material("MatPickupStone", "stone.png", (1.35, 1.32, 1.24, 1.0), roughness=0.82),
         "stone_brick": make_textured_material("MatStoneBrick", "stone_brick.png", roughness=0.84),
-        "copper": make_textured_material("MatCopper", "copper_ore.png", metallic=0.35, roughness=0.62),
-        "copper_crystal": make_textured_material("MatCopperCrystal", None, (0.88, 0.44, 0.16, 1.0), metallic=0.78, roughness=0.32),
-        "tin": make_textured_material("MatTin", "tin_ore.png", metallic=0.35, roughness=0.60),
-        "tin_crystal": make_textured_material("MatTinCrystal", None, (0.78, 0.86, 0.94, 1.0), metallic=0.85, roughness=0.28),
         "bronze": make_textured_material("MatBronze", "bronze_metal.png", metallic=0.82, roughness=0.32),
         "hide": make_textured_material("MatHide", "hide_leather.png", roughness=0.78),
         "rabbit_fur": make_textured_material("MatRabbitFur", None, (0.38, 0.31, 0.25, 1.0), roughness=0.88),
@@ -1332,7 +1306,7 @@ def main() -> None:
         ("tree_autumn.glb", lambda: build_tree_autumn(mats)),
         ("stone_node.glb", lambda: build_boulder("stone")),
         ("copper_node.glb", lambda: build_boulder("copper")),
-        ("tin_node.glb", lambda: build_boulder_cluster("tin_node", mats["tin"], mats["tin_crystal"], 33)),
+        ("tin_node.glb", lambda: build_boulder("tin")),
         ("territory_node.glb", lambda: build_territory_node(mats)),
         ("wall_wood.glb", lambda: build_wall_wood(mats)),
         ("wall_bronze_stone.glb", lambda: build_wall_bronze_stone(mats)),

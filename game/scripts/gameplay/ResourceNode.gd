@@ -170,7 +170,7 @@ func _build_visuals() -> void:
 					inst.scale = Vector3(1.35, 1.35, 1.35)
 				elif resource_type in ["wood", "stone"] and visual_scale != 1.0:
 					inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
-				if resource_type in ["stone", "copper"]:
+				if resource_type in ["stone", "copper", "tin"]:
 					if tree_variant == "outcrop":
 						inst.scale *= Vector3(1.45, 0.86, 1.45)
 					_fracture = BoulderBreak.new(inst, resource_type)

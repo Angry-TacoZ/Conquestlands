@@ -8,6 +8,7 @@ from mathutils.bvhtree import BVHTree
 
 # Facet and seam colours in linear space.
 ORE = {
+    "tin": ((.71,.865,1.0), (.515,.695,.89)),
     "copper": ((.92,.27,.078), (.69,.155,.045)),
 }
 
