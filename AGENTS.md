@@ -64,7 +64,13 @@ powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 res://tests/fore
 # 5. Run 2-process ENet multiplayer loopback verification (headless)
 powershell -ExecutionPolicy Bypass -File tools/test_multiplayer_loopback.ps1
 
-# 6. Export standalone Windows EXE & smoke-boot off-screen
+# 6. Export standalone Windows EXE, package rolling 5-build zip & smoke-boot off-screen
 powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1
 powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 -Executable "$PWD\build\windows\Conquestlands.exe" --quit-after 5
+
+# 7. Test, inspect, launch & serve rolling LAN build distributor (stdlib Python HTTP server)
+python -m unittest -v tools/test_build_distributor.py
+python tools/serve_builds.py --list
+python tools/serve_builds.py --launch latest
+python tools/serve_builds.py
 ```
