@@ -499,8 +499,8 @@ func _build_host_panel(holder: Control) -> void:
 	_panel_header(vb, "HOST MATCH")
 	_host_port_edit = _input_row(vb, "UDP Port:", str(GameConfig.DEFAULT_PORT))
 	_mode_opt = _option_row(vb, "Match Mode:", ["1v1", "2v2"])
-	_cap_opt = _option_row(vb, "Point Cap:", ["150 pts", "300 pts", "500 pts"])
-	_cap_opt.selected = 1
+	_cap_opt = _option_row(vb, "Point Cap:", ["1500 pts", "3000 pts", "5000 pts"])
+	_cap_opt.selected = 2
 	_time_opt = _option_row(vb, "Match Timer:", ["15 min", "30 min", "60 min"])
 	_time_opt.selected = 2
 	_lan_ip_label = _label("", 13, Color(0.85, 0.80, 0.64), "body", HORIZONTAL_ALIGNMENT_LEFT)
@@ -602,7 +602,7 @@ func _show_panel(key: String, silent: bool = false) -> void:
 
 
 func _get_selected_match_settings() -> Dictionary:
-	var cap_vals := [150, 300, 500]
+	var cap_vals := [1500, 3000, 5000]
 	var time_vals := [900.0, 1800.0, 3600.0]
 	return {
 		"mode": "1v1" if _mode_opt.selected == 0 else "2v2",
