@@ -42,14 +42,11 @@ var _join_pending_text: String = ""
 var _graphics_modal: PanelContainer
 var _graphics_settings_panel: GraphicsSettingsPanel
 var _ui_layer: CanvasLayer
-var _loading_overlay: Control
-var _loading_label: Label
+var _loading_overlay: LoadingOverlay
 var _preview_loading: bool = false
 var _preview_chunked: bool = true
 var _preview_finish_started: bool = false
 var _preview_load_msec: int = 0
-var _loading_dots_t: float = 0.0
-var _loading_dots_i: int = 0
 var _live_world: World
 var _live_cam: Camera3D
 var _live_center: Vector3 = Vector3.ZERO
@@ -790,34 +787,8 @@ func _build_loading_overlay() -> void:
 	# instantly but stay unclickable through the synchronous world build.
 	if NetworkManager.autotest_mp or "--draft-capture" in OS.get_cmdline_user_args():
 		return
-	var overlay := ColorRect.new()
-	overlay.color = Color(0.055, 0.045, 0.035, 0.94)
-	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
-	_ui_layer.add_child(overlay)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	overlay.add_child(center)
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	center.add_child(vbox)
-	var studio := Label.new()
-	studio.text = "TACOVIA CREATIONS"
-	studio.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if _font_display != null:
-		studio.add_theme_font_override("font", _font_display)
-	studio.add_theme_font_size_override("font_size", 26)
-	studio.add_theme_color_override("font_color", Color(0.85, 0.70, 0.42))
-	vbox.add_child(studio)
-	_loading_label = Label.new()
-	_loading_label.text = "Loading world"
-	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if _font_body != null:
-		_loading_label.add_theme_font_override("font", _font_body)
-	_loading_label.add_theme_font_size_override("font_size", 16)
-	_loading_label.add_theme_color_override("font_color", Color(0.93, 0.88, 0.78))
-	vbox.add_child(_loading_label)
-	_loading_overlay = overlay
+	_loading_overlay = LoadingOverlay.new(2)
+	add_child(_loading_overlay)
 
 
 func _start_live_world() -> void:
@@ -861,6 +832,8 @@ func _finish_load_preview_world(ws: PackedScene) -> void:
 	_live_world = w
 	if w.chunked_build:
 		await w.build_complete
+	if not is_inside_tree():
+		return
 	if w.hud:
 		w.hud.visible = false
 	w.set_time_of_day_hours(12.0, true)
@@ -887,11 +860,11 @@ func _finish_load_preview_world(ws: PackedScene) -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
+	if not is_inside_tree() or _loading_overlay == null or not is_instance_valid(_loading_overlay):
+		return
 	var overlay_ref := _loading_overlay
 	_loading_overlay = null
-	var tw := create_tween()
-	tw.tween_property(overlay_ref, "modulate:a", 0.0, 0.35)
-	tw.tween_callback(overlay_ref.queue_free)
+	overlay_ref.fade_out()
 
 
 
@@ -971,13 +944,6 @@ func _place_cam(delta_angle: float, delta_time: float) -> void:
 func _process(delta: float) -> void:
 	if _preview_loading:
 		_poll_preview_load()
-	if _loading_overlay != null and is_instance_valid(_loading_overlay):
-		_loading_dots_t += delta
-		if _loading_dots_t >= 0.35:
-			_loading_dots_t = 0.0
-			_loading_dots_i = (_loading_dots_i + 1) % 4
-			if _loading_label != null:
-				_loading_label.text = "Loading world" + ["", " .", " . .", " . . ."][_loading_dots_i]
 	if _live_cam == null or _live_world == null or _tour_stops.is_empty():
 		return
 	_tour_timer += delta

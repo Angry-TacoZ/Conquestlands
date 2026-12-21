@@ -114,6 +114,26 @@ func _test_audio_manager() -> void:
 	# Startup splash + MainMenu Audio Mix sliders test
 	_assert_eq(String(ProjectSettings.get_setting("application/run/main_scene")), "res://scenes/splash.tscn", "Startup shows Tacovia Creations splash scene first")
 	_assert_true(load("res://scenes/splash.tscn") as PackedScene != null, "Splash scene loads")
+	# Splash caches the threaded menu scene and holds minimum display:
+	# re-polling after load must not consume the token and bypass the hold.
+	ResourceLoader.load_threaded_request("res://scenes/main_menu_live.tscn")
+	var splash_inst: Node = load("res://scripts/ui/Splash.gd").new()
+	splash_inst.set("_start_msec", Time.get_ticks_msec())
+	var splash_wait: int = 0
+	while splash_inst.get("_menu_scene") == null and splash_wait < 1200:
+		splash_inst.call("_process", 0.016)
+		await get_tree().process_frame
+		splash_wait += 1
+	_assert_true(splash_inst.get("_menu_scene") != null, "Splash caches threaded menu scene on load")
+	splash_inst.set("_transitioned", false)
+	splash_inst.set("_start_msec", Time.get_ticks_msec())
+	for _si in range(3):
+		splash_inst.call("_process", 0.016)
+	_assert_true(not bool(splash_inst.get("_transitioned")), "Splash minimum hold not bypassed after caching")
+	splash_inst.set("_start_msec", Time.get_ticks_msec() - 10000)
+	splash_inst.call("_process", 0.016)
+	_assert_true(bool(splash_inst.get("_transitioned")), "Splash transitions after hold once scene cached")
+	splash_inst.free()
 	var menu_scene := load("res://scenes/main_menu_live.tscn") as PackedScene
 	var menu: Node = menu_scene.instantiate()
 	get_tree().root.add_child(menu)
@@ -1248,7 +1268,7 @@ func _test_graphics_settings() -> void:
 	await get_tree().process_frame
 	var m_gfx_modal: PanelContainer = menu.get("_graphics_modal")
 	var m_gfx_panel: GraphicsSettingsPanel = menu.get("_graphics_settings_panel")
-	var m_overlay: Control = menu.get("_loading_overlay")
+	var m_overlay: CanvasLayer = menu.get("_loading_overlay")
 	_assert_true(m_overlay != null and m_overlay.visible, "MainMenu shows loading overlay until preview world is ready")
 	var m_default_settings: Dictionary = menu.call("_get_selected_match_settings")
 	_assert_true(absf(float(m_default_settings.get("match_duration_sec", 0.0)) - 3600.0) < 0.01, "MainMenu defaults Match Timer to 60 min (3600.0s)")

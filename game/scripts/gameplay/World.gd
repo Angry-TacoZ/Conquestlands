@@ -100,10 +100,7 @@ var local_player: Player = null
 var chunked_build: bool = false
 var _is_chunked: bool = false
 var _build_complete: bool = false
-var _loading_layer: CanvasLayer = null
-var _loading_label: Label = null
-var _loading_dots_t: float = 0.0
-var _loading_dots_i: int = 0
+var _loading_layer: LoadingOverlay = null
 
 
 func _ready() -> void:
@@ -145,24 +142,40 @@ func _ready() -> void:
 		_build_loading_layer()
 	_build_environment_and_terrain()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	_spawn_territory_nodes()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	_spawn_ground_pickups()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	await _spawn_resource_nodes()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	_spawn_animals()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	if not preview_mode:
 		_spawn_players()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	_spawn_ground_clutter()
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(apply_graphics_settings):
 		GraphicsManager.settings_changed.connect(apply_graphics_settings)
 	apply_graphics_settings()
 	_apply_time_of_day(true)
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
 	force_refresh_clutter_around(init_center)
 
@@ -177,7 +190,6 @@ func _ready() -> void:
 	if _loading_layer != null:
 		_loading_layer.queue_free()
 		_loading_layer = null
-		_loading_label = null
 	build_complete.emit()
 
 
@@ -185,39 +197,15 @@ func _chunk_yield() -> void:
 	# Chunked builds spread the synchronous build stages across frames so
 	# loading screens keep animating (and the window stays responsive)
 	# instead of one multi-second main-thread freeze. No-op when sync.
-	if _is_chunked:
+	if _is_chunked and is_inside_tree() and get_tree() != null:
 		await get_tree().process_frame
 
 
 func _build_loading_layer() -> void:
 	# Match-entry loading plate (menu preview uses the menu's own overlay).
 	# Shown from the first frame of _ready until the build completes.
-	_loading_layer = CanvasLayer.new()
-	_loading_layer.layer = 10
+	_loading_layer = LoadingOverlay.new(10)
 	add_child(_loading_layer)
-	var bg := ColorRect.new()
-	bg.color = Color(0.055, 0.045, 0.035, 0.94)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_STOP
-	_loading_layer.add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.add_child(center)
-	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 10)
-	center.add_child(vbox)
-	var studio := Label.new()
-	studio.text = "TACOVIA CREATIONS"
-	studio.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	studio.add_theme_font_size_override("font_size", 26)
-	studio.add_theme_color_override("font_color", Color(0.85, 0.70, 0.42))
-	vbox.add_child(studio)
-	_loading_label = Label.new()
-	_loading_label.text = "Loading world"
-	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_loading_label.add_theme_font_size_override("font_size", 16)
-	_loading_label.add_theme_color_override("font_color", Color(0.93, 0.88, 0.78))
-	vbox.add_child(_loading_label)
 
 
 func _exit_tree() -> void:
@@ -1600,6 +1588,8 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 	})
 
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	var forest_root := Node3D.new()
 	forest_root.name = "AppalachianForest"
 	add_child(forest_root)
@@ -1639,8 +1629,12 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 		_reg_count += 1
 		if _reg_count % 2000 == 0:
 			await _chunk_yield()
+			if not is_inside_tree():
+				return
 
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	# Layer 3: Young Trees & Saplings (2-10m) — chunked MultiMesh
 	var sap_specs: Array = [
 		{"key": "lod0", "begin": 0.0, "end": 160.0, "shadow": GeometryInstance3D.SHADOW_CASTING_SETTING_ON},
@@ -1653,14 +1647,24 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 
 	# Layer 4 (shrubs) & Layer 5 (logs, branches, mossy rocks, outcrops, mushrooms) — chunked MultiMesh
 	await _chunk_yield()
-	_spawn_forest_prop_chunks(forest_root, "Layer4_Shrubs", "res://assets/models/forest_shrub.glb", forest_ecosystem.layer4_shrubs, false, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 220.0, 8)
+	if not is_inside_tree():
+		return
+	await _spawn_forest_prop_chunks(forest_root, "Layer4_Shrubs", "res://assets/models/forest_shrub.glb", forest_ecosystem.layer4_shrubs, false, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 220.0, 8)
 	await _chunk_yield()
-	_spawn_forest_prop_chunks(forest_root, "Layer5_Logs", "res://assets/models/forest_log.glb", forest_ecosystem.layer5_logs, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 200.0, 8)
+	if not is_inside_tree():
+		return
+	await _spawn_forest_prop_chunks(forest_root, "Layer5_Logs", "res://assets/models/forest_log.glb", forest_ecosystem.layer5_logs, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 200.0, 8)
 	await _chunk_yield()
-	_spawn_forest_prop_chunks(forest_root, "Layer5_Branches", "res://assets/models/forest_branches.glb", forest_ecosystem.layer5_branches, true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 140.0, 8)
+	if not is_inside_tree():
+		return
+	await _spawn_forest_prop_chunks(forest_root, "Layer5_Branches", "res://assets/models/forest_branches.glb", forest_ecosystem.layer5_branches, true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 140.0, 8)
 	await _chunk_yield()
-	_spawn_forest_prop_chunks(forest_root, "Layer5_Rocks", "res://assets/models/forest_rock_small.glb", forest_ecosystem.layer5_rocks, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 160.0, 8)
+	if not is_inside_tree():
+		return
+	await _spawn_forest_prop_chunks(forest_root, "Layer5_Rocks", "res://assets/models/forest_rock_small.glb", forest_ecosystem.layer5_rocks, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 160.0, 8)
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 	# Large forest outcrops used to be decorative MultiMesh with no
 	# collider. They are boulder-sized, so players read them as mineable
 	# stone and get nothing. Spawn every one as a real mineable stone
@@ -1680,8 +1684,12 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 		converted_outcrops += 1
 	print("[WORLD] Forest outcrops converted to mineable stone nodes: %d" % converted_outcrops)
 	await _chunk_yield()
-	_spawn_forest_prop_chunks(forest_root, "Layer5_Mushrooms", "res://assets/models/forest_mushroom.glb", forest_ecosystem.layer5_mushrooms, false, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 85.0, 8)
+	if not is_inside_tree():
+		return
+	await _spawn_forest_prop_chunks(forest_root, "Layer5_Mushrooms", "res://assets/models/forest_mushroom.glb", forest_ecosystem.layer5_mushrooms, false, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 85.0, 8)
 	await _chunk_yield()
+	if not is_inside_tree():
+		return
 
 	_index_forest_lod_groups(forest_root)
 	print("[WORLD] Appalachian forest built in %.1fms | %s" % [(Time.get_ticks_usec() - t0) / 1000.0, forest_ecosystem.get_telemetry_summary()])
@@ -2051,11 +2059,17 @@ func _spawn_forest_prop_chunks(parent: Node3D, grp_name: String, glb_path: Strin
 	var buckets: Array = []
 	for _ci in range(chunk_count):
 		buckets.append([])
+	var _rec_i: int = 0
 	for r: Dictionary in records:
 		var p: Vector3 = r["pos"]
 		var gx: int = clampi(int(((p.x + 495.0) / 990.0) * float(grid_n)), 0, grid_n - 1)
 		var gz: int = clampi(int(((p.z + 495.0) / 990.0) * float(grid_n)), 0, grid_n - 1)
 		buckets[gz * grid_n + gx].append(r)
+		_rec_i += 1
+		if _rec_i % 2000 == 0:
+			await _chunk_yield()
+			if not is_inside_tree():
+				return
 
 	var shared_mats: Array[Material] = []
 	for src_mi: MeshInstance3D in mesh_nodes:
@@ -2071,6 +2085,9 @@ func _spawn_forest_prop_chunks(parent: Node3D, grp_name: String, glb_path: Strin
 		shared_mats.append(dm)
 
 	for ci in range(chunk_count):
+		await _chunk_yield()
+		if not is_inside_tree():
+			return
 		var crecs: Array = buckets[ci]
 		if crecs.is_empty():
 			continue
@@ -2298,13 +2315,7 @@ func _spawn_players() -> void:
 
 func _process(delta: float) -> void:
 	if not _build_complete:
-		# Still building (chunked): only animate the loading dots.
-		if _loading_label != null:
-			_loading_dots_t += delta
-			if _loading_dots_t >= 0.35:
-				_loading_dots_t = 0.0
-				_loading_dots_i = (_loading_dots_i + 1) % 4
-				_loading_label.text = "Loading world" + ["", " .", " . .", " . . ."][_loading_dots_i]
+		# Still building (chunked): LoadingOverlay animates its own dots.
 		return
 	if not preview_mode and not match_over and not _time_of_day_override:
 		time_of_day_hours = fposmod(time_of_day_hours + (24.0 / maxf(60.0, match_duration_sec)) * delta, 24.0)
@@ -2515,6 +2526,8 @@ func try_smelt_bronze(team: int, inv: Dictionary, pos: Vector3) -> Dictionary:
 
 
 func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, weapon_id: String) -> void:
+	if not _build_complete:
+		return
 	var stats := TechTree.get_weapon_stats(weapon_id)
 	var range_m: float = float(stats["range"])
 	var dmg: int = int(stats["damage"])
@@ -2579,6 +2592,8 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 
 
 func server_handle_fire_bow(shooter: Player, origin: Vector3, dir: Vector3) -> void:
+	if not _build_complete:
+		return
 	if not shooter.has_bow or int(shooter.inventory.get("arrows", 0)) <= 0:
 		return
 	shooter.inventory["arrows"] = int(shooter.inventory["arrows"]) - 1
@@ -2592,6 +2607,8 @@ func server_handle_fire_bow(shooter: Player, origin: Vector3, dir: Vector3) -> v
 
 @rpc("authority", "call_local", "reliable")
 func spawn_arrow_visual(origin: Vector3, dir: Vector3, shooter_pid: int, shooter_team: int, dmg: int) -> void:
+	if not _build_complete:
+		return
 	var arrow := ArrowProjectile.new()
 	_projectiles_root.add_child(arrow)
 	var is_auth := (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
@@ -2620,6 +2637,8 @@ func _collect_ground_pickup_for_player(p: Player, gp: GroundPickup) -> void:
 
 
 func server_handle_interact(p: Player) -> void:
+	if not _build_complete:
+		return
 	var tn := get_nearest_territory_node(p.global_position, 4.4)
 	if tn:
 		var res := tn.try_claim(p.team, p.inventory)
@@ -2648,6 +2667,8 @@ func server_handle_interact(p: Player) -> void:
 
 
 func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, yaw: float) -> void:
+	if not _build_complete:
+		return
 	var res := try_place_structure(p.team, p.inventory, p.unlocked_techs, struct_id, pos, yaw)
 	if not res["ok"]:
 		p.notify_toast.rpc_id(p.peer_id, res["reason"])
@@ -2661,6 +2682,8 @@ func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, y
 
 
 func server_handle_smelt_bronze(p: Player) -> void:
+	if not _build_complete:
+		return
 	var res := try_smelt_bronze(p.team, p.inventory, p.global_position)
 	if res["ok"]:
 		var xp_gain: int = int(GameConfig.XP_REWARDS["smelt_bronze"])

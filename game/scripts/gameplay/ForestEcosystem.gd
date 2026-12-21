@@ -427,13 +427,14 @@ func generate(config: Dictionary) -> void:
 
 	await _yield_if_chunked()
 	# Layer 5: Ground Floor Props (logs, fallen branches, mossy rocks, outcrops, mushrooms)
-	_spawn_floor_props(rng, dense_ha, l1_hash, hash_cell)
+	await _spawn_floor_props(rng, dense_ha, l1_hash, hash_cell)
 
 
 func _spawn_floor_props(rng: RandomNumberGenerator, dense_ha: float, l1_hash: Dictionary, hash_cell: float) -> void:
 	var log_target: int = maxi(0, int(round(dense_ha * 38.0)))
 	var attempts: int = 0
 	var log_positions: Array[Vector2] = []
+	await _yield_if_chunked()
 	while layer5_logs.size() < log_target and attempts < maxi(600, log_target * 25):
 		attempts += 1
 		var wx: float = rng.randf_range(bounds_min.x + 2.5, bounds_max.x - 2.5)
@@ -458,6 +459,7 @@ func _spawn_floor_props(rng: RandomNumberGenerator, dense_ha: float, l1_hash: Di
 
 	var br_target: int = maxi(0, int(round(dense_ha * 260.0)))
 	attempts = 0
+	await _yield_if_chunked()
 	while layer5_branches.size() < br_target and attempts < maxi(1200, br_target * 12):
 		attempts += 1
 		var wx: float = rng.randf_range(bounds_min.x + 1.5, bounds_max.x - 1.5)
@@ -478,6 +480,7 @@ func _spawn_floor_props(rng: RandomNumberGenerator, dense_ha: float, l1_hash: Di
 
 	var rk_target: int = maxi(0, int(round(dense_ha * 165.0)))
 	attempts = 0
+	await _yield_if_chunked()
 	while layer5_rocks.size() < rk_target and attempts < maxi(900, rk_target * 14):
 		attempts += 1
 		var wx: float = rng.randf_range(bounds_min.x + 1.5, bounds_max.x - 1.5)
@@ -498,6 +501,7 @@ func _spawn_floor_props(rng: RandomNumberGenerator, dense_ha: float, l1_hash: Di
 
 	var oc_target: int = maxi(0, int(round(dense_ha * 14.0)))
 	attempts = 0
+	await _yield_if_chunked()
 	while layer5_outcrops.size() < oc_target and attempts < maxi(350, oc_target * 25):
 		attempts += 1
 		var wx: float = rng.randf_range(bounds_min.x + 4.0, bounds_max.x - 4.0)
@@ -538,6 +542,7 @@ func _spawn_floor_props(rng: RandomNumberGenerator, dense_ha: float, l1_hash: Di
 				"canopy_at_pos": sample_canopy(wx, wz),
 			})
 	attempts = 0
+	await _yield_if_chunked()
 	while layer5_mushrooms.size() < mush_target and attempts < maxi(600, mush_target * 12):
 		attempts += 1
 		var wx: float = rng.randf_range(bounds_min.x + 1.5, bounds_max.x - 1.5)
