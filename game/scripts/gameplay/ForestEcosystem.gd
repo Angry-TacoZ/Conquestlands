@@ -32,6 +32,7 @@ var catalog: Dictionary = {}
 var bounds_min := Vector2(-75.0, -75.0)
 var bounds_max := Vector2(75.0, 75.0)
 var cell_size: float = 1.0
+var chunked: bool = false
 var grid_w: int = 150
 var grid_h: int = 150
 
@@ -106,6 +107,13 @@ func _clear_records() -> void:
 	layer5_mushrooms.clear()
 
 
+func _yield_if_chunked() -> void:
+	if chunked:
+		var tree := Engine.get_main_loop() as SceneTree
+		if tree != null:
+			await tree.process_frame
+
+
 func generate(config: Dictionary) -> void:
 	_clear_records()
 	catalog = config.get("catalog", {})
@@ -116,6 +124,7 @@ func generate(config: Dictionary) -> void:
 	bounds_max = config.get("bounds_max", Vector2(75.0, 75.0))
 	cell_size = maxf(0.5, float(config.get("cell_size", 1.0)))
 	var seed_val: int = int(config.get("seed_val", 90421))
+	chunked = bool(config.get("chunked_build", false))
 	var target_trees_per_ha: float = float(config.get("target_trees_per_ha", 540.0))
 	var include_meadow_scatter: bool = bool(config.get("include_meadow_scatter", false))
 	var meadow_trees_per_ha: float = float(config.get("meadow_trees_per_ha", 6.0))
@@ -170,6 +179,7 @@ func generate(config: Dictionary) -> void:
 			forest_mask_map[row_off + gx] = f_val
 			moisture_map[row_off + gx] = clampf(float(_moisture_fn.call(wx, wz)), 0.0, 1.0) if _moisture_fn.is_valid() else 0.45
 
+	await _yield_if_chunked()
 	# =========================================================================
 	# STAGE 1: PLACE CANOPY FIRST (Layer 1: 20-30m & Layer 2: 10-20m + snags)
 	# =========================================================================
@@ -198,6 +208,8 @@ func generate(config: Dictionary) -> void:
 	var attempts: int = 0
 	while l1_placed < l1_target and attempts < l1_max_attempts:
 		attempts += 1
+		if chunked and attempts % 4000 == 0:
+			await _yield_if_chunked()
 		var wx: float = rng.randf_range(bounds_min.x + 1.5, bounds_max.x - 1.5)
 		var wz: float = rng.randf_range(bounds_min.y + 1.5, bounds_max.y - 1.5)
 		var f_mask: float = _sample_grid(forest_mask_map, wx, wz)
@@ -232,12 +244,15 @@ func generate(config: Dictionary) -> void:
 		_hash_add(l1_hash, hash_cell, wx, wz)
 		l1_placed += 1
 
+	await _yield_if_chunked()
 	# Layer 2 Placement (Secondary Canopy: maple, beech, birch, oak + dead/broken/leaning)
 	var l2_max_attempts: int = maxi(5000, l2_target * 26)
 	var l2_placed: int = 0
 	attempts = 0
 	while l2_placed < l2_target and attempts < l2_max_attempts:
 		attempts += 1
+		if chunked and attempts % 4000 == 0:
+			await _yield_if_chunked()
 		var wx: float = rng.randf_range(bounds_min.x + 1.5, bounds_max.x - 1.5)
 		var wz: float = rng.randf_range(bounds_min.y + 1.5, bounds_max.y - 1.5)
 		var f_mask: float = _sample_grid(forest_mask_map, wx, wz)
@@ -306,6 +321,7 @@ func generate(config: Dictionary) -> void:
 			_hash_add(l1_hash, hash_cell, wx, wz)
 			m_placed += 1
 
+	await _yield_if_chunked()
 	# =========================================================================
 	# STAGE 2: RASTERIZE SPATIAL CANOPY COVERAGE MAP (Beer-Lambert transmittance)
 	# =========================================================================
@@ -323,6 +339,7 @@ func generate(config: Dictionary) -> void:
 
 	_compute_telemetry(clearing_centers)
 
+	await _yield_if_chunked()
 	# =========================================================================
 	# STAGE 3: CANOPY-DEPENDENT LAYERS (Layer 3, Layer 4, Layer 5)
 	# =========================================================================
@@ -372,6 +389,7 @@ func generate(config: Dictionary) -> void:
 		_hash_add(sap_hash, hash_cell, wx, wz)
 		sap_placed += 1
 
+	await _yield_if_chunked()
 	# Layer 4: Shrubs & Understory (0.5-3.0m) — mountain laurel / woodland understory thickets
 	var shrub_hash: Dictionary = {}
 	var shrub_target: int = maxi(0, int(round(dense_ha * 460.0)))
@@ -407,6 +425,7 @@ func generate(config: Dictionary) -> void:
 		_hash_add(shrub_hash, hash_cell, wx, wz)
 		shrub_placed += 1
 
+	await _yield_if_chunked()
 	# Layer 5: Ground Floor Props (logs, fallen branches, mossy rocks, outcrops, mushrooms)
 	_spawn_floor_props(rng, dense_ha, l1_hash, hash_cell)
 

@@ -42,6 +42,7 @@ func _run_all() -> void:
 	await _test_inventory_and_equipment()
 	await _test_tactical_map()
 	await _test_graphics_settings()
+	await _test_chunked_world_build()
 	await _test_world_territory_building_combat_scoring()
 
 	print("=== SUMMARY: %d passed, %d failed ===" % [_passed, _failures.size()])
@@ -1405,6 +1406,26 @@ func _sum_multimesh_instances(root_node: Node) -> int:
 		if mmi != null and mmi.multimesh != null:
 			total += mmi.multimesh.instance_count
 	return total
+
+
+func _test_chunked_world_build() -> void:
+	var solo_err: int = NetworkManager.start_solo_test("ChunkTester", GameConfig.TEAM_RED, {}, false)
+	_assert_eq(solo_err, OK, "Chunked build test starts solo cleanly")
+	var chunked_scene: PackedScene = load("res://scenes/world.tscn") as PackedScene
+	var cw: Node = chunked_scene.instantiate()
+	cw.set("chunked_build", true)
+	get_tree().root.add_child(cw)
+	var waited: int = 0
+	while not bool(cw.get("_build_complete")) and waited < 3600:
+		await get_tree().process_frame
+		waited += 1
+	_assert_true(bool(cw.get("_build_complete")), "Chunked world build completes (frames=%d)" % waited)
+	_assert_true(cw.get("local_player") != null, "Chunked world spawns the local player")
+	_assert_true((cw.get("resource_nodes") as Dictionary).size() > 1000, "Chunked world registers resource nodes (actual=%d)" % (cw.get("resource_nodes") as Dictionary).size())
+	_assert_true((cw.get("ground_pickups") as Dictionary).size() >= 220, "Chunked world spawns ground pickups (actual=%d)" % (cw.get("ground_pickups") as Dictionary).size())
+	cw.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
 
 
 func _test_world_territory_building_combat_scoring() -> void:

@@ -45,6 +45,7 @@ var _ui_layer: CanvasLayer
 var _loading_overlay: Control
 var _loading_label: Label
 var _preview_loading: bool = false
+var _preview_chunked: bool = true
 var _preview_finish_started: bool = false
 var _preview_load_msec: int = 0
 var _loading_dots_t: float = 0.0
@@ -824,6 +825,7 @@ func _start_live_world() -> void:
 		return
 	_preview_load_msec = Time.get_ticks_msec()
 	if "--draft-capture" in OS.get_cmdline_user_args():
+		_preview_chunked = false
 		get_tree().create_timer(0.05).timeout.connect(_load_preview_world)
 		return
 	# Stream the world scene on a worker thread while the menu (behind
@@ -854,8 +856,11 @@ func _finish_load_preview_world(ws: PackedScene) -> void:
 		return
 	var w: World = ws.instantiate()
 	w.preview_mode = true
+	w.chunked_build = _preview_chunked
 	add_child(w)
 	_live_world = w
+	if w.chunked_build:
+		await w.build_complete
 	if w.hud:
 		w.hud.visible = false
 	w.set_time_of_day_hours(12.0, true)
