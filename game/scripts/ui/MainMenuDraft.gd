@@ -35,6 +35,8 @@ var _music_slider: HSlider
 var _music_pct_lbl: Label
 var _sfx_slider: HSlider
 var _sfx_pct_lbl: Label
+var _join_pending: bool = false
+var _join_pending_text: String = ""
 var _live_world: World
 var _live_cam: Camera3D
 var _live_center: Vector3 = Vector3.ZERO
@@ -642,9 +644,12 @@ func _on_join_pressed() -> void:
 	var port := int(_join_port_edit.text)
 	if port <= 0:
 		port = GameConfig.DEFAULT_PORT
-	_status_label.text = "Connecting to %s:%d..." % [_join_ip_edit.text, port]
+	_join_pending = true
+	_join_pending_text = "Connecting to %s:%d..." % [_join_ip_edit.text, port]
+	_status_label.text = _join_pending_text
 	var err := NetworkManager.join_game(_join_ip_edit.text, port, _name_edit.text)
 	if err != OK:
+		_join_pending = false
 		_status_label.text = "Join failed (error %d)." % err
 
 
@@ -660,15 +665,18 @@ func _on_switch_pressed() -> void:
 
 func _on_leave_pressed() -> void:
 	AudioManager.play_sfx_2d("ui_click", -6.0)
+	_join_pending = false
 	NetworkManager.leave_game()
 	_refresh_lobby()
 
 
 func _on_conn_ok() -> void:
+	_join_pending = false
 	_status_label.text = "Connected to host!"
 
 
 func _on_conn_failed(reason: String) -> void:
+	_join_pending = false
 	_status_label.text = reason
 
 
@@ -688,6 +696,8 @@ func _refresh_lobby() -> void:
 		return
 	var connected: bool = multiplayer.has_multiplayer_peer() and not (multiplayer.get_multiplayer_peer() is OfflineMultiplayerPeer)
 	var hosting := connected and NetworkManager.is_host()
+	if connected:
+		_join_pending = false
 	_switch_btn.disabled = not connected
 	_leave_btn.disabled = not connected
 	_start_btn.disabled = not hosting
@@ -711,7 +721,7 @@ func _refresh_lobby() -> void:
 			NetworkManager.players.size(),
 		]
 	else:
-		_status_label.text = "Not connected. Host or Join a match."
+		_status_label.text = _join_pending_text if _join_pending else "Not connected. Host or Join a match."
 
 
 func _capture_sequence() -> void:
