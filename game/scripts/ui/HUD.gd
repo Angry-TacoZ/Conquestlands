@@ -590,7 +590,7 @@ func _build_hud() -> void:
 	res_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats_root.add_child(res_strip)
 	_hud_res_counts.clear()
-	for rk: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows", "yarrow"]:
+	for rk: String in GameConfig.RESOURCE_LABELS:
 		var r_pair := HBoxContainer.new()
 		r_pair.add_theme_constant_override("separation", 3)
 		r_pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1462,12 +1462,13 @@ func refresh_player(p: Player) -> void:
 	for rk: String in _hud_res_counts:
 		var lbl: Label = _hud_res_counts[rk]
 		lbl.text = str(int(inv.get(rk, 0)))
-	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Bronze:%d  Arrows:%d  Yarrow:%d" % [
+	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Iron:%d  Bronze:%d  Arrows:%d  Yarrow:%d" % [
 		int(inv.get("wood", 0)),
 		int(inv.get("stone", 0)),
 		int(inv.get("hide", 0)),
 		int(inv.get("copper", 0)),
 		int(inv.get("tin", 0)),
+		int(inv.get("iron", 0)),
 		int(inv.get("bronze", 0)),
 		int(inv.get("arrows", 0)),
 		int(inv.get("yarrow", 0)),
@@ -1704,7 +1705,7 @@ func _rebuild_inventory_panel() -> void:
 	for c in _resource_row.get_children():
 		_resource_row.remove_child(c)
 		c.queue_free()
-	for r_id: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows", "yarrow"]:
+	for r_id: String in GameConfig.RESOURCE_LABELS:
 		var r_slot := InventorySlot.new()
 		r_slot.setup_slot("resource", "", -1, r_id, int(p.inventory.get(r_id, 0)), "", str(GameConfig.RESOURCE_LABELS.get(r_id, r_id)))
 		_resource_row.add_child(r_slot)

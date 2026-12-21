@@ -5,7 +5,7 @@ const SPLIT_TIME := 0.48
 const HOLD_TIME := 0.53
 const CLEAR_TIME := 0.32
 
-const ORE_COLORS := {"tin": Color("c5e6ff"), "copper": Color("e98b4a")}
+const ORE_COLORS := {"iron": Color("92533c"), "tin": Color("c5e6ff"), "copper": Color("e98b4a")}
 
 var kind: String
 var model: Node3D

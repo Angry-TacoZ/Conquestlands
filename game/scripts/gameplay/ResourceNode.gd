@@ -9,6 +9,7 @@ const MODEL_PATHS := {
 	"stone": "res://assets/models/stone_node.glb",
 	"copper": "res://assets/models/copper_node.glb",
 	"tin": "res://assets/models/tin_node.glb",
+	"iron": "res://assets/models/iron_node.glb",
 }
 
 const TREE_VARIANTS := {
@@ -75,6 +76,7 @@ const NODE_MAX_HP := {
 	"stone": 75,
 	"copper": 90,
 	"tin": 90,
+	"iron": 90,
 }
 
 const RESPAWN_SECONDS: float = 35.0
@@ -170,7 +172,7 @@ func _build_visuals() -> void:
 					inst.scale = Vector3(1.35, 1.35, 1.35)
 				elif resource_type in ["wood", "stone"] and visual_scale != 1.0:
 					inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
-				if resource_type in ["stone", "copper", "tin"]:
+				if resource_type in GameConfig.MINERALS:
 					if tree_variant == "outcrop":
 						inst.scale *= Vector3(1.45, 0.86, 1.45)
 					_fracture = BoulderBreak.new(inst, resource_type)
@@ -197,13 +199,12 @@ func _build_visuals() -> void:
 		_collider.shape = shape
 		_collider.position = Vector3(0, 0.625, 0)
 	elif resource_type == "stone" and tree_variant == "outcrop":
-		# Outcrop model is ~4.2 m wide before scale and sits 0.25 m below
-		# node origin; size the collider to the visible rock.
+		# Wider, flatter boulder used in forest clearings.
 		var shape := CylinderShape3D.new()
 		shape.radius = 1.75 * visual_scale
-		shape.height = 1.7 * visual_scale
+		shape.height = 1.46 * visual_scale
 		_collider.shape = shape
-		_collider.position = Vector3(0, 0.35 * visual_scale, 0)
+		_collider.position = Vector3(0, 0.73 * visual_scale, 0)
 	else:
 		var shape := CylinderShape3D.new()
 		shape.radius = 1.35
@@ -284,7 +285,7 @@ func apply_harvest(damage: int, tool_tier: int = 1) -> Dictionary:
 	hp = maxi(0, hp - damage)
 	var yield_resource: String = "wood" if resource_type == "bush" else resource_type
 	var base_yield: int = 2
-	if resource_type in ["stone", "copper", "tin"] and tool_tier >= 2:
+	if resource_type in GameConfig.MINERALS and tool_tier >= 2:
 		base_yield = 4
 	elif resource_type in ["wood", "bush"] and tool_tier >= 2:
 		base_yield = 3

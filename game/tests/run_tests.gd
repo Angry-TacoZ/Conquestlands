@@ -34,6 +34,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_mining()
 	await _test_audio_manager()
 	_test_solo_test_mode()
 	await _test_survival_tools_and_pickups()
@@ -566,6 +567,7 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_eq(int(dep_by_type.get("stone", 0)), 24, "Round plans 24 randomized stone deposits")
 	_assert_eq(int(dep_by_type.get("copper", 0)), 12, "Round plans 12 randomized copper deposits")
 	_assert_eq(int(dep_by_type.get("tin", 0)), 8, "Round plans 8 randomized tin deposits")
+	_assert_eq(int(dep_by_type.get("iron", 0)), 6, "Round plans 6 randomized iron deposits")
 	_assert_eq(int(dep_by_type.get("bush", 0)), 14, "Round plans 14 randomized bush deposits")
 	_assert_true(dep_nodes_total >= 80, "Randomized deposits spawn >= 80 field nodes in a round (actual=%d)" % dep_nodes_total)
 	_assert_eq(dep_wrong_type, 0, "Every deposit node is a mineable node of the deposit type")
@@ -979,7 +981,7 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_inventory_panel()
 		await get_tree().process_frame
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
-		_assert_eq(world.hud._resource_row.get_child_count(), 8, "Resources pouch displays 8 icon tiles")
+		_assert_eq(world.hud._resource_row.get_child_count(), 9, "Resources pouch displays 9 icon tiles")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
@@ -1170,6 +1172,7 @@ func _test_glb_models() -> void:
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
+		"iron_node.glb",
 		"yarrow_plant.glb",
 		"yarrow_bundle.glb",
 		"territory_node.glb",
@@ -1665,7 +1668,7 @@ func _test_world_territory_building_combat_scoring() -> void:
 		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
 		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
-		_assert_eq(world.hud._hud_res_counts.size(), 8, "Stylized HUD renders 8 iconized resource counters")
+		_assert_eq(world.hud._hud_res_counts.size(), 9, "Stylized HUD renders 9 iconized resource counters")
 		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
 		if world.local_player != null:
 			world.local_player.active_slot = 4
@@ -1711,3 +1714,33 @@ func _test_world_territory_building_combat_scoring() -> void:
 
 	world.queue_free()
 	await get_tree().process_frame
+
+
+func _test_mining() -> void:
+	for tool in ["stone_pickaxe", "bronze_pickaxe", "stone_axe"]:
+		_assert_eq(TechTree.can_tool_harvest_node(tool, "iron").ok, tool != "stone_axe", tool + " iron permission")
+	for kind in ["stone", "copper", "tin", "iron", "outcrop"]:
+		var mineral: String = "stone" if kind == "outcrop" else kind
+		var rock := ResourceNode.new()
+		rock.setup("test", mineral, Vector3.ZERO, 0.0, "outcrop" if kind == "outcrop" else "")
+		add_child(rock)
+		var fx = rock._fracture
+		_assert_eq(rock.apply_harvest(rock.hp - 1).amount, 2, kind + " normal yield")
+		_assert_true(not fx.cracks[0].visible and not rock.depleted, kind + " intact until final hit")
+		var result := rock.apply_harvest(1, 2)
+		_assert_true(result.resource == mineral and result.amount == 6, kind + " bronze finishing yield")
+		var tween: Tween = fx.sequence
+		rock.set_depleted_state(true, 0)
+		_assert_true(tween == fx.sequence and rock._collider.disabled and fx.cracks[0].visible, kind + " single fracture on sync")
+		_assert_eq(rock.apply_harvest(1).amount, 0, kind + " no repeat payout")
+		tween.custom_step(1.0)
+		_assert_true(fx.halves[1].position.x - fx.halves[0].position.x > 0.5 and fx.model.visible, kind + " split")
+		tween.custom_step(1.0)
+		_assert_true(not fx.model.visible and fx.fragments.is_empty(), kind + " debris cleared")
+		rock._process(ResourceNode.RESPAWN_SECONDS + 1.0)
+		_assert_true(rock.hp == rock.max_hp and not rock._collider.disabled and fx.model.visible, kind + " respawn")
+		rock.set_depleted_state(true, 0)
+		fx.sequence.custom_step(0.6)
+		rock.set_depleted_state(false, rock.max_hp)
+		_assert_true(fx.fragments.is_empty() and fx.halves[0].transform == Transform3D.IDENTITY and not fx.cracks[0].visible, kind + " early restore")
+		rock.free()
