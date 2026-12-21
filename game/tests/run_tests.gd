@@ -1386,6 +1386,10 @@ func _test_world_territory_building_combat_scoring() -> void:
 	world.set_time_of_day_hours(12.0, false)
 	if world.hud != null:
 		_assert_true(world.hud._clock_lbl != null and world.hud._clock_lbl.text == "12:00 PM", "HUD clock restores to 12:00 PM at noon")
+		_assert_true(world.hud._score_red_lbl.text == "CRIMSON  0" and world.hud._score_blue_lbl.text == "COBALT  0", "HUD score labels start at plain 0 without /300 cap")
+		world.hud.refresh_match_bar({GameConfig.TEAM_RED: 12, GameConfig.TEAM_BLUE: 7}, world.time_remaining, world.territory_nodes)
+		_assert_true(world.hud._score_red_lbl.text == "CRIMSON  12" and world.hud._score_blue_lbl.text == "COBALT  7", "HUD score labels climb cleanly without /cap suffix")
+		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
 		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
 		_assert_eq(world.hud._hud_res_counts.size(), 7, "Stylized HUD renders 7 iconized resource counters")

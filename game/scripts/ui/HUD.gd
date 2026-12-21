@@ -337,9 +337,9 @@ func _build_hud() -> void:
 	top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	top_bar.offset_top = 8
-	top_bar.offset_left = -310
-	top_bar.offset_right = 310
-	top_bar.custom_minimum_size = Vector2(610, 50)
+	top_bar.offset_left = -275
+	top_bar.offset_right = 275
+	top_bar.custom_minimum_size = Vector2(540, 50)
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_theme_stylebox_override("panel", _make_nine_patch_style("res://assets/ui/hud_banner_top.png", 18, 16, 22, 8))
 	add_child(top_bar)
@@ -351,7 +351,7 @@ func _build_hud() -> void:
 	top_bar.add_child(top_hb)
 
 	_score_red_lbl = Label.new()
-	_score_red_lbl.text = "CRIMSON  0 / 300"
+	_score_red_lbl.text = "CRIMSON  0"
 	_score_red_lbl.add_theme_font_size_override("font_size", 17)
 	if _font_display != null:
 		_score_red_lbl.add_theme_font_override("font", _font_display)
@@ -416,7 +416,7 @@ func _build_hud() -> void:
 	time_hb.add_child(_clock_lbl)
 
 	_score_blue_lbl = Label.new()
-	_score_blue_lbl.text = "COBALT  0 / 300"
+	_score_blue_lbl.text = "COBALT  0"
 	_score_blue_lbl.add_theme_font_size_override("font_size", 17)
 	if _font_display != null:
 		_score_blue_lbl.add_theme_font_override("font", _font_display)
@@ -1386,13 +1386,12 @@ func _update_context_prompt(p: Player) -> void:
 func _refresh_map_panel() -> void:
 	if _map_panel == null or _world == null:
 		return
-	var cap: int = _world.point_cap
 	var r_pts: int = int(_world.scores.get(GameConfig.TEAM_RED, 0))
 	var b_pts: int = int(_world.scores.get(GameConfig.TEAM_BLUE, 0))
 	var secs: int = int(ceil(maxf(0.0, _world.time_remaining)))
 	if _map_score_lbl:
 		var tod_str: String = _world.get_time_of_day_label()
-		_map_score_lbl.text = "CRIMSON: %d/%d  |  COBALT: %d/%d  |  %02d:%02d  |  %s" % [r_pts, cap, b_pts, cap, secs / 60, secs % 60, tod_str]
+		_map_score_lbl.text = "CRIMSON: %d  |  COBALT: %d  |  %02d:%02d  |  %s" % [r_pts, b_pts, secs / 60, secs % 60, tod_str]
 
 	var local_team: int = _world.local_player.team if _world.local_player else GameConfig.TEAM_NONE
 	for nid in _world.territory_nodes:
@@ -1417,9 +1416,8 @@ func _refresh_map_panel() -> void:
 
 
 func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary) -> void:
-	var cap: int = _world.point_cap if _world else GameConfig.DEFAULT_POINT_CAP
-	_score_red_lbl.text = "CRIMSON  %d / %d" % [int(scores.get(GameConfig.TEAM_RED, 0)), cap]
-	_score_blue_lbl.text = "COBALT  %d / %d" % [int(scores.get(GameConfig.TEAM_BLUE, 0)), cap]
+	_score_red_lbl.text = "CRIMSON  %d" % int(scores.get(GameConfig.TEAM_RED, 0))
+	_score_blue_lbl.text = "COBALT  %d" % int(scores.get(GameConfig.TEAM_BLUE, 0))
 	var secs := int(ceil(maxf(0.0, time_left)))
 	_timer_lbl.text = "%02d:%02d" % [secs / 60, secs % 60]
 	if _clock_lbl != null and _world != null:
