@@ -23,6 +23,7 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-017` | 2026-12-20 | `PR #2` | Changing only `--share-dir` removes the previous share’s local archive | CLI reuses a single local root while retention only counts ZIPs from the selected share. | Fixed & Verified |
 | `BUG-018` | 2026-12-20 | `PR #2` | A failed package can become LATEST without metadata | ZIP publication precedes local copy, retention and index update. A live download locks the oldest ZIP on Windows and aborts retention. | Fixed & Verified |
 | `BUG-019` | 2026-12-20 | `PR #2` | Unrelated files enter shared builds | Packaging selects every file in the Windows output directory after checking the required pair. | Fixed & Verified |
+| `BUG-020` | 2026-12-20 | `PR #3` | Researching Stone Smelter left no build option in `[C]`, showing only a greyed-out `Smelt Bronze` bar | `Stone Smelter` wasn't in `TechTree.RECIPES` or surfaced as a structure row in `[C]`, lacked hints, and placement only allowed claimed Territory Node rings (not Base Camp/Village) | Fixed & Verified |
 
 ---
 
@@ -80,3 +81,8 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Files** — `tools/serve_builds.py`, `tools/test_build_distributor.py`.
 - **Fix** — Packages exclusively `REQUIRED_FILES` (`Conquestlands.exe` and `libterrain.windows.release.x86_64.dll`) into both the ZIP and local build folder.
 - **Verification** — `test_only_required_artifacts_are_distributed` confirms extra files (`notes.txt`, `.debug`, `previous.exe`) are excluded from both outputs.
+
+### `BUG-020` — Stone Smelter unbuildable from `[C]` & restricted to node rings (`PR #3`)
+- **Files** — `game/scripts/autoload/TechTree.gd`, `game/scripts/gameplay/World.gd`, `game/scripts/gameplay/Player.gd`, `game/scripts/ui/HUD.gd`, `game/tests/run_tests.gd`.
+- **Fix** — Added a `BUILD STRUCTURES (Direct Placement)` section at the top of `[C]` for `Stone Smelter` (`Place [6]`, `8 Stone, 2 Wood`), `Wood Palisade` (`Place [5]`), and `Bronze-Stone Wall` (`Place [5]`); updated Smelt Bronze header, `TechTree` descriptions, and the live build HUD prompt (priority above pickup/tree prompts) with exact cost and placement status; allowed placing `Stone Smelter` at the player's own Base Camp / Village (off the stone spawn pad, excluding enemy camps; walls remain Territory Node rings only); and replicated grounded `s.global_position` in `server_handle_place_structure()`.
+- **Verification** — `710/710` headless unit tests pass (15 new assertions covering `[C]` locked/Need Res/Place `[6]` states, `enter_build_mode()`, spawn-pad/enemy/wall rejections, Base Camp smelter placement, and bronze smelting), plus 2-process ENet loopback pass.

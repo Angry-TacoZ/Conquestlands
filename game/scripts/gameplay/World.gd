@@ -15,10 +15,14 @@ const SKY_SHADER := preload("res://assets/shaders/sky_clouds.gdshader")
 const CLUTTER_CHUNK_SIZE: float = 32.0
 const CLUTTER_GRID_RADIUS: int = 4 # 9x9 = 81 active chunks around camera (288m x 288m, +-144m)
 const TERRAIN_VISUAL_HALF_EXTENT: float = 634.0 # Visual Terrain3D skirt ([-640..+640] minus 6m safety margin)
+const VILLAGE_BACK_OFFSET: float = 16.0
+const VILLAGE_CLEAR_RADIUS: float = 20.5
+const DAY_START_HOUR: float = 12.0
 
 var terrain: Terrain3D = null
 var forest_ecosystem: ForestEcosystem = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
+var base_villages: Dictionary = {} # team_id -> BaseVillage
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
 var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
 var animals: Dictionary = {} # animal_uid -> Animal
@@ -53,9 +57,17 @@ var _last_pebble_scale := Vector3.ZERO
 
 var scores := {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
 var point_cap: int = GameConfig.DEFAULT_POINT_CAP
+var match_duration_sec: float = GameConfig.DEFAULT_MATCH_DURATION_SEC
 var time_remaining: float = GameConfig.DEFAULT_MATCH_DURATION_SEC
+var time_of_day_hours: float = DAY_START_HOUR
 var match_over: bool = false
 var winner_team: int = GameConfig.TEAM_NONE
+
+var _time_of_day_override: bool = false
+var _base_ambient_energy: float = 0.46
+var _base_ambient_sky_contrib: float = 0.76
+var _current_night_factor: float = 0.0
+var _camp_brazier_lights: Array[OmniLight3D] = []
 
 var _score_accum: float = 0.0
 var _animal_sync_accum: float = 0.0
@@ -81,7 +93,9 @@ var local_player: Player = null
 
 func _ready() -> void:
 	point_cap = int(NetworkManager.match_settings.get("point_cap", GameConfig.DEFAULT_POINT_CAP))
-	time_remaining = float(NetworkManager.match_settings.get("match_duration_sec", GameConfig.DEFAULT_MATCH_DURATION_SEC))
+	match_duration_sec = maxf(60.0, float(NetworkManager.match_settings.get("match_duration_sec", GameConfig.DEFAULT_MATCH_DURATION_SEC)))
+	time_remaining = match_duration_sec
+	time_of_day_hours = DAY_START_HOUR
 
 	_nodes_root = Node3D.new()
 	_nodes_root.name = "TerritoryNodes"
@@ -121,6 +135,7 @@ func _ready() -> void:
 	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(apply_graphics_settings):
 		GraphicsManager.settings_changed.connect(apply_graphics_settings)
 	apply_graphics_settings()
+	_apply_time_of_day(true)
 	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
 	force_refresh_clutter_around(init_center)
 
@@ -381,6 +396,162 @@ func _build_environment_and_terrain() -> void:
 			light.light_energy = 1.6
 			light.omni_range = 11.0
 			add_child(light)
+			_camp_brazier_lights.append(light)
+
+		# Ambient team Base Village in the clearing behind each spawn pad (Age 1 -> Age 5 swap ready)
+		var village := BaseVillage.new()
+		add_child(village)
+		village.setup(t, Vector3(camp_x, camp_y, camp_z), get_terrain_height, 1)
+		base_villages[t] = village
+
+
+static func is_inside_camp_village(x: float, z: float, margin: float = 0.0) -> bool:
+	var r: float = VILLAGE_CLEAR_RADIUS + margin
+	var r_sq: float = r * r
+	var red_cx: float = -GameConfig.CAMP_X - VILLAGE_BACK_OFFSET
+	var blue_cx: float = GameConfig.CAMP_X + VILLAGE_BACK_OFFSET
+	var dz: float = z - GameConfig.CAMP_Z
+	var dx_r: float = x - red_cx
+	var dx_b: float = x - blue_cx
+	return (dx_r * dx_r + dz * dz < r_sq) or (dx_b * dx_b + dz * dz < r_sq)
+
+
+static func compute_time_of_day_hours(time_left: float, total_duration: float) -> float:
+	var dur: float = maxf(60.0, total_duration)
+	var elapsed: float = clampf(dur - time_left, 0.0, dur)
+	return fposmod(DAY_START_HOUR + (elapsed / dur) * 24.0, 24.0)
+
+
+static func format_time_of_day(hours: float) -> String:
+	var wrapped: float = fposmod(hours, 24.0)
+	var total_min: int = int(floor(wrapped * 60.0 + 0.0001)) % 1440
+	var h24: int = total_min / 60
+	var m: int = total_min % 60
+	var suffix: String = "AM" if h24 < 12 else "PM"
+	var h12: int = h24 % 12
+	if h12 == 0:
+		h12 = 12
+	return "%d:%02d %s" % [h12, m, suffix]
+
+
+func get_time_of_day_label() -> String:
+	return format_time_of_day(time_of_day_hours)
+
+
+func is_night_time() -> bool:
+	return _current_night_factor >= 0.5
+
+
+func set_time_of_day_hours(hours: float, lock_override: bool = false) -> void:
+	time_of_day_hours = fposmod(hours, 24.0)
+	_time_of_day_override = lock_override
+	_apply_time_of_day(true)
+	if hud != null:
+		hud.refresh_match_bar(scores, time_remaining, territory_nodes)
+
+
+func _apply_time_of_day(snap_ambient: bool = false) -> void:
+	var hour_angle: float = (time_of_day_hours - 12.0) / 24.0 * TAU
+	var to_sun := Vector3(
+		-sin(hour_angle),
+		cos(hour_angle) * cos(deg_to_rad(28.0)),
+		cos(hour_angle) * sin(deg_to_rad(28.0))
+	).normalized()
+	var to_moon := Vector3(
+		sin(hour_angle),
+		-cos(hour_angle) * cos(deg_to_rad(38.0)),
+		-cos(hour_angle) * sin(deg_to_rad(38.0))
+	).normalized()
+	var sun_elev: float = to_sun.y
+
+	var day_t: float = smoothstep(-0.04, 0.26, sun_elev)
+	var twilight_t: float = clampf(1.0 - absf(sun_elev - 0.03) / 0.22, 0.0, 1.0)
+	var night_t: float = smoothstep(0.06, -0.16, sun_elev)
+	var sun_vis: float = smoothstep(-0.06, 0.06, sun_elev)
+	var moon_vis: float = smoothstep(-0.02, 0.14, to_moon.y) * smoothstep(0.18, -0.06, sun_elev)
+	var star_t: float = smoothstep(0.02, -0.18, sun_elev)
+	_current_night_factor = night_t
+
+	var sun_col := Color(1.0, 0.62, 0.34).lerp(Color(1.0, 0.95, 0.85), smoothstep(-0.02, 0.35, sun_elev))
+	if _sun_light != null:
+		if sun_elev >= -0.02:
+			var ray_dir := Vector3(-to_sun.x, minf(-to_sun.y, -0.14), -to_sun.z).normalized()
+			_sun_light.basis = Basis.looking_at(ray_dir, Vector3.UP)
+			_sun_light.light_color = sun_col
+			_sun_light.light_energy = lerpf(0.75, 2.70, smoothstep(-0.02, 0.38, sun_elev))
+		else:
+			var moon_ray := Vector3(-to_moon.x, minf(-to_moon.y, -0.18), -to_moon.z).normalized()
+			_sun_light.basis = Basis.looking_at(moon_ray, Vector3.UP)
+			_sun_light.light_color = Color(0.62, 0.74, 0.98)
+			_sun_light.light_energy = lerpf(0.32, 0.58, smoothstep(-0.02, -0.22, sun_elev))
+
+	var sky_top := Color(0.012, 0.022, 0.058).lerp(Color(0.08, 0.29, 0.74), day_t).lerp(Color(0.14, 0.20, 0.44), twilight_t * 0.75)
+	var sky_horizon := Color(0.045, 0.075, 0.145).lerp(Color(0.50, 0.69, 0.89), day_t).lerp(Color(0.95, 0.48, 0.24), twilight_t * 0.88)
+	var ground_horizon := Color(0.035, 0.055, 0.100).lerp(Color(0.46, 0.62, 0.78), day_t).lerp(Color(0.62, 0.36, 0.26), twilight_t * 0.75)
+	var ground_bottom := Color(0.015, 0.022, 0.032).lerp(Color(0.14, 0.19, 0.14), day_t)
+	var cloud_lit := Color(0.18, 0.24, 0.38).lerp(Color(1.0, 0.98, 0.94), day_t).lerp(Color(1.0, 0.64, 0.36), twilight_t * 0.90)
+	var cloud_shadow := Color(0.04, 0.06, 0.12).lerp(Color(0.38, 0.48, 0.64), day_t).lerp(Color(0.34, 0.22, 0.34), twilight_t * 0.75)
+
+	if _sky_mat != null:
+		_sky_mat.set_shader_parameter("use_explicit_celestial", true)
+		_sky_mat.set_shader_parameter("sun_dir_to", to_sun)
+		_sky_mat.set_shader_parameter("sun_tint", sun_col)
+		_sky_mat.set_shader_parameter("sun_visibility", sun_vis)
+		_sky_mat.set_shader_parameter("moon_dir_to", to_moon)
+		_sky_mat.set_shader_parameter("moon_visibility", moon_vis)
+		_sky_mat.set_shader_parameter("star_intensity", star_t)
+		_sky_mat.set_shader_parameter("sky_top_color", sky_top)
+		_sky_mat.set_shader_parameter("sky_horizon_color", sky_horizon)
+		_sky_mat.set_shader_parameter("ground_horizon_color", ground_horizon)
+		_sky_mat.set_shader_parameter("ground_bottom_color", ground_bottom)
+		_sky_mat.set_shader_parameter("cloud_lit_color", cloud_lit)
+		_sky_mat.set_shader_parameter("cloud_shadow_color", cloud_shadow)
+
+	if _world_env_res != null:
+		_base_ambient_energy = lerpf(0.34, 0.47, day_t) + twilight_t * 0.14
+		_base_ambient_sky_contrib = lerpf(0.52, 0.76, day_t)
+		var amb_col := Color(0.32, 0.42, 0.68).lerp(Color(0.64, 0.72, 0.66), day_t).lerp(Color(0.84, 0.62, 0.48), twilight_t * 0.55)
+		_world_env_res.ambient_light_color = amb_col
+		if snap_ambient:
+			_world_env_res.ambient_light_energy = _base_ambient_energy
+			_world_env_res.ambient_light_sky_contribution = _base_ambient_sky_contrib
+		var fog_col := Color(0.055, 0.085, 0.16).lerp(Color(0.48, 0.64, 0.80), day_t).lerp(Color(0.76, 0.46, 0.34), twilight_t * 0.70)
+		_world_env_res.fog_light_color = fog_col
+		_world_env_res.fog_light_energy = lerpf(0.55, 0.85, day_t)
+		_world_env_res.fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
+
+	if _water_mat != null and _sun_light != null:
+		_water_mat.set_shader_parameter("sky_horizon_col", sky_horizon)
+		_water_mat.set_shader_parameter("sky_zenith_col", sky_top)
+		_water_mat.set_shader_parameter("cloud_refl_col", cloud_lit)
+		_water_mat.set_shader_parameter("sun_dir", -_sun_light.basis.z)
+		_water_mat.set_shader_parameter("sun_color", _sun_light.light_color * (1.0 if sun_elev >= -0.02 else 0.42))
+
+	for brazier: OmniLight3D in _camp_brazier_lights:
+		if is_instance_valid(brazier):
+			brazier.light_energy = lerpf(1.6, 2.7, night_t)
+			brazier.omni_range = lerpf(11.0, 16.0, night_t)
+	for v in base_villages.values():
+		if v != null and is_instance_valid(v):
+			v.set_night_factor(night_t)
+
+
+static func is_on_team_spawn_pad(team: int, x: float, z: float, pad_radius: float = 6.5) -> bool:
+	if team != GameConfig.TEAM_RED and team != GameConfig.TEAM_BLUE:
+		return false
+	var pad_cx: float = -GameConfig.CAMP_X if team == GameConfig.TEAM_RED else GameConfig.CAMP_X
+	return Vector2(x - pad_cx, z - GameConfig.CAMP_Z).length() < pad_radius
+
+
+static func is_in_team_base_camp(team: int, x: float, z: float) -> bool:
+	if team != GameConfig.TEAM_RED and team != GameConfig.TEAM_BLUE:
+		return false
+	var pad_cx: float = -GameConfig.CAMP_X if team == GameConfig.TEAM_RED else GameConfig.CAMP_X
+	var back_dir: float = -1.0 if team == GameConfig.TEAM_RED else 1.0
+	var village_cx: float = pad_cx + back_dir * VILLAGE_BACK_OFFSET
+	var near_pad: bool = Vector2(x - pad_cx, z - GameConfig.CAMP_Z).length() < 22.0
+	var near_village: bool = Vector2(x - village_cx, z - GameConfig.CAMP_Z).length() < VILLAGE_CLEAR_RADIUS
+	return near_pad or near_village
 
 
 func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
@@ -568,8 +739,10 @@ func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
 		return true
 	if h > 42.0:
 		return true
-	# Exclude team spawn camps
+	# Exclude team spawn camps & inner base village courtyards
 	if Vector2(pos.x + GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < 9.5 or Vector2(pos.x - GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < 9.5:
+		return true
+	if is_inside_camp_village(pos.x, pos.z, -2.5):
 		return true
 	# Exclude territory node inner pedestals
 	for def in GameConfig.NODE_DEFINITIONS:
@@ -1085,6 +1258,8 @@ func _is_tree_spot_ok(px: float, pz: float, h: float, min_dist: float, spatial_h
 		return false
 	if Vector2(px + GameConfig.CAMP_X, pz - GameConfig.CAMP_Z).length() < 22.0 or Vector2(px - GameConfig.CAMP_X, pz - GameConfig.CAMP_Z).length() < 22.0:
 		return false
+	if is_inside_camp_village(px, pz, 4.0):
+		return false
 	var min_node_dist: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
 	for def in GameConfig.NODE_DEFINITIONS:
 		var np: Vector3 = def["pos"]
@@ -1209,6 +1384,8 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 		if eh < ew + 1.0 or eh > 44.0:
 			return true
 		if Vector2(ex + GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0 or Vector2(ex - GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0:
+			return true
+		if is_inside_camp_village(ex, ez, 4.0):
 			return true
 		var min_nd: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
 		for def in GameConfig.NODE_DEFINITIONS:
@@ -1831,6 +2008,8 @@ func _spawn_ground_pickups() -> void:
 		var p2 := Vector2(px, pz)
 		if p2.distance_to(Vector2(-GameConfig.CAMP_X, GameConfig.CAMP_Z)) < 10.0 or p2.distance_to(Vector2(GameConfig.CAMP_X, GameConfig.CAMP_Z)) < 10.0:
 			continue
+		if is_inside_camp_village(px, pz, 1.0):
+			continue
 		var blocked: bool = false
 		for def in GameConfig.NODE_DEFINITIONS:
 			var np: Vector3 = def["pos"]
@@ -1891,6 +2070,10 @@ func _spawn_players() -> void:
 
 
 func _process(delta: float) -> void:
+	if not match_over and not _time_of_day_override:
+		time_of_day_hours = fposmod(time_of_day_hours + (24.0 / maxf(60.0, match_duration_sec)) * delta, 24.0)
+		_apply_time_of_day(false)
+
 	# Stream lush grass/ferns/wildflowers around active viewport camera & modulate ambient by canopy
 	var active_cam := get_viewport().get_camera_3d()
 	var cam_pos: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
@@ -1898,8 +2081,10 @@ func _process(delta: float) -> void:
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
 		var shade_t: float = smoothstep(0.18, 0.92, c_here)
-		_world_env_res.ambient_light_energy = lerpf(_world_env_res.ambient_light_energy, lerpf(0.46, 0.64, shade_t), clampf(delta * 4.0, 0.0, 1.0))
-		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, lerpf(0.76, 0.34, shade_t), clampf(delta * 4.0, 0.0, 1.0))
+		var canopy_energy_target: float = _base_ambient_energy * lerpf(1.0, lerpf(1.38, 0.82, _current_night_factor), shade_t)
+		var canopy_sky_target: float = lerpf(_base_ambient_sky_contrib, _base_ambient_sky_contrib * 0.45, shade_t)
+		_world_env_res.ambient_light_energy = lerpf(_world_env_res.ambient_light_energy, canopy_energy_target, clampf(delta * 4.0, 0.0, 1.0))
+		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, canopy_sky_target, clampf(delta * 4.0, 0.0, 1.0))
 
 	if match_over:
 		return
@@ -1943,6 +2128,9 @@ func step_scoring_tick(elapsed_sec: float) -> Dictionary:
 		return {"match_over": true, "winner": winner_team}
 
 	time_remaining = maxf(0.0, time_remaining - elapsed_sec)
+	if not _time_of_day_override:
+		time_of_day_hours = compute_time_of_day_hours(time_remaining, match_duration_sec)
+		_apply_time_of_day(false)
 	for nid in territory_nodes:
 		var tn: TerritoryNode = territory_nodes[nid]
 		if tn.owner_team == GameConfig.TEAM_RED or tn.owner_team == GameConfig.TEAM_BLUE:
@@ -2033,7 +2221,19 @@ func validate_structure_placement(team: int, inv: Dictionary, unlocked: Array, s
 			linked_node_id = nid
 			break
 
+	if linked_node_id == "" and struct_id == "smelter":
+		if is_on_team_spawn_pad(team, pos.x, pos.z):
+			return {"valid": false, "reason": "Move off the stone spawn pad to place Stone Smelter."}
+		elif is_in_team_base_camp(team, pos.x, pos.z):
+			linked_node_id = "base_red" if team == GameConfig.TEAM_RED else "base_blue"
+		else:
+			var enemy_team: int = GameConfig.TEAM_BLUE if team == GameConfig.TEAM_RED else GameConfig.TEAM_RED
+			if is_in_team_base_camp(enemy_team, pos.x, pos.z):
+				return {"valid": false, "reason": "Cannot build inside the enemy Base Camp!"}
+
 	if linked_node_id == "":
+		if struct_id == "smelter":
+			return {"valid": false, "reason": "Place Stone Smelter at your Base Camp/Village or inside an allied node's 14m ring!"}
 		return {"valid": false, "reason": "Must build inside an allied node's 14m perimeter (outside core)!"}
 
 	var cost: Dictionary = stats.get("cost", {})
@@ -2216,7 +2416,7 @@ func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, y
 	var bonus_hp: int = int(res.get("bonus_hp", 0))
 	p.grant_xp(int(GameConfig.XP_REWARDS["build_structure"]), "build")
 	if multiplayer.has_multiplayer_peer():
-		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, pos, yaw, s.linked_node_id, bonus_hp)
+		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, s.global_position, yaw, s.linked_node_id, bonus_hp)
 	_emit_world_sfx("build_place", pos, 0.0)
 
 
@@ -2420,6 +2620,13 @@ func sync_structure_hp(uid: String, new_hp: int, destroyed: bool) -> void:
 func sync_match_hud(new_scores: Dictionary, new_time: float, node_owners: Dictionary) -> void:
 	scores = new_scores.duplicate(true)
 	time_remaining = new_time
+	if not _time_of_day_override:
+		var synced_h: float = compute_time_of_day_hours(time_remaining, match_duration_sec)
+		var diff: float = absf(synced_h - time_of_day_hours)
+		diff = minf(diff, 24.0 - diff)
+		if diff > 0.02:
+			time_of_day_hours = synced_h
+			_apply_time_of_day(false)
 	for nid in node_owners:
 		if territory_nodes.has(nid):
 			var t := int(node_owners[nid])

@@ -143,8 +143,8 @@ func _build_ui() -> void:
 	_host_port_edit = _add_labeled_input(host_panel, "UDP Port:", str(GameConfig.DEFAULT_PORT))
 
 	_mode_opt = _add_labeled_option(host_panel, "Match Mode:", ["1v1", "2v2"])
-	_cap_opt = _add_labeled_option(host_panel, "Point Cap:", ["150 pts", "300 pts", "500 pts"])
-	_cap_opt.selected = 1
+	_cap_opt = _add_labeled_option(host_panel, "Point Cap:", ["1500 pts", "3000 pts", "5000 pts"])
+	_cap_opt.selected = 2
 	_time_opt = _add_labeled_option(host_panel, "Match Timer:", ["15 min", "30 min", "60 min"])
 	_time_opt.selected = 2
 
@@ -429,7 +429,7 @@ func _add_labeled_option(parent: Control, label_txt: String, items: Array[String
 
 
 func _get_selected_match_settings() -> Dictionary:
-	var cap_vals := [150, 300, 500]
+	var cap_vals := [1500, 3000, 5000]
 	var time_vals := [900.0, 1800.0, 3600.0]
 	return {
 		"mode": "1v1" if _mode_opt.selected == 0 else "2v2",
@@ -527,7 +527,7 @@ func _refresh_lobby() -> void:
 		var s := NetworkManager.match_settings
 		_status_label.text = "Lobby [%s | Cap %d pts | %d min] — %d player(s) connected." % [
 			s.get("mode", "1v1"),
-			int(s.get("point_cap", 300)),
+			int(s.get("point_cap", GameConfig.DEFAULT_POINT_CAP)),
 			int(float(s.get("match_duration_sec", 600.0)) / 60.0),
 			NetworkManager.players.size(),
 		]
