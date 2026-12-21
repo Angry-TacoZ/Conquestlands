@@ -9,7 +9,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$GamePath = Join-Path $RepoRoot "game"
+# Start-Process joins ArgumentList with spaces, so keep explicit quotes around the path.
+$QuotedGamePath = '"{0}"' -f (Join-Path $RepoRoot "game")
 
 if (-not (Test-Path $GodotExe)) {
     Write-Error "Godot 4.8 GUI executable not found at: $GodotExe"
@@ -22,6 +23,6 @@ Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Format-Table -AutoSize
 
 Write-Output "Launching 2 Conquestlands windows side-by-side..."
-Start-Process -FilePath $GodotExe -ArgumentList @("--path", $GamePath, "--position", "20,40", "--resolution", "920x560")
+Start-Process -FilePath $GodotExe -ArgumentList @("--path", $QuotedGamePath, "--position", "20,40", "--resolution", "920x560")
 Start-Sleep -Milliseconds 400
-Start-Process -FilePath $GodotExe -ArgumentList @("--path", $GamePath, "--position", "960,40", "--resolution", "920x560")
+Start-Process -FilePath $GodotExe -ArgumentList @("--path", $QuotedGamePath, "--position", "960,40", "--resolution", "920x560")
