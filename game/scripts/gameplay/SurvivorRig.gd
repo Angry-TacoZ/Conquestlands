@@ -145,6 +145,13 @@ func build(p_lower_body_only: bool = false) -> void:
 	right_hip = _build_leg(0.125, "Right")
 
 	if lower_body_only:
+		# FP look-down pelvis bridge: waist + abdomen connect thigh tops to torso mass
+		_add_part(pelvis_pivot, _make_cyl(0.205, 0.225, 0.24, 12), _mats["cloth_dark"], Vector3(0.0, 0.03, 0.0))
+		_add_part(pelvis_pivot, _make_cyl(0.22, 0.25, 0.20, 12), _mats["hide"], Vector3(0.0, 0.02, 0.0), Vector3.ZERO, "legs_hide")
+		_add_part(pelvis_pivot, _make_cyl(0.218, 0.24, 0.22, 12), _mats["leather"], Vector3(0.0, 0.03, 0.0), Vector3.ZERO, "legs_leather")
+		_add_part(pelvis_pivot, _make_box(Vector3(0.47, 0.18, 0.295)), _mats["bronze_dark"], Vector3(0.0, 0.01, 0.0), Vector3.ZERO, "legs_bronze")
+		var fp_pelvis := _add_part(pelvis_pivot, _make_box(Vector3(0.34, 0.22, 0.23)), _mats["cloth"], Vector3(0.0, 0.20, 0.01), Vector3(0.12, 0.0, 0.0))
+		fp_pelvis.name = "FPPelvis"
 		return
 
 	# Upper body / Torso pivot
@@ -258,6 +265,12 @@ func _build_arm(side_x: float, side_name: String, is_left: bool) -> Node3D:
 	_add_part(shoulder, _make_cyl(0.068, 0.060, 0.27, 10), _mats["skin"], Vector3(0.0, -0.14, 0.0))
 	_add_part(shoulder, _make_cyl(0.058, 0.048, 0.25, 10), _mats["skin"], Vector3(0.0, -0.36, -0.03), Vector3(0.24, 0.0, 0.0))
 	_add_part(shoulder, _make_sph(0.062, 0.065), _mats["skin"], Vector3(0.0, -0.49, -0.065))
+	for fi in range(4):
+		var fx: float = -0.033 + float(fi) * 0.022
+		_add_part(shoulder, _make_box(Vector3(0.019, 0.058, 0.023)), _mats["skin"], Vector3(fx, -0.545, -0.082), Vector3(-0.85, 0.0, 0.0))
+		_add_part(shoulder, _make_box(Vector3(0.017, 0.046, 0.020)), _mats["skin"], Vector3(fx, -0.578, -0.104), Vector3(-1.65, 0.0, 0.0))
+	var thumb_x: float = 0.052 if is_left else -0.052
+	_add_part(shoulder, _make_box(Vector3(0.022, 0.060, 0.024)), _mats["skin"], Vector3(thumb_x, -0.52, -0.08), Vector3(-0.7, 0.0, 0.35 * (1.0 if is_left else -1.0)))
 
 	# Wrist bracer overlays
 	_add_part(shoulder, _make_cyl(0.070, 0.060, 0.17, 10), _mats["hide"], Vector3(0.0, -0.38, -0.035), Vector3(0.24, 0.0, 0.0), "wrists_hide")
@@ -316,29 +329,38 @@ func apply_equipment(equip: Dictionary) -> void:
 
 	if not lower_body_only:
 		var w_id: String = str(equip.get("weapon", ""))
+		var bow_in_offhand: bool = w_id == "light_bow"
 		if w_id != _loaded_weapon_id:
 			_loaded_weapon_id = w_id
 			_clear_children(weapon_socket)
+			_clear_children(offhand_socket)
+			_loaded_offhand_id = ""
 			if WEAPON_MODELS.has(w_id) and ResourceLoader.exists(WEAPON_MODELS[w_id]):
 				var wp := load(WEAPON_MODELS[w_id]) as PackedScene
 				if wp != null:
 					var wi := wp.instantiate()
-					if w_id == "light_bow":
+					if bow_in_offhand:
 						wi.scale = Vector3(0.85, 0.85, 0.85)
-						wi.rotation = Vector3(1.15, 0.0, 0.0)
+						wi.position = Vector3(-0.07, -0.12, -0.08)
+						wi.rotation = Vector3(-1.30, -PI * 0.5, 0.0)
+						offhand_socket.add_child(wi)
+						_loaded_offhand_id = "__bow__"
 					elif w_id in ["spear", "bronze_spear"]:
 						wi.scale = Vector3(0.84, 0.84, 0.84)
 						wi.position = Vector3(0.0, 0.14, -0.05)
 						wi.rotation = Vector3(1.32, 0.0, 0.0)
+						weapon_socket.add_child(wi)
 					else:
 						wi.scale = Vector3(0.92, 0.92, 0.92)
-					weapon_socket.add_child(wi)
+						weapon_socket.add_child(wi)
 					_apply_layer_shadow_recursive(wi, _current_layer_mask, _current_shadow_mode)
 		if w_id != "" and WEAPON_MODELS.has(w_id):
 			active_visual_slots["weapon"] = w_id
 
 		var off_id: String = str(equip.get("off_hand", ""))
-		if off_id != _loaded_offhand_id:
+		if bow_in_offhand:
+			off_id = "" # Bow owns the left hand; shield visuals suppressed while bow is equipped
+		if not bow_in_offhand and off_id != _loaded_offhand_id:
 			_loaded_offhand_id = off_id
 			_clear_children(offhand_socket)
 			if OFFHAND_MODELS.has(off_id) and ResourceLoader.exists(OFFHAND_MODELS[off_id]):

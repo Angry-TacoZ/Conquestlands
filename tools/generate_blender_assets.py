@@ -466,6 +466,7 @@ def build_player_character(mats: dict) -> bpy.types.Object:
     # Bronze waist belt + buckle + diagonal chest harness strap (centered at z=0 before rotation!)
     parts.append(create_mesh_part("belt", bm_beveled_box(0.47, 0.29, 0.09, 0.018, 0.87), mats["bronze"]))
     parts.append(create_mesh_part("buckle", bm_beveled_box(0.11, 0.05, 0.10, 0.01, 0.87), mats["bronze"], (0.0, 0.14, 0.0)))
+    parts.append(create_mesh_part("pelvis", bm_beveled_box(0.36, 0.24, 0.20, 0.03, 0.82), mats["hide"]))
     parts.append(create_mesh_part("chest_strap", bm_beveled_box(0.07, 0.275, 0.50, 0.01, 0.0), mats["wood_bark"], (0.0, 0.0, 1.11), (0.0, 0.45, 0.0)))
 
     # Survival bedroll pack on back (-Y)
@@ -478,7 +479,12 @@ def build_player_character(mats: dict) -> bpy.types.Object:
         parts.append(create_mesh_part("pauldron", bm_icosphere(0.125, 2, (1.15, 1.05, 0.72)), mats["bronze"], (sx * 0.96, 0.0, 1.31)))
         parts.append(create_mesh_part("upper_arm", bm_cylinder(0.068, 0.078, 0.28, 10, 0.0), mats["skin"], (sx, 0.0, 1.14), (0.0, tilt, 0.0)))
         parts.append(create_mesh_part("forearm", bm_cylinder(0.058, 0.068, 0.26, 10, 0.0), mats["wood_bark"], (sx * 1.04, 0.03, 0.90), (-0.18, tilt, 0.0)))
-        parts.append(create_mesh_part("glove", bm_icosphere(0.065, 1, (0.95, 1.1, 1.0)), mats["hide"], (sx * 1.05, 0.07, 0.74)))
+        parts.append(create_mesh_part("glove", bm_icosphere(0.062, 2, (0.95, 1.1, 1.0)), mats["hide"], (sx * 1.05, 0.07, 0.74)))
+        for fx in (-0.045, -0.015, 0.015, 0.045):
+            parts.append(create_mesh_part("finger", bm_cylinder(0.013, 0.016, 0.085, 8, 0.0), mats["hide"], (sx * 1.05 + fx, 0.115, 0.70), (-0.45, 0.0, 0.0)))
+            parts.append(create_mesh_part("fingertip", bm_icosphere(0.016, 1), mats["hide"], (sx * 1.05 + fx, 0.150, 0.67)))
+        thumb_side = -1.0 if sx > 0.0 else 1.0
+        parts.append(create_mesh_part("thumb", bm_cylinder(0.015, 0.018, 0.075, 8, 0.0), mats["hide"], (sx * 1.05 + thumb_side * 0.058, 0.105, 0.715), (-0.35, thumb_side * 0.5, 0.0)))
 
     # Neck, chamfered head, hair/hood cap, and visor brow band (+Y front)
     parts.append(create_mesh_part("neck", bm_cylinder(0.068, 0.075, 0.12, 10, 1.39), mats["skin"]))
@@ -555,18 +561,24 @@ def build_fp_bronze_spear(mats: dict) -> bpy.types.Object:
 
 
 def build_fp_bow(mats: dict) -> bpy.types.Object:
-    parts = []
-    # Continuous smooth lofted recurve bow + leather grip wrap
-    parts.append(create_mesh_part("limbs", bm_recurve_bow(0.54), mats["wood_plank"]))
-    parts.append(create_mesh_part("riser", bm_beveled_box(0.036, 0.046, 0.20, 0.008, 0.0), mats["hide"], (0.0, 0.055, 0.0)))
-    # Bowstring
-    parts.append(create_mesh_part("string", bm_cylinder(0.0035, 0.0035, 1.04, 6, 0.0), mats["hide"], (0.0, -0.068, 0.0)))
-    # Nocked arrow with 3 feathered fletching vanes & leaf arrowhead pointing +Y
-    parts.append(create_mesh_part("arrow_shaft", bm_cylinder(0.0075, 0.0075, 0.68, 8, 0.0), mats["wood_plank"], (0.028, 0.22, 0.02), (-math.pi / 2.0, 0.0, 0.0)))
-    parts.append(create_mesh_part("arrow_head", bm_leaf_spearhead(0.09, 0.020, 0.006), mats["stone"], (0.028, 0.55, 0.02)))
+    # Separate Limbs/String/Arrow nodes so gameplay code can animate the
+    # string pull and nocked arrow. Third-person/showcase use static String.
+    limb_parts = []
+    limb_parts.append(create_mesh_part("limbs", bm_recurve_bow(0.54), mats["wood_plank"]))
+    limb_parts.append(create_mesh_part("riser", bm_beveled_box(0.036, 0.046, 0.20, 0.008, 0.0), mats["hide"], (0.0, 0.055, 0.0)))
+    limbs_obj = join_parts(limb_parts, "Limbs")
+    string_obj = join_parts([create_mesh_part("string", bm_cylinder(0.0035, 0.0035, 1.04, 6, 0.0), mats["hide"], (0.0, -0.068, 0.0))], "String")
+    arrow_parts = []
+    arrow_parts.append(create_mesh_part("arrow_shaft", bm_cylinder(0.0075, 0.0075, 0.68, 8, 0.0), mats["wood_plank"], (0.028, 0.22, 0.02), (-math.pi / 2.0, 0.0, 0.0)))
+    arrow_parts.append(create_mesh_part("arrow_head", bm_leaf_spearhead(0.09, 0.020, 0.006), mats["stone"], (0.028, 0.55, 0.02)))
     for ang in (0.0, 2.09, 4.19):
-        parts.append(create_mesh_part("fletch", bm_beveled_box(0.003, 0.085, 0.022, 0.001), mats["team_neutral"], (0.028, -0.06, 0.02), (0.0, ang, 0.0)))
-    return join_parts(parts, "fp_bow")
+        arrow_parts.append(create_mesh_part("fletch", bm_beveled_box(0.003, 0.085, 0.022, 0.001), mats["team_neutral"], (0.028, -0.06, 0.02), (0.0, ang, 0.0)))
+    arrow_obj = join_parts(arrow_parts, "Arrow")
+    root = make_empty_root("fp_bow")
+    attach_child(limbs_obj, root)
+    attach_child(string_obj, root)
+    attach_child(arrow_obj, root)
+    return root
 
 
 def build_fp_wood_shield(mats: dict) -> bpy.types.Object:

@@ -872,6 +872,29 @@ func _test_inventory_and_equipment() -> void:
 		lp._animate_body(0.15, Vector3(0.0, 0.0, -Player.MOVE_SPEED), true)
 		_assert_true(lp._stride_phase > old_phase and lp._fp_legs_rig.left_hip.rotation.x * lp._fp_legs_rig.right_hip.rotation.x < 0.0, "Stride animation advances phase and swings legs in opposite directions")
 
+		# FP fingers, look-down pelvis bridge, bow draw state machine
+		var finger_count: int = 0
+		for ch in lp._fp_right_arm.get_children():
+			if String(ch.name).begins_with("Finger"):
+				finger_count += 1
+		_assert_true(finger_count >= 8, "FP right hand has segmented fingers")
+		_assert_true(lp._fp_legs_rig.pelvis_pivot.find_child("FPPelvis", false, false) != null, "FP look-down legs have a pelvis bridge")
+		lp._attack_cooldown = 0.0
+		lp.has_bow = true
+		lp.inventory["arrows"] = 5
+		lp.active_slot = 3
+		lp._start_bow_draw()
+		_assert_true(lp._bow_drawing and lp._bow_draw == 0.0, "Bow draw starts at zero")
+		lp._update_bow_draw(0.35)
+		_assert_true(lp._bow_draw > 0.4 and lp._bow_draw < 0.6, "Bow draw advances with hold time")
+		lp._release_bow_draw()
+		_assert_true(not lp._bow_drawing and lp._attack_cooldown > 0.0, "Bow release fires and starts cooldown")
+		lp._attack_cooldown = 0.0
+		lp._start_bow_draw()
+		lp._update_bow_draw(0.1)
+		lp._release_bow_draw()
+		_assert_true(lp._attack_cooldown == 0.0 and not lp._bow_drawing, "Short bow tap cancels without firing")
+
 		# 3D [Tab] Survivor preview reflects all 7 equipped slots live
 		_assert_true(world.hud._inv_preview_vp != null and world.hud._inv_preview_vp.own_world_3d and world.hud._inv_preview_rig != null, "HUD [Tab] creates isolated 3D SubViewport Survivor preview")
 		lp.equipment = {

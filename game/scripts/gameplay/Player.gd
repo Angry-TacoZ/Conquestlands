@@ -44,6 +44,16 @@ var _punch_anim: float = 0.0
 var _punch_side: int = 1
 var _grab_anim: float = 0.0
 var _grab_side: int = 1
+var _bow_draw: float = 0.0
+var _bow_drawing: bool = false
+var _bow_draw_by_input: bool = false
+var _bow_releasing: bool = false
+var _bow_draw_remote: float = 0.0
+var _bow_sync_accum: float = 0.0
+var _bow_arrow_node: Node3D = null
+var _bow_arrow_base: Vector3 = Vector3.ZERO
+var _bow_string_top: MeshInstance3D = null
+var _bow_string_bottom: MeshInstance3D = null
 var _stride_phase: float = 0.0
 var _stride_blend: float = 0.0
 var _air_blend: float = 0.0
@@ -172,7 +182,6 @@ func _build_rig() -> void:
 	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
 	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
 	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
-	_vm_bow = _load_viewmodel("res://assets/models/fp_bow.glb", Vector3(-0.08, -0.04, -0.08), Vector3(0.0, 0.08, 0.0))
 
 	_offhand_pivot = Node3D.new()
 	_offhand_pivot.position = Vector3(-0.36, -0.26, -0.46)
@@ -181,6 +190,8 @@ func _build_rig() -> void:
 	_fp_left_arm = l_arm_built["root"]
 	_fp_left_bracer = l_arm_built["bracer"]
 	_offhand_pivot.add_child(_fp_left_arm)
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.0, 0.05, 0.015), Vector3(0.0, 0.08, 0.0))
+	_setup_bow_nodes()
 	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 
@@ -279,21 +290,42 @@ func _build_fp_arm(side_sign: float) -> Dictionary:
 	bracer.visible = false
 	arm_root.add_child(bracer)
 
-	# Sculpted fist (palm + knuckle ridge + thumb)
+	# Palm with four curled two-segment fingers + thumb
 	var fist := MeshInstance3D.new()
 	var palm_box := BoxMesh.new()
-	palm_box.size = Vector3(0.095, 0.095, 0.115)
+	palm_box.size = Vector3(0.088, 0.095, 0.108)
 	fist.mesh = palm_box
 	fist.material_override = skin_mat
 	fist.position = Vector3(0.0, -0.01, -0.01)
 	arm_root.add_child(fist)
+
+	for fi in range(4):
+		var fx: float = -0.033 + float(fi) * 0.022
+		var f1 := MeshInstance3D.new()
+		f1.name = "Finger%dA" % fi
+		var fb1 := BoxMesh.new()
+		fb1.size = Vector3(0.019, 0.024, 0.058)
+		f1.mesh = fb1
+		f1.material_override = skin_mat
+		f1.position = Vector3(fx, -0.016, -0.080)
+		f1.rotation = Vector3(-0.85, 0.0, 0.0)
+		arm_root.add_child(f1)
+		var f2 := MeshInstance3D.new()
+		f2.name = "Finger%dB" % fi
+		var fb2 := BoxMesh.new()
+		fb2.size = Vector3(0.017, 0.021, 0.046)
+		f2.mesh = fb2
+		f2.material_override = skin_mat
+		f2.position = Vector3(fx, -0.055, -0.100)
+		f2.rotation = Vector3(-1.65, 0.0, 0.0)
+		arm_root.add_child(f2)
 
 	var thumb := MeshInstance3D.new()
 	var t_box := BoxMesh.new()
 	t_box.size = Vector3(0.042, 0.048, 0.072)
 	thumb.mesh = t_box
 	thumb.material_override = skin_mat
-	thumb.position = Vector3(-0.048 * side_sign, 0.025, -0.025)
+	thumb.position = Vector3(-0.048 * side_sign, 0.025, -0.04)
 	thumb.rotation = Vector3(0.0, -0.35 * side_sign, 0.0)
 	arm_root.add_child(thumb)
 
@@ -396,6 +428,8 @@ func _refresh_viewmodel_visibility() -> void:
 	_vm_spear.visible = (active_slot == 2) and (spear_tier_id == "spear") and not is_dead
 	_vm_bronze_spear.visible = (active_slot == 2) and (spear_tier_id == "bronze_spear") and not is_dead
 	_vm_bow.visible = (active_slot == 3) and has_bow and not is_dead
+	if _bow_arrow_node != null and active_slot == 3 and has_bow and not is_dead and not _bow_releasing:
+		_bow_arrow_node.visible = true
 	var off_hand: String = str(equipment.get("off_hand", ""))
 	var has_shield: bool = (off_hand == "wood_shield" or off_hand == "bronze_buckler") and (active_slot != 3) and not is_dead
 	if _vm_wood_shield:
@@ -452,10 +486,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
 			return
 		_perform_primary_action()
+	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_release_bow_draw()
 
 
 func _select_slot(slot: int) -> void:
 	active_slot = clampi(slot, 0, 5)
+	if active_slot != 3:
+		_cancel_bow_draw()
 	var target_weapon: String = ""
 	if active_slot == 0:
 		target_weapon = axe_tier_id
@@ -521,12 +559,7 @@ func _perform_primary_action() -> void:
 			if world_ref and world_ref.hud:
 				world_ref.hud.show_toast("Out of arrows! Craft Arrows in [C].")
 			return
-		_attack_cooldown = float(TechTree.get_weapon_stats("light_bow")["cooldown"])
-		_swing_anim = 1.0
-		AudioManager.trigger_combat_music(12.0)
-		var origin := _camera.global_position + (-_camera.global_transform.basis.z * 0.6)
-		var dir := -_camera.global_transform.basis.z
-		request_fire_bow.rpc_id(1, origin, dir)
+		_start_bow_draw(true)
 		return
 
 	var weapon_id := "hands"
@@ -677,6 +710,14 @@ func _update_resource_aim() -> void:
 func _physics_process(delta: float) -> void:
 	if _attack_cooldown > 0.0:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+	if is_local_player() and active_slot == 3 and has_bow and not _bow_drawing and not _bow_releasing and _attack_cooldown <= 0.0 and int(inventory.get("arrows", 0)) > 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (world_ref and world_ref.is_ui_blocking_input()):
+		_start_bow_draw(true)
+	if is_local_player() and _bow_drawing:
+		_update_bow_draw(delta)
+	elif _bow_releasing:
+		_bow_draw = maxf(0.0, _bow_draw - delta * 7.0)
+		if _bow_draw <= 0.0:
+			_bow_releasing = false
 
 	var anim_vel: Vector3 = Vector3.ZERO
 	var anim_floor: bool = true
@@ -751,6 +792,11 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 				r_arm = Vector3(0.95 * act + 0.35, 0.0, -0.18 * act)
 			elif _tp_action_code == 4:
 				r_arm = Vector3(0.85 * act, 0.0, 0.25 * act)
+		var bow_tp_draw: float = _bow_draw if is_local_player() else _bow_draw_remote
+		if not is_dead and ((active_slot == 3 and has_bow) or str(equipment.get("weapon", "")) == "light_bow"):
+			l_arm = Vector3(1.30, 0.0, 0.12)
+			r_arm = Vector3(0.55 + 0.65 * bow_tp_draw, -0.45 * bow_tp_draw, -0.20 * bow_tp_draw)
+			twist = -0.20 * bow_tp_draw
 		_tp_rig.apply_pose(l_hip_x, l_knee_x, r_hip_x, r_knee_x, l_arm, r_arm, pelvis_y_off, twist)
 
 	# First-person arms, unarmed guard, punches, tool swings, and loose-resource grabs
@@ -789,6 +835,16 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 				l_pos += Vector3(0.08 * gc, -0.16 * gc, -0.26 * gc)
 				l_rot += Vector3(-0.52 * gc, -0.18 * gc, -0.25 * gc)
 
+		if active_slot == 3 and has_bow and not is_dead:
+			var bd_v: float = _bow_draw
+			var draw_e: float = bd_v * bd_v * (3.0 - 2.0 * bd_v)
+			l_pos += Vector3(0.16, 0.10, -0.10) * (0.35 + 0.65 * draw_e)
+			l_rot += Vector3(-0.12 * draw_e, 0.10 * draw_e, 0.05 * draw_e)
+			r_pos += Vector3(-0.49, 0.20, 0.31) * draw_e
+			r_rot += Vector3(0.30 * draw_e, 0.45 * draw_e, -0.25 * draw_e)
+			_update_bow_string(bd_v)
+		elif _vm_bow != null:
+			_update_bow_string(0.0)
 		_vm_pivot.position = r_pos
 		_vm_pivot.rotation = r_rot
 		if _offhand_pivot:
@@ -1150,7 +1206,8 @@ func push_player_state() -> void:
 		bag_items.duplicate(),
 		equipment.duplicate(true),
 		level,
-		xp
+		xp,
+		_bow_draw
 	)
 
 
@@ -1182,7 +1239,8 @@ func sync_player_state(
 	p_bag: Array,
 	p_equip: Dictionary,
 	p_level: int = 1,
-	p_xp: int = 0
+	p_xp: int = 0,
+	p_bow_draw: float = 0.0
 ) -> void:
 	hp = p_hp
 	is_dead = p_dead
@@ -1190,6 +1248,7 @@ func sync_player_state(
 	tech_points = p_tp
 	level = p_level
 	xp = p_xp
+	_bow_draw_remote = p_bow_draw
 	var next_techs: Array[String] = []
 	for t in p_techs:
 		next_techs.append(str(t))
@@ -1235,3 +1294,115 @@ func notify_toast(msg: String) -> void:
 func play_local_ui_sfx(sfx_id: String) -> void:
 	if is_local_player():
 		AudioManager.play_sfx_2d(sfx_id, -6.0, 0.04)
+
+
+func _setup_bow_nodes() -> void:
+	if _vm_bow == null:
+		return
+	_bow_arrow_node = _vm_bow.find_child("Arrow", true, false) as Node3D
+	var glb_string := _vm_bow.find_child("String", true, false)
+	if glb_string != null:
+		glb_string.visible = false
+	if _bow_arrow_node != null:
+		_bow_arrow_base = _bow_arrow_node.position
+	var seg_mat := StandardMaterial3D.new()
+	seg_mat.albedo_color = Color(0.35, 0.26, 0.18)
+	seg_mat.roughness = 0.9
+	for key in ["top", "bottom"]:
+		var seg := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0035
+		cm.bottom_radius = 0.0035
+		cm.height = 1.0
+		cm.radial_segments = 6
+		seg.mesh = cm
+		seg.material_override = seg_mat
+		seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		seg.layers = 4
+		_vm_bow.add_child(seg)
+		if key == "top":
+			_bow_string_top = seg
+		else:
+			_bow_string_bottom = seg
+	_update_bow_string(0.0)
+
+
+func _start_bow_draw(from_input: bool = false) -> void:
+	if _attack_cooldown > 0.0 or _bow_drawing or is_dead:
+		return
+	_bow_drawing = true
+	_bow_draw_by_input = from_input
+	_bow_releasing = false
+	_bow_draw = 0.0
+	_bow_sync_accum = 0.0
+	if _bow_arrow_node != null:
+		_bow_arrow_node.visible = true
+
+
+func _release_bow_draw() -> void:
+	if not _bow_drawing:
+		return
+	_bow_drawing = false
+	_bow_draw_by_input = false
+	_bow_sync_accum = 0.0
+	if _bow_draw < 0.25:
+		_bow_draw = 0.0
+		if is_local_player():
+			push_player_state()
+		return
+	_attack_cooldown = float(TechTree.get_weapon_stats("light_bow")["cooldown"])
+	AudioManager.trigger_combat_music(12.0)
+	var origin := _camera.global_position + (-_camera.global_transform.basis.z * 0.6)
+	var dir := -_camera.global_transform.basis.z
+	request_fire_bow.rpc_id(1, origin, dir)
+	_bow_releasing = true
+	if _bow_arrow_node != null:
+		_bow_arrow_node.visible = false
+	if is_local_player():
+		push_player_state()
+
+
+func _cancel_bow_draw() -> void:
+	_bow_drawing = false
+	_bow_draw_by_input = false
+	_bow_releasing = false
+	_bow_draw = 0.0
+	_bow_sync_accum = 0.0
+	if is_local_player():
+		push_player_state()
+
+
+func _update_bow_draw(delta: float) -> void:
+	if not _bow_drawing:
+		return
+	if _bow_draw_by_input and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_release_bow_draw()
+		return
+	if is_dead or active_slot != 3 or not has_bow or int(inventory.get("arrows", 0)) <= 0:
+		_cancel_bow_draw()
+		return
+	_bow_draw = minf(1.0, _bow_draw + delta / 0.7)
+	_bow_sync_accum += delta
+	if _bow_sync_accum >= 0.1:
+		_bow_sync_accum = 0.0
+		push_player_state()
+
+
+func _update_bow_string(draw01: float) -> void:
+	if _bow_string_top == null or _bow_string_bottom == null:
+		return
+	var pull: float = draw01 * 0.30
+	var apex := Vector3(0.028, 0.02, 0.068 + pull)
+	_place_string_segment(_bow_string_top, Vector3(0.0, 0.54, 0.068), apex)
+	_place_string_segment(_bow_string_bottom, Vector3(0.0, -0.54, 0.068), apex)
+	if _bow_arrow_node != null:
+		_bow_arrow_node.position = _bow_arrow_base + Vector3(0.0, 0.0, pull)
+
+
+func _place_string_segment(seg: MeshInstance3D, a: Vector3, b: Vector3) -> void:
+	var dir: Vector3 = b - a
+	var length: float = dir.length()
+	if length < 0.001:
+		return
+	var q := Quaternion(Vector3.UP, dir.normalized())
+	seg.transform = Transform3D(Basis(q).scaled(Vector3(1.0, length, 1.0)), (a + b) * 0.5)
