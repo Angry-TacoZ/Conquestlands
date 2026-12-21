@@ -403,6 +403,24 @@ static func is_inside_camp_village(x: float, z: float, margin: float = 0.0) -> b
 	return (dx_r * dx_r + dz * dz < r_sq) or (dx_b * dx_b + dz * dz < r_sq)
 
 
+static func is_on_team_spawn_pad(team: int, x: float, z: float, pad_radius: float = 6.5) -> bool:
+	if team != GameConfig.TEAM_RED and team != GameConfig.TEAM_BLUE:
+		return false
+	var pad_cx: float = -GameConfig.CAMP_X if team == GameConfig.TEAM_RED else GameConfig.CAMP_X
+	return Vector2(x - pad_cx, z - GameConfig.CAMP_Z).length() < pad_radius
+
+
+static func is_in_team_base_camp(team: int, x: float, z: float) -> bool:
+	if team != GameConfig.TEAM_RED and team != GameConfig.TEAM_BLUE:
+		return false
+	var pad_cx: float = -GameConfig.CAMP_X if team == GameConfig.TEAM_RED else GameConfig.CAMP_X
+	var back_dir: float = -1.0 if team == GameConfig.TEAM_RED else 1.0
+	var village_cx: float = pad_cx + back_dir * VILLAGE_BACK_OFFSET
+	var near_pad: bool = Vector2(x - pad_cx, z - GameConfig.CAMP_Z).length() < 22.0
+	var near_village: bool = Vector2(x - village_cx, z - GameConfig.CAMP_Z).length() < VILLAGE_CLEAR_RADIUS
+	return near_pad or near_village
+
+
 func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
 	var half: float = span * 0.5
 	var st := SurfaceTool.new()
@@ -2061,7 +2079,19 @@ func validate_structure_placement(team: int, inv: Dictionary, unlocked: Array, s
 			linked_node_id = nid
 			break
 
+	if linked_node_id == "" and struct_id == "smelter":
+		if is_on_team_spawn_pad(team, pos.x, pos.z):
+			return {"valid": false, "reason": "Move off the stone spawn pad to place Stone Smelter."}
+		elif is_in_team_base_camp(team, pos.x, pos.z):
+			linked_node_id = "base_red" if team == GameConfig.TEAM_RED else "base_blue"
+		else:
+			var enemy_team: int = GameConfig.TEAM_BLUE if team == GameConfig.TEAM_RED else GameConfig.TEAM_RED
+			if is_in_team_base_camp(enemy_team, pos.x, pos.z):
+				return {"valid": false, "reason": "Cannot build inside the enemy Base Camp!"}
+
 	if linked_node_id == "":
+		if struct_id == "smelter":
+			return {"valid": false, "reason": "Place Stone Smelter at your Base Camp/Village or inside an allied node's 14m ring!"}
 		return {"valid": false, "reason": "Must build inside an allied node's 14m perimeter (outside core)!"}
 
 	var cost: Dictionary = stats.get("cost", {})
@@ -2244,7 +2274,7 @@ func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, y
 	var bonus_hp: int = int(res.get("bonus_hp", 0))
 	p.grant_xp(int(GameConfig.XP_REWARDS["build_structure"]), "build")
 	if multiplayer.has_multiplayer_peer():
-		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, pos, yaw, s.linked_node_id, bonus_hp)
+		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, s.global_position, yaw, s.linked_node_id, bonus_hp)
 	_emit_world_sfx("build_place", pos, 0.0)
 
 

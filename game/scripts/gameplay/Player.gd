@@ -483,6 +483,21 @@ func get_active_build_structure_id() -> String:
 	return ""
 
 
+func enter_build_mode(struct_id: String) -> void:
+	if struct_id == "smelter":
+		_select_slot(5)
+	elif struct_id == "wood_palisade":
+		wall_variant = "wood_palisade"
+		_select_slot(4)
+	elif struct_id == "reinforced_wall":
+		wall_variant = "reinforced_wall"
+		_select_slot(4)
+
+
+func get_build_placement_preview(struct_id: String) -> Dictionary:
+	return _compute_build_placement(struct_id)
+
+
 func _perform_primary_action() -> void:
 	if _attack_cooldown > 0.0 or is_dead:
 		return
@@ -594,6 +609,8 @@ func play_action_anim(anim_code: int) -> void:
 
 
 func _compute_build_placement(struct_id: String) -> Dictionary:
+	if _camera == null:
+		return {"valid": false, "pos": global_position, "reason": "No camera."}
 	var cam_pos := _camera.global_position
 	var cam_dir := -_camera.global_transform.basis.z
 	var space := get_world_3d().direct_space_state

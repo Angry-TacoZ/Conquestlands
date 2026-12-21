@@ -189,28 +189,62 @@ func _test_survival_tools_and_pickups() -> void:
 
 		world.hud._rebuild_crafting()
 		var craft_list: VBoxContainer = world.hud._craft_list
-		_assert_true(craft_list.get_child_count() >= 2, "Crafting menu populates Stone Axe and Stone Pickaxe rows")
-		if craft_list.get_child_count() >= 2:
-			var row0: Node = craft_list.get_child(0)
-			var btn0: Button = row0.get_child(row0.get_child_count() - 1) as Button
-			var row1: Node = craft_list.get_child(1)
-			var btn1: Button = row1.get_child(row1.get_child_count() - 1) as Button
-			_assert_true(btn0 != null and btn0.text != "Locked [T]", "Stone Axe does not show Locked [T] in Crafting menu")
-			_assert_true(btn1 != null and btn1.text != "Locked [T]", "Stone Pickaxe does not show Locked [T] in Crafting menu")
+		var find_craft_btn := func(meta_key: String, meta_val: String) -> Button:
+			for row_node: Node in craft_list.get_children():
+				for ch: Node in row_node.get_children():
+					if ch is Button and ch.has_meta(meta_key) and str(ch.get_meta(meta_key)) == meta_val:
+						return ch as Button
+			return null
+		var btn0: Button = find_craft_btn.call("recipe_id", "stone_axe")
+		var btn1: Button = find_craft_btn.call("recipe_id", "stone_pickaxe")
+		_assert_true(btn0 != null and btn1 != null, "Crafting menu populates Stone Axe and Stone Pickaxe rows")
+		if btn0 != null and btn1 != null:
+			_assert_true(btn0.text != "Locked [T]", "Stone Axe does not show Locked [T] in Crafting menu")
+			_assert_true(btn1.text != "Locked [T]", "Stone Pickaxe does not show Locked [T] in Crafting menu")
 			_assert_eq(btn0.text, "Need Res", "Stone Axe shows Need Res before gathering materials")
 			_assert_eq(btn1.text, "Need Res", "Stone Pickaxe shows Need Res before gathering materials")
+
+		# Verify Stone Smelter structure row in [C]: locked -> unlocked/Need Res -> unlocked/Place [6]
+		var s_btn_locked: Button = find_craft_btn.call("struct_id", "smelter")
+		_assert_true(s_btn_locked != null and s_btn_locked.text == "Locked [T]" and s_btn_locked.disabled, "Stone Smelter structure row shows disabled Locked [T] before research")
 
 		p1.inventory["wood"] = 2
 		p1.inventory["stone"] = 2
 		world.hud._rebuild_crafting()
 		await get_tree().process_frame
-		if craft_list.get_child_count() >= 2:
-			var row0_after: Node = craft_list.get_child(0)
-			var btn0_after: Button = row0_after.get_child(row0_after.get_child_count() - 1) as Button
-			var row1_after: Node = craft_list.get_child(1)
-			var btn1_after: Button = row1_after.get_child(row1_after.get_child_count() - 1) as Button
+		var btn0_after: Button = find_craft_btn.call("recipe_id", "stone_axe")
+		var btn1_after: Button = find_craft_btn.call("recipe_id", "stone_pickaxe")
+		if btn0_after != null and btn1_after != null:
 			_assert_eq(btn0_after.text, "Craft", "Stone Axe shows Craft once resources are gathered")
 			_assert_eq(btn1_after.text, "Craft", "Stone Pickaxe shows Craft once resources are gathered")
+
+		p1.unlocked_techs.append("bronze_smelter")
+		world.hud._rebuild_crafting()
+		await get_tree().process_frame
+		var s_btn_no_res: Button = find_craft_btn.call("struct_id", "smelter")
+		_assert_true(s_btn_no_res != null and s_btn_no_res.text == "Need Res" and s_btn_no_res.disabled, "Stone Smelter structure row shows disabled Need Res after research without resources")
+		_assert_true(world.hud._smelt_status_lbl.text.contains("Place one below"), "Smelting header points researched player to structure build row")
+
+		p1.inventory["stone"] = 8
+		p1.inventory["wood"] = 2
+		world.hud._craft_panel.visible = true
+		world.hud._rebuild_crafting()
+		await get_tree().process_frame
+		var s_btn_ready: Button = find_craft_btn.call("struct_id", "smelter")
+		_assert_true(s_btn_ready != null and s_btn_ready.text == "Place [6]" and not s_btn_ready.disabled, "Stone Smelter structure row enables Place [6] once researched and affordable")
+		if s_btn_ready != null:
+			s_btn_ready.pressed.emit()
+			await get_tree().process_frame
+			_assert_true(not world.hud._craft_panel.visible and p1.active_slot == 5, "Clicking Place [6] closes Crafting menu and switches player to Smelter build slot")
+		p1.enter_build_mode("reinforced_wall")
+		_assert_true(p1.active_slot == 4 and p1.wall_variant == "reinforced_wall", "enter_build_mode('reinforced_wall') selects slot 4 with reinforced_wall")
+		p1.enter_build_mode("smelter")
+		_assert_true(p1.active_slot == 5 and p1.get_active_build_structure_id() == "smelter", "enter_build_mode('smelter') selects slot 5 and smelter build id")
+		p1.active_slot = 0
+		p1.wall_variant = "wood_palisade"
+		p1.unlocked_techs.erase("bronze_smelter")
+		p1.inventory["stone"] = 2
+		p1.inventory["wood"] = 2
 
 		p1.request_craft_item("stone_axe")
 		await get_tree().process_frame
@@ -1238,8 +1272,35 @@ func _test_world_territory_building_combat_scoring() -> void:
 	_assert_true(masonry_wall["ok"] and (masonry_wall["structure"] as Structure).max_hp == 230, "Masonry Tier 1 perk adds +50 Max HP to placed Wood Palisade (180 -> 230)")
 
 	# 3. Smelting & Combat/Siege
+	var smelter_stats: Dictionary = TechTree.get_structure_stats("smelter")
+	_assert_true(str(smelter_stats.get("hotkey", "")) == "6" and str(smelter_stats.get("desc", "")) != "" and smelter_stats.get("cost", {}) == {"stone": 8, "wood": 2}, "Smelter STRUCTURE_DATA defines hotkey '6', desc, and 8 Stone + 2 Wood cost")
+
 	var smelter_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "smelter", Vector3(-6.0, 0.0, 60.0), 0.0)
 	_assert_true(smelter_res["ok"], "Smelter placed inside allied 14m perimeter")
+
+	# Base Camp / Village smelter placement rules (BUG-020)
+	var red_smelt_inv := GameConfig.create_empty_inventory()
+	red_smelt_inv["stone"] = 20
+	red_smelt_inv["wood"] = 10
+	red_smelt_inv["copper"] = 2
+	red_smelt_inv["tin"] = 1
+	var red_pad_reject := world.try_place_structure(GameConfig.TEAM_RED, red_smelt_inv, unlocked, "smelter", Vector3(-GameConfig.CAMP_X, 0.0, GameConfig.CAMP_Z), 0.0)
+	_assert_true(not red_pad_reject["ok"], "Stone Smelter rejected directly on own stone spawn pad")
+	var red_enemy_reject := world.try_place_structure(GameConfig.TEAM_RED, red_smelt_inv, unlocked, "smelter", Vector3(GameConfig.CAMP_X + 10.0, 0.0, GameConfig.CAMP_Z), 0.0)
+	_assert_true(not red_enemy_reject["ok"], "Stone Smelter rejected inside enemy Base Camp / Village")
+	var red_wall_base_reject := world.try_place_structure(GameConfig.TEAM_RED, red_smelt_inv, unlocked, "wood_palisade", Vector3(-GameConfig.CAMP_X - 10.0, 0.0, GameConfig.CAMP_Z), 0.0)
+	_assert_true(not red_wall_base_reject["ok"], "Wood Palisade remains rejected at own Base Camp (node rings only)")
+	var red_base_smelter := world.try_place_structure(GameConfig.TEAM_RED, red_smelt_inv, unlocked, "smelter", Vector3(-GameConfig.CAMP_X - 10.0, 0.0, GameConfig.CAMP_Z), 0.0)
+	_assert_true(red_base_smelter["ok"] and (red_base_smelter["structure"] as Structure).linked_node_id == "base_red", "Stone Smelter placed at Crimson Base Camp / Village with linked_node_id=base_red")
+	_assert_true(int(red_smelt_inv["stone"]) == 12 and int(red_smelt_inv["wood"]) == 8, "Base Camp Stone Smelter deducts 8 Stone + 2 Wood")
+	var red_base_smelt := world.try_smelt_bronze(GameConfig.TEAM_RED, red_smelt_inv, Vector3(-GameConfig.CAMP_X - 9.0, 0.0, GameConfig.CAMP_Z))
+	_assert_true(red_base_smelt["ok"] and int(red_smelt_inv["bronze"]) == 2, "Smelting Bronze succeeds within 6m of Base Camp Stone Smelter")
+
+	var blue_base_inv := GameConfig.create_empty_inventory()
+	blue_base_inv["stone"] = 10
+	blue_base_inv["wood"] = 4
+	var blue_base_smelter := world.try_place_structure(GameConfig.TEAM_BLUE, blue_base_inv, unlocked, "smelter", Vector3(GameConfig.CAMP_X + 10.0, 0.0, GameConfig.CAMP_Z), 0.0)
+	_assert_true(blue_base_smelter["ok"] and (blue_base_smelter["structure"] as Structure).linked_node_id == "base_blue", "Stone Smelter placed at Cobalt Base Camp / Village with linked_node_id=base_blue")
 
 	blue_inv["copper"] = 2
 	blue_inv["tin"] = 1

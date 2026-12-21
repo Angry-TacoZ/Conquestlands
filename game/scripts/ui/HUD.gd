@@ -966,6 +966,20 @@ func _update_context_prompt(p: Player) -> void:
 	if p.is_dead:
 		_prompt_lbl.text = "ELIMINATED — Respawning in %.1fs..." % maxf(0.0, p.respawn_timer)
 		return
+	var b_id := p.get_active_build_structure_id()
+	if b_id != "":
+		var stats := TechTree.get_structure_stats(b_id)
+		var b_name := str(stats.get("name", b_id))
+		var cost_str := _format_cost_str(stats.get("cost", {}))
+		var placement := p.get_build_placement_preview(b_id)
+		if bool(placement.get("valid", false)):
+			if b_id == "smelter":
+				_prompt_lbl.text = "BUILD: %s (%s) | [LMB] Place | [R] Rotate | [1-4] Cancel" % [b_name, cost_str]
+			else:
+				_prompt_lbl.text = "BUILD: %s (%s) | [LMB] Place | [R] Rotate | [5/B] Toggle Wall" % [b_name, cost_str]
+		else:
+			_prompt_lbl.text = "BUILD: %s (%s) — %s" % [b_name, cost_str, str(placement.get("reason", "Cannot place here."))]
+		return
 	var tn := _world.get_nearest_territory_node(p.global_position, 4.4)
 	if tn:
 		var res_label: String = GameConfig.RESOURCE_LABELS.get(tn.required_resource, tn.required_resource)
@@ -995,12 +1009,6 @@ func _update_context_prompt(p: Player) -> void:
 				var t_name: String = str(ResourceNode.TREE_LABELS.get(hit_col.tree_variant, "Tree (Wood)"))
 				_prompt_lbl.text = "[LMB with Axe] Chop %s" % t_name
 				return
-
-	var b_id := p.get_active_build_structure_id()
-	if b_id != "":
-		var stats := TechTree.get_structure_stats(b_id)
-		_prompt_lbl.text = "BUILD: %s | [LMB] Place | [R] Rotate | [5/B] Toggle Wall" % stats.get("name", b_id)
-		return
 
 	if p.axe_tier_id == "" and p.pick_tier_id == "":
 		_prompt_lbl.text = "Gather Sticks & Stones [E], then craft Stone Axe & Pickaxe [C]!"
@@ -1126,6 +1134,23 @@ func _rebuild_tech_tree() -> void:
 	)
 
 
+func _format_cost_str(cost: Dictionary) -> String:
+	var parts: Array[String] = []
+	for k in cost:
+		parts.append("%d %s" % [int(cost[k]), GameConfig.RESOURCE_LABELS.get(k, k)])
+	return ", ".join(parts)
+
+
+func _enter_structure_build_from_craft(struct_id: String) -> void:
+	if not _world or not _world.local_player:
+		return
+	var s: Dictionary = TechTree.get_structure_stats(struct_id)
+	_craft_panel.visible = false
+	GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_CAPTURED)
+	_world.local_player.enter_build_mode(struct_id)
+	show_toast("Build mode: %s — aim & [LMB] to place, [R] to rotate." % str(s.get("name", struct_id)))
+
+
 func _rebuild_crafting() -> void:
 	for c in _craft_list.get_children():
 		c.queue_free()
@@ -1134,20 +1159,68 @@ func _rebuild_crafting() -> void:
 	var p := _world.local_player
 
 	var near_smelter := _world.has_allied_smelter_nearby(p.team, p.global_position)
-	_smelt_status_lbl.text = "Stone Smelter (2 Copper + 1 Tin -> 2 Bronze) — " + ("READY" if near_smelter else "Stand within 6m of allied Smelter")
+	var smelt_hint := ""
+	if near_smelter:
+		smelt_hint = "READY"
+	elif p.unlocked_techs.has("bronze_smelter"):
+		smelt_hint = "Place one below (or press [6]) & stand within 6m"
+	else:
+		smelt_hint = "Unlock Stone Smelter in [T] first"
+	_smelt_status_lbl.text = "Stone Smelter (2 Copper + 1 Tin -> 2 Bronze) — " + smelt_hint
 	_smelt_btn.disabled = not (near_smelter and TechTree.can_afford(p.inventory, {"copper": 2, "tin": 1}))
+
+	var struct_hdr := Label.new()
+	struct_hdr.text = "BUILD STRUCTURES (Direct Placement)"
+	struct_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	struct_hdr.add_theme_font_size_override("font_size", 14)
+	_craft_list.add_child(struct_hdr)
+
+	for sid: String in ["smelter", "wood_palisade", "reinforced_wall"]:
+		var s: Dictionary = TechTree.get_structure_stats(sid)
+		if s.is_empty():
+			continue
+		var s_row := HBoxContainer.new()
+		_craft_list.add_child(s_row)
+
+		var s_info := Label.new()
+		s_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s_info.text = "%s — Cost: %s\n%s" % [str(s["name"]), _format_cost_str(s.get("cost", {})), str(s.get("desc", ""))]
+		s_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		s_row.add_child(s_info)
+
+		var s_tech_ok := p.unlocked_techs.has(str(s.get("tech", "")))
+		var s_afford := TechTree.can_afford(p.inventory, s.get("cost", {}))
+		var s_btn := Button.new()
+		s_btn.custom_minimum_size = Vector2(140, 36)
+		s_btn.set_meta("struct_id", sid)
+		if not s_tech_ok:
+			s_btn.text = "Locked [T]"
+			s_btn.disabled = true
+		elif not s_afford:
+			s_btn.text = "Need Res"
+			s_btn.disabled = true
+		else:
+			s_btn.text = "Place [%s]" % str(s.get("hotkey", "5"))
+			s_btn.pressed.connect(func(): _enter_structure_build_from_craft(sid))
+		s_row.add_child(s_btn)
+
+	var list_sep := HSeparator.new()
+	_craft_list.add_child(list_sep)
+
+	var recipe_hdr := Label.new()
+	recipe_hdr.text = "CRAFT TOOLS, WEAPONS & ARMOR"
+	recipe_hdr.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45))
+	recipe_hdr.add_theme_font_size_override("font_size", 14)
+	_craft_list.add_child(recipe_hdr)
 
 	for rid in TechTree.RECIPES:
 		var r: Dictionary = TechTree.RECIPES[rid]
 		var row := HBoxContainer.new()
 		_craft_list.add_child(row)
 
-		var cost_parts: Array[String] = []
-		for k in r["cost"]:
-			cost_parts.append("%d %s" % [int(r["cost"][k]), GameConfig.RESOURCE_LABELS.get(k, k)])
 		var info := Label.new()
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		info.text = "%s — Cost: %s\n%s" % [r["name"], ", ".join(cost_parts), r["desc"]]
+		info.text = "%s — Cost: %s\n%s" % [r["name"], _format_cost_str(r["cost"]), r["desc"]]
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_child(info)
 
@@ -1155,6 +1228,7 @@ func _rebuild_crafting() -> void:
 		var afford := TechTree.can_afford(p.inventory, r["cost"])
 		var btn := Button.new()
 		btn.custom_minimum_size = Vector2(140, 36)
+		btn.set_meta("recipe_id", rid)
 		if not tech_ok:
 			btn.text = "Locked [T]"
 			btn.disabled = true
