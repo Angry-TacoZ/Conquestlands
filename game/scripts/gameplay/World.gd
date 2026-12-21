@@ -18,12 +18,17 @@ const TERRAIN_VISUAL_HALF_EXTENT: float = 634.0 # Visual Terrain3D skirt ([-640.
 const VILLAGE_BACK_OFFSET: float = 16.0
 const VILLAGE_CLEAR_RADIUS: float = 20.5
 const DAY_START_HOUR: float = 12.0
+const MINERAL_DEPOSIT_MIN_CENTER_DIST: float = 52.0
+const MINERAL_DEPOSIT_BOUND: float = 470.0
 
 var terrain: Terrain3D = null
 var forest_ecosystem: ForestEcosystem = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
 var base_villages: Dictionary = {} # team_id -> BaseVillage
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
+var mineral_deposits: Array[Dictionary] = [] # Randomized field deposits: {type, center, size, positions, uids}
+var world_seed: int = 0
+var _next_resource_idx: int = 0
 var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
 var animals: Dictionary = {} # animal_uid -> Animal
 var structures: Dictionary = {} # struct_uid -> Structure
@@ -1309,8 +1314,18 @@ func _pick_tree_variant(rng: RandomNumberGenerator, z: float = 0.0) -> String:
 
 
 func _spawn_resource_nodes() -> void:
-	# Mineral boulders (stone, copper, tin) & bushes placed across the watershed (dry-checked against sloped river)
-	var half_defs: Array[Array] = [
+	# Guaranteed camp starters stay fixed so both teams always have a known
+	# first stone/bush source. Field minerals are re-planned every round
+	# from the synced match seed (NetworkManager.match_settings
+	# ["world_seed"], set by the host in start_match): sparse deposits are
+	# a single node, large deposits are a tight group of 4-5 individually
+	# mineable nodes. Every peer plans the same deposits in a round.
+	var t0: int = Time.get_ticks_usec()
+	var spatial_hash: Dictionary = {}
+	var cell_size: float = 8.0
+	_next_resource_idx = 0
+
+	var starter_defs: Array[Array] = [
 		# Near Crimson Base (-425, 50) & mirrored near Cobalt Base (+425, 50)
 		["stone", Vector3(-398.0, 0.0, 34.0)],
 		["stone", Vector3(-398.0, 0.0, 68.0)],
@@ -1320,34 +1335,8 @@ func _spawn_resource_nodes() -> void:
 		["bush", Vector3(-404.0, 0.0, 74.0)],
 		["bush", Vector3(-365.0, 0.0, 14.0)],
 		["bush", Vector3(-365.0, 0.0, 92.0)],
-		# Mid-valley, highlands & southern plains
-		["stone", Vector3(-265.0, 0.0, 24.0)],
-		["stone", Vector3(-210.0, 0.0, 88.0)],
-		["copper", Vector3(-295.0, 0.0, -180.0)],
-		["copper", Vector3(-165.0, 0.0, 15.0)],
-		["copper", Vector3(-140.0, 0.0, 195.0)],
-		["tin", Vector3(-345.0, 0.0, -235.0)],
-		["tin", Vector3(-235.0, 0.0, 290.0)],
-		["tin", Vector3(-195.0, 0.0, -340.0)],
-		["bush", Vector3(-250.0, 0.0, 64.0)],
-		["bush", Vector3(-155.0, 0.0, 96.0)],
-		["bush", Vector3(-118.0, 0.0, -18.0)],
-		["bush", Vector3(-112.0, 0.0, 148.0)],
-		# Extra northern / southern resource clusters
-		["stone", Vector3(135.0, 0.0, -295.0)],
-		["copper", Vector3(235.0, 0.0, -210.0)],
-		["tin", Vector3(270.0, 0.0, -310.0)],
-		["stone", Vector3(-310.0, 0.0, 365.0)],
-		["stone", Vector3(275.0, 0.0, 340.0)],
-		["copper", Vector3(190.0, 0.0, 245.0)],
-		["bush", Vector3(155.0, 0.0, -185.0)],
-		["bush", Vector3(195.0, 0.0, 275.0)],
 	]
-
-	var spatial_hash: Dictionary = {}
-	var cell_size: float = 8.0
-	var idx: int = 0
-	for item in half_defs:
+	for item in starter_defs:
 		var r_type: String = item[0]
 		var pos_w_raw: Vector3 = item[1]
 		var coords_list: Array = [pos_w_raw]
@@ -1359,20 +1348,151 @@ func _spawn_resource_nodes() -> void:
 			if h < TerrainMath.get_water_level(raw_pos.x, raw_pos.z) + 0.9:
 				continue
 			var pos := Vector3(raw_pos.x, h, raw_pos.z)
-			idx += 1
-			var uid := "res_%04d" % idx
-			var rn: ResourceNode = RESOURCE_SCENE.instantiate()
-			_resources_root.add_child(rn)
-			rn.setup(uid, r_type, pos, float(idx) * 0.7)
-			resource_nodes[uid] = rn
-			_add_to_spatial_hash(spatial_hash, raw_pos.x, raw_pos.z, cell_size)
+			_spawn_mineral_node(r_type, pos, float(_next_resource_idx + 1) * 0.7, spatial_hash, cell_size)
+
+	# Randomized field deposits for this round.
+	world_seed = int(NetworkManager.match_settings.get("world_seed", 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = world_seed if world_seed != 0 else 90210
+	mineral_deposits = _plan_mineral_deposits(rng)
+	var placed_nodes: int = 0
+	for dep in mineral_deposits:
+		var uids: Array = []
+		for m_pos in dep["positions"]:
+			var p: Vector3 = m_pos
+			uids.append(_spawn_mineral_node(String(dep["type"]), p, rng.randf_range(0.0, TAU), spatial_hash, cell_size))
+			placed_nodes += 1
+		dep["uids"] = uids
 
 	# Keep trees clear of pickups
 	for p_uid in ground_pickups:
 		var gp: GroundPickup = ground_pickups[p_uid]
 		_add_to_spatial_hash(spatial_hash, gp.global_position.x, gp.global_position.z, cell_size)
 
-	_spawn_harvestable_forest(spatial_hash, cell_size, idx)
+	print("[WORLD] Mineral deposits: %d field deposits / %d nodes (seed=%d) in %.1fms" % [mineral_deposits.size(), placed_nodes, world_seed, (Time.get_ticks_usec() - t0) / 1000.0])
+	_spawn_harvestable_forest(spatial_hash, cell_size, _next_resource_idx)
+
+
+func _spawn_mineral_node(r_type: String, pos: Vector3, yaw: float, spatial_hash: Dictionary, cell_size: float) -> String:
+	_next_resource_idx += 1
+	var uid := "res_%04d" % _next_resource_idx
+	var rn := ResourceNode.new()
+	rn.setup(uid, r_type, pos, yaw)
+	_resources_root.add_child(rn)
+	resource_nodes[uid] = rn
+	_add_to_spatial_hash(spatial_hash, pos.x, pos.z, cell_size)
+	return uid
+
+
+func _plan_mineral_deposits(rng: RandomNumberGenerator) -> Array[Dictionary]:
+	# Pure planning (no nodes spawned): same RNG seed + same terrain gives
+	# the same deposits on every peer. Quotas are deposits, not nodes:
+	# stone is common, tin is rarest. Bushes plan as sparse singles only.
+	var plan: Array[Dictionary] = []
+	var centers: Array[Vector2] = []
+	var quotas: Array[Array] = [
+		["stone", 24],
+		["copper", 12],
+		["tin", 8],
+		["bush", 14],
+	]
+	for q in quotas:
+		var r_type: String = String(q[0])
+		var quota: int = int(q[1])
+		for _i in range(quota):
+			var dep: Dictionary = _plan_one_deposit(rng, r_type, centers)
+			if dep.is_empty():
+				continue
+			centers.append(dep["center2d"])
+			plan.append(dep)
+	return plan
+
+
+func _plan_one_deposit(rng: RandomNumberGenerator, r_type: String, centers: Array) -> Dictionary:
+	var size: int = 1
+	if r_type != "bush":
+		var roll: float = rng.randf()
+		size = 1 if roll < 0.45 else (4 if roll < 0.85 else 5)
+	for _attempt in range(800):
+		var cx: float = rng.randf_range(-MINERAL_DEPOSIT_BOUND, MINERAL_DEPOSIT_BOUND)
+		var cz: float = rng.randf_range(-MINERAL_DEPOSIT_BOUND, MINERAL_DEPOSIT_BOUND)
+		if r_type == "bush" and TerrainMath.get_forest_density(cx, cz) < 0.25:
+			continue
+		if not _is_valid_mineral_center(cx, cz, centers):
+			continue
+		var offsets: Array[Vector2] = _deposit_offsets(rng, size)
+		var positions: Array[Vector3] = []
+		var ok: bool = true
+		for off in offsets:
+			var mx: float = cx + off.x
+			var mz: float = cz + off.y
+			if not _is_valid_mineral_spot(mx, mz):
+				ok = false
+				break
+			positions.append(Vector3(mx, get_terrain_height(mx, mz), mz))
+		if not ok:
+			continue
+		return {
+			"type": r_type,
+			"center": Vector3(cx, get_terrain_height(cx, cz), cz),
+			"center2d": Vector2(cx, cz),
+			"size": size,
+			"positions": positions,
+		}
+	return {}
+
+
+func _deposit_offsets(rng: RandomNumberGenerator, size: int) -> Array[Vector2]:
+	var offsets: Array[Vector2] = [Vector2.ZERO]
+	if size <= 1:
+		return offsets
+	var base_angle: float = rng.randf_range(0.0, TAU)
+	var ring: int = size - 1
+	for i in range(ring):
+		var ang: float = base_angle + TAU * float(i) / float(ring) + rng.randf_range(-0.22, 0.22)
+		var rad: float = rng.randf_range(3.0, 3.6)
+		offsets.append(Vector2(cos(ang) * rad, sin(ang) * rad))
+	return offsets
+
+
+func _is_valid_mineral_center(x: float, z: float, centers: Array) -> bool:
+	if not _is_valid_mineral_spot(x, z):
+		return false
+	var p := Vector2(x, z)
+	for c in centers:
+		var center2d: Vector2 = c
+		if p.distance_to(center2d) < MINERAL_DEPOSIT_MIN_CENTER_DIST:
+			return false
+	return true
+
+
+func _is_valid_mineral_spot(x: float, z: float) -> bool:
+	var h: float = get_terrain_height(x, z)
+	if h < TerrainMath.get_water_level(x, z) + 1.2 or h > 44.0:
+		return false
+	# Gentle ground only: sampled 3 m neighbours must stay near this height.
+	var h_max: float = h
+	var h_min: float = h
+	for off in [Vector2(3.0, 0.0), Vector2(-3.0, 0.0), Vector2(0.0, 3.0), Vector2(0.0, -3.0)]:
+		var nh: float = get_terrain_height(x + off.x, z + off.y)
+		h_max = maxf(h_max, nh)
+		h_min = minf(h_min, nh)
+	if h_max - h_min > 2.4:
+		return false
+	if Vector2(x + GameConfig.CAMP_X, z - GameConfig.CAMP_Z).length() < 24.0:
+		return false
+	if Vector2(x - GameConfig.CAMP_X, z - GameConfig.CAMP_Z).length() < 24.0:
+		return false
+	if is_inside_camp_village(x, z, 2.0):
+		return false
+	var min_node_dist: float = GameConfig.NODE_PERIMETER_RADIUS + 6.0
+	for def in GameConfig.NODE_DEFINITIONS:
+		var np: Vector3 = def["pos"]
+		if Vector2(x - np.x, z - np.z).length() < min_node_dist:
+			return false
+	if TerrainMath.get_trail_distance(x, z) < 5.0:
+		return false
+	return true
 
 
 func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, start_idx: int) -> void:
@@ -1464,7 +1584,24 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 	_spawn_forest_prop_chunks(forest_root, "Layer5_Logs", "res://assets/models/forest_log.glb", forest_ecosystem.layer5_logs, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 200.0, 8)
 	_spawn_forest_prop_chunks(forest_root, "Layer5_Branches", "res://assets/models/forest_branches.glb", forest_ecosystem.layer5_branches, true, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 140.0, 8)
 	_spawn_forest_prop_chunks(forest_root, "Layer5_Rocks", "res://assets/models/forest_rock_small.glb", forest_ecosystem.layer5_rocks, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 160.0, 8)
-	_spawn_forest_prop_chunks(forest_root, "Layer5_Outcrops", "res://assets/models/forest_outcrop.glb", forest_ecosystem.layer5_outcrops, true, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, 360.0, 6)
+	# Large forest outcrops used to be decorative MultiMesh with no
+	# collider. They are boulder-sized, so players read them as mineable
+	# stone and get nothing. Spawn every one as a real mineable stone
+	# ResourceNode instead (forest_outcrop model variant), keeping the
+	# same positions, yaw, and scale the ecosystem generated. The small
+	# Layer5_Rocks above stay as forest-floor detail: at ~0.8 m wide they
+	# are far below mineable-boulder size and carry no such promise.
+	var converted_outcrops: int = 0
+	for rec in forest_ecosystem.layer5_outcrops:
+		var out_pos: Vector3 = rec["pos"]
+		idx += 1
+		var out_uid := "res_%05d" % idx
+		var out_rn := ResourceNode.new()
+		out_rn.setup(out_uid, "stone", out_pos, float(rec.get("yaw", 0.0)), "outcrop", float(rec.get("scale", 1.0)))
+		_resources_root.add_child(out_rn)
+		resource_nodes[out_uid] = out_rn
+		converted_outcrops += 1
+	print("[WORLD] Forest outcrops converted to mineable stone nodes: %d" % converted_outcrops)
 	_spawn_forest_prop_chunks(forest_root, "Layer5_Mushrooms", "res://assets/models/forest_mushroom.glb", forest_ecosystem.layer5_mushrooms, false, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, 85.0, 8)
 
 	_index_forest_lod_groups(forest_root)
