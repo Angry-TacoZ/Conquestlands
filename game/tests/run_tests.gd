@@ -442,6 +442,28 @@ func _test_survival_tools_and_pickups() -> void:
 			_assert_true(bool(res_yarrow.get("ok", false)), "Yarrow ground pickup gathers successfully")
 			_assert_eq(String(res_yarrow.get("resource", "")), "yarrow", "Yarrow pickup yields yarrow")
 			_assert_eq(int(res_yarrow.get("amount", 0)), 1, "Yarrow pickup yields 1 yarrow")
+			var yarrow_max_vis: float = 0.0
+			var yarrow_stack: Array = [gp._mesh_holder]
+			while not yarrow_stack.is_empty():
+				var ynode: Node = yarrow_stack.pop_back()
+				if ynode is MeshInstance3D:
+					yarrow_max_vis = maxf(yarrow_max_vis, (ynode as MeshInstance3D).visibility_range_end)
+				for ychild in ynode.get_children():
+					yarrow_stack.append(ychild)
+			_assert_true(yarrow_max_vis >= 200.0, "Yarrow pickup meshes render from distance (max range=%.0f m)" % yarrow_max_vis)
+			_assert_eq(gp._label.visibility_range_end, 10.0, "Yarrow label range is gated to 10 m")
+			gp.set_collected_state(false)
+			if p1 != null:
+				var yarrow_home: Vector3 = p1.global_position
+				p1.global_position = gp.global_position + Vector3(3.0, 0.0, 0.0)
+				p1.set("aimed_resource", null)
+				_assert_true(not gp._is_label_wanted(), "Yarrow label hidden within 10 m when reticle is off it")
+				p1.set("aimed_resource", gp)
+				_assert_true(gp._is_label_wanted(), "Yarrow label shows within 10 m with reticle on it")
+				p1.global_position = gp.global_position + Vector3(30.0, 0.0, 0.0)
+				_assert_true(not gp._is_label_wanted(), "Yarrow label hidden beyond 10 m even with reticle on it")
+				p1.set("aimed_resource", null)
+				p1.global_position = yarrow_home
 			tested_yarrow = true
 		if tested_stick and tested_stone and tested_yarrow:
 			break
@@ -457,6 +479,17 @@ func _test_survival_tools_and_pickups() -> void:
 	if bush_node != null:
 		var bush_hit: Dictionary = bush_node.apply_harvest(15)
 		_assert_eq(String(bush_hit.get("resource", "")), "wood", "Bush resource node yields wood on axe harvest")
+		if p1 != null:
+			var bush_home: Vector3 = p1.global_position
+			p1.global_position = bush_node.global_position + Vector3(3.0, 0.0, 0.0)
+			p1.set("aimed_resource", null)
+			_assert_true(not bush_node._is_label_wanted(), "Resource node label hidden within 10 m when reticle is off it")
+			p1.set("aimed_resource", bush_node)
+			_assert_true(bush_node._is_label_wanted(), "Resource node label shows within 10 m with reticle on it")
+			p1.global_position = bush_node.global_position + Vector3(30.0, 0.0, 0.0)
+			_assert_true(not bush_node._is_label_wanted(), "Resource node label hidden beyond 10 m even with reticle on it")
+			p1.set("aimed_resource", null)
+			p1.global_position = bush_home
 
 	world.queue_free()
 	await get_tree().process_frame

@@ -93,12 +93,15 @@ var _trunk_radius_override: float = 0.0
 var _mesh_holder: Node3D
 var _collider: CollisionShape3D
 var _label: Label3D
+var _world_ref = null
 
 
 func _ready() -> void:
 	collision_layer = 4 # Layer 3
 	collision_mask = 0
 	set_process(false)
+	if get_parent() != null and get_parent().get_parent() != null:
+		_world_ref = get_parent().get_parent()
 	_build_visuals()
 
 
@@ -199,8 +202,8 @@ func _build_visuals() -> void:
 			_label.font_size = 36
 			_label.outline_size = 6
 			_label.modulate = Color(0.95, 0.95, 0.88)
-			_label.visibility_range_end = 22.0
-			_label.visibility_range_end_margin = 4.0
+			_label.visibility_range_end = 10.0
+			_label.visibility_range_end_margin = 2.0
 			add_child(_label)
 		_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
 		if resource_type == "wood":
@@ -209,6 +212,9 @@ func _build_visuals() -> void:
 			_label.text = "Bush (Wood)"
 		else:
 			_label.text = GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
+		# Label owners tick every frame to gate visibility on aim/range;
+		# MultiMesh trees have no label and keep process off unless depleted.
+		set_process(true)
 	_update_depleted_visuals()
 
 
@@ -217,6 +223,34 @@ func _process(delta: float) -> void:
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
 			respawn_node()
+	_update_label_visibility()
+
+
+func _get_local_player() -> Node:
+	if _world_ref != null and is_instance_valid(_world_ref) and "local_player" in _world_ref:
+		return _world_ref.get("local_player")
+	var scene = get_tree().current_scene
+	if scene != null and "local_player" in scene:
+		_world_ref = scene
+		return scene.get("local_player")
+	return null
+
+
+func _is_label_wanted() -> bool:
+	# Resource labels show only within 10 m with the reticle on them.
+	if depleted:
+		return false
+	var lp = _get_local_player()
+	if lp == null:
+		return false
+	if global_position.distance_to(lp.global_position) > 10.0:
+		return false
+	return lp.get("aimed_resource") == self
+
+
+func _update_label_visibility() -> void:
+	if _label != null:
+		_label.visible = _is_label_wanted()
 
 
 func apply_harvest(damage: int, tool_tier: int = 1) -> Dictionary:
@@ -244,7 +278,7 @@ func set_depleted_state(is_depleted: bool, new_hp: int) -> void:
 	hp = new_hp
 	if depleted and respawn_timer <= 0.0:
 		respawn_timer = RESPAWN_SECONDS
-	set_process(depleted)
+	set_process(depleted or _label != null)
 	_update_depleted_visuals()
 
 
@@ -252,7 +286,7 @@ func respawn_node() -> void:
 	depleted = false
 	hp = max_hp
 	respawn_timer = 0.0
-	set_process(false)
+	set_process(_label != null)
 	_update_depleted_visuals()
 
 
@@ -271,4 +305,4 @@ func _update_depleted_visuals() -> void:
 	if _collider:
 		_collider.disabled = depleted
 	if _label:
-		_label.visible = not depleted
+		_update_label_visibility()

@@ -47,13 +47,19 @@ def _linear(hex_color: str) -> tuple[float, float, float, float]:
     return (channel(0), channel(2), channel(4), 1.0)
 
 
-def make_mat(name: str, hex_color: str, roughness: float = 0.8, double_sided: bool = False) -> bpy.types.Material:
+def make_mat(name: str, hex_color: str, roughness: float = 0.8, double_sided: bool = False,
+             emission_hex: str | None = None, emission_strength: float = 0.0) -> bpy.types.Material:
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = _linear(hex_color)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = 0.0
+    if emission_hex is not None:
+        if "Emission Color" in bsdf.inputs:
+            bsdf.inputs["Emission Color"].default_value = _linear(emission_hex)
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = emission_strength
     if double_sided:
         mat.use_backface_culling = False
     return mat
@@ -245,7 +251,7 @@ def add_flower_head(rng: random.Random, bm_stem: bmesh.types.BMesh, bm_petal: bm
             fn = (n + radial * 0.18).normalized()
             mid = top.lerp(pos, 0.45) + n * 0.012
             add_tube(bm_stem, [top.copy(), mid, pos - n * 0.006], [0.0032, 0.0022, 0.0014], sides=4, cap_end=True)
-            add_flower(bm_petal, bm_center, pos, fn, radial, fscale * 1.18 * rng.uniform(0.9, 1.1))
+            add_flower(bm_petal, bm_center, pos, fn, radial, fscale * 1.30 * rng.uniform(0.9, 1.1))
 
 
 def build_flowering_stem(rng: random.Random, bm_stem: bmesh.types.BMesh, bm_leaf: bmesh.types.BMesh,
@@ -276,7 +282,7 @@ def build_flowering_stem(rng: random.Random, bm_stem: bmesh.types.BMesh, bm_leaf
     # One flat-topped head per stem, facing mostly up with a slight lean
     # along the stem direction, as on the reference sheet.
     facing = (UP * 0.82 + lean_dir * 0.30).normalized()
-    add_flower_head(rng, bm_stem, bm_petal, bm_center, top, facing, 0.082 * head_scale)
+    add_flower_head(rng, bm_stem, bm_petal, bm_center, top, facing, 0.100 * head_scale)
 
 
 def build_bundle(rng: random.Random, bm_stem: bmesh.types.BMesh, bm_leaf: bmesh.types.BMesh,
@@ -299,7 +305,7 @@ def build_bundle(rng: random.Random, bm_stem: bmesh.types.BMesh, bm_leaf: bmesh.
         la = math.atan2(top.y - start.y, top.x - start.x) + (0.9 if i % 2 == 0 else -0.9)
         add_pinnate_leaf(bm_leaf, rng, mid.copy(), la, 0.16, 0.05, 18.0, 2.0, pairs=7)
         facing = (Vector((math.sin(spread), math.cos(spread) * 0.35, 0.9))).normalized()
-        add_flower_head(rng, bm_stem, bm_petal, bm_center, top, facing, 0.070)
+        add_flower_head(rng, bm_stem, bm_petal, bm_center, top, facing, 0.085)
     # Twine wraps around the gathered stems near their base.
     axis = Vector((0.05, 1.0, 0.10)).normalized()
     u = axis.cross(UP).normalized() if abs(axis.z) < 0.9 else Vector((1.0, 0.0, 0.0))
@@ -432,7 +438,7 @@ def main() -> None:
 
     leaf_mat = make_mat("YarrowLeaf", "5F7D4A", roughness=0.82, double_sided=True)
     stem_mat = make_mat("YarrowStem", "6E8A52", roughness=0.78)
-    petal_mat = make_mat("YarrowPetal", "F1E7CC", roughness=0.62)
+    petal_mat = make_mat("YarrowPetal", "F7F0DC", roughness=0.62, emission_hex="FFF3D0", emission_strength=0.35)
     center_mat = make_mat("YarrowCenter", "C79A2E", roughness=0.65)
     twine_mat = make_mat("BundleTwine", "8A6B48", roughness=0.92)
 

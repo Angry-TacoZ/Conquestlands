@@ -60,6 +60,7 @@ var _last_visual_equip_key: String = ""
 
 var _head: Node3D
 var _camera: Camera3D
+var aimed_resource: Object = null
 var _vm_pivot: Node3D
 var _fp_right_arm: Node3D
 var _fp_right_bracer: MeshInstance3D
@@ -638,6 +639,26 @@ func _compute_build_placement(struct_id: String) -> Dictionary:
 	return {"valid": false, "pos": pos, "reason": "No world."}
 
 
+func _update_resource_aim() -> void:
+	# Reticle target for resource labels: whatever gatherable the centre
+	# ray hits within 10 m this physics frame (null when nothing aimed).
+	aimed_resource = null
+	if _camera == null or not is_inside_tree():
+		return
+	if world_ref != null and world_ref.has_method("is_ui_blocking_input") and bool(world_ref.call("is_ui_blocking_input")):
+		return
+	var space := get_world_3d().direct_space_state
+	var cam_pos := _camera.global_position
+	var cam_dir := -_camera.global_transform.basis.z
+	var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * 10.0, 4)
+	rq.exclude = [get_rid()]
+	var hit := space.intersect_ray(rq)
+	if not hit.is_empty():
+		var col = hit["collider"]
+		if col is GroundPickup or col is ResourceNode:
+			aimed_resource = col
+
+
 func _physics_process(delta: float) -> void:
 	if _attack_cooldown > 0.0:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
@@ -646,6 +667,7 @@ func _physics_process(delta: float) -> void:
 	var anim_floor: bool = true
 	if is_local_player():
 		_process_local_movement(delta)
+		_update_resource_aim()
 		_update_build_ghost()
 		anim_vel = velocity
 		anim_floor = is_on_floor()
