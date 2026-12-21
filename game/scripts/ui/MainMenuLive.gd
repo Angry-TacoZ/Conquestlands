@@ -3,6 +3,8 @@ extends Node3D
 ## language (Cinzel/Alegreya, carved-oak 9-slice plates, gold trim)
 ## over a live preview world. Flow handlers mirror the former MainMenu.gd.
 
+const WORLD_PATH := "res://scenes/world.tscn"
+
 var _font_display: Font
 var _font_body: Font
 var _font_body_bold: Font
@@ -39,6 +41,12 @@ var _join_pending: bool = false
 var _join_pending_text: String = ""
 var _graphics_modal: PanelContainer
 var _graphics_settings_panel: GraphicsSettingsPanel
+var _ui_layer: CanvasLayer
+var _loading_overlay: LoadingOverlay
+var _preview_loading: bool = false
+var _preview_chunked: bool = true
+var _preview_finish_started: bool = false
+var _preview_load_msec: int = 0
 var _live_world: World
 var _live_cam: Camera3D
 var _live_center: Vector3 = Vector3.ZERO
@@ -61,6 +69,7 @@ func _ready() -> void:
 	_load_fonts_and_styles()
 	_apply_menu_preset()
 	_build_ui()
+	_build_loading_overlay()
 	NetworkManager.lobby_updated.connect(_refresh_lobby)
 	NetworkManager.connection_failed.connect(_on_conn_failed)
 	NetworkManager.connection_succeeded.connect(_on_conn_ok)
@@ -302,6 +311,7 @@ func _option_row(parent: Control, label_text: String, items: Array[String]) -> O
 func _build_ui() -> void:
 	var ui_layer := CanvasLayer.new()
 	add_child(ui_layer)
+	_ui_layer = ui_layer
 
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.04, 0.03, 0.02, 0.12))
@@ -770,22 +780,60 @@ func _capture_sequence() -> void:
 	get_tree().quit(0 if ok1 and ok2 and ok3 and ok4 else 1)
 
 
+func _build_loading_overlay() -> void:
+	# Full-screen loading plate shown until the preview world is built and
+	# has rendered a frame. Covers both the launch path (after the splash)
+	# and return-to-menu from a match, where the menu used to appear
+	# instantly but stay unclickable through the synchronous world build.
+	if NetworkManager.autotest_mp or "--draft-capture" in OS.get_cmdline_user_args():
+		return
+	_loading_overlay = LoadingOverlay.new(2)
+	add_child(_loading_overlay)
+
+
 func _start_live_world() -> void:
 	if NetworkManager.autotest_mp:
 		return
-	get_tree().create_timer(0.05).timeout.connect(_load_preview_world)
+	_preview_load_msec = Time.get_ticks_msec()
+	if "--draft-capture" in OS.get_cmdline_user_args():
+		_preview_chunked = false
+		get_tree().create_timer(0.05).timeout.connect(_load_preview_world)
+		return
+	# Stream the world scene on a worker thread while the menu (behind
+	# the loading overlay) stays responsive; instantiation still happens
+	# on the main thread in _finish_load_preview_world.
+	_preview_loading = true
+	ResourceLoader.load_threaded_request(WORLD_PATH)
+
+
+func _poll_preview_load() -> void:
+	if not _preview_loading or _preview_finish_started:
+		return
+	var status := ResourceLoader.load_threaded_get_status(WORLD_PATH)
+	if status == ResourceLoader.THREAD_LOAD_LOADED:
+		_preview_finish_started = true
+		_finish_load_preview_world(ResourceLoader.load_threaded_get(WORLD_PATH) as PackedScene)
+	elif status == ResourceLoader.THREAD_LOAD_FAILED or status == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+		_preview_finish_started = true
+		_finish_load_preview_world(load(WORLD_PATH) as PackedScene)
 
 
 func _load_preview_world() -> void:
-	if not is_inside_tree():
-		return
-	var ws := load("res://scenes/world.tscn") as PackedScene
-	if ws == null:
+	_finish_load_preview_world(load(WORLD_PATH) as PackedScene)
+
+
+func _finish_load_preview_world(ws: PackedScene) -> void:
+	if not is_inside_tree() or ws == null:
 		return
 	var w: World = ws.instantiate()
 	w.preview_mode = true
+	w.chunked_build = _preview_chunked
 	add_child(w)
 	_live_world = w
+	if w.chunked_build:
+		await w.build_complete
+	if not is_inside_tree():
+		return
 	if w.hud:
 		w.hud.visible = false
 	w.set_time_of_day_hours(12.0, true)
@@ -806,7 +854,17 @@ func _load_preview_world() -> void:
 	_place_cam(0.0, 0.016)
 	cam.current = true
 	_update_tour_label()
-	print("MENU_LIVE ready stops=", _tour_stops.size(), " center=", _cam_anchor)
+	print("MENU_LIVE ready stops=", _tour_stops.size(), " center=", _cam_anchor, " in ", Time.get_ticks_msec() - _preview_load_msec, "ms")
+	if _loading_overlay == null or not is_instance_valid(_loading_overlay):
+		return
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	if not is_inside_tree() or _loading_overlay == null or not is_instance_valid(_loading_overlay):
+		return
+	var overlay_ref := _loading_overlay
+	_loading_overlay = null
+	overlay_ref.fade_out()
 
 
 
@@ -884,6 +942,8 @@ func _place_cam(delta_angle: float, delta_time: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if _preview_loading:
+		_poll_preview_load()
 	if _live_cam == null or _live_world == null or _tour_stops.is_empty():
 		return
 	_tour_timer += delta

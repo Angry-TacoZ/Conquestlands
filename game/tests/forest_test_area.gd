@@ -405,7 +405,7 @@ func _run_test() -> void:
 	_build_env()
 
 	ecosystem = ForestEcosystem.new()
-	ecosystem.generate({
+	await ecosystem.generate({
 		"bounds_min": Vector2(-HALF, -HALF),
 		"bounds_max": Vector2(HALF, HALF),
 		"cell_size": 1.0,

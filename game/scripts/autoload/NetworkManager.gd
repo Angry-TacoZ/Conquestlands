@@ -306,6 +306,7 @@ func start_match() -> void:
 	var seed_rng := RandomNumberGenerator.new()
 	seed_rng.randomize()
 	match_settings["world_seed"] = seed_rng.randi_range(1, 2147483646)
+	match_settings["chunked_world_build"] = true
 	start_match_rpc.rpc(players, match_settings)
 
 
