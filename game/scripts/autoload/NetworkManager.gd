@@ -300,6 +300,12 @@ func start_match() -> void:
 	if not is_host() or is_match_running:
 		return
 	is_match_running = true
+	# Per-round world seed: generated on the host and carried in
+	# match_settings, so every peer re-plans identical randomized
+	# mineral deposits when loading the world.
+	var seed_rng := RandomNumberGenerator.new()
+	seed_rng.randomize()
+	match_settings["world_seed"] = seed_rng.randi_range(1, 2147483646)
 	start_match_rpc.rpc(players, match_settings)
 
 

@@ -447,6 +447,80 @@ func _test_survival_tools_and_pickups() -> void:
 		var bush_hit: Dictionary = bush_node.apply_harvest(15)
 		_assert_eq(String(bush_hit.get("resource", "")), "wood", "Bush resource node yields wood on axe harvest")
 
+	# Randomized mineral deposits: per-round quotas, sparse (1) and large
+	# (4-5) deposits, every planned node spawned mineable and dry, centres
+	# spread at least 52 m apart, and seed-deterministic planning.
+	var dep_by_type: Dictionary = {}
+	var dep_sizes_seen: Dictionary = {}
+	var dep_nodes_total: int = 0
+	var dep_submerged: int = 0
+	var dep_wrong_type: int = 0
+	for dep in world.mineral_deposits:
+		var dtype: String = String(dep.get("type", ""))
+		dep_by_type[dtype] = int(dep_by_type.get(dtype, 0)) + 1
+		var dsize: int = int(dep.get("size", 0))
+		dep_sizes_seen[dsize] = true
+		var duids: Array = dep.get("uids", [])
+		_assert_eq(duids.size(), dsize, "Deposit of %d %s nodes spawns exactly that many mineable nodes" % [dsize, dtype])
+		dep_nodes_total += duids.size()
+		for duid in duids:
+			var drn: Node = world.resource_nodes.get(String(duid), null)
+			if drn == null or String(drn.resource_type) != dtype:
+				dep_wrong_type += 1
+			if drn != null:
+				var dp: Vector3 = drn.position
+				if dp.y < TerrainMath.get_water_level(dp.x, dp.z) + 0.9:
+					dep_submerged += 1
+	_assert_eq(int(dep_by_type.get("stone", 0)), 24, "Round plans 24 randomized stone deposits")
+	_assert_eq(int(dep_by_type.get("copper", 0)), 12, "Round plans 12 randomized copper deposits")
+	_assert_eq(int(dep_by_type.get("tin", 0)), 8, "Round plans 8 randomized tin deposits")
+	_assert_eq(int(dep_by_type.get("bush", 0)), 14, "Round plans 14 randomized bush deposits")
+	_assert_true(dep_nodes_total >= 80, "Randomized deposits spawn >= 80 field nodes in a round (actual=%d)" % dep_nodes_total)
+	_assert_eq(dep_wrong_type, 0, "Every deposit node is a mineable node of the deposit type")
+	_assert_eq(dep_submerged, 0, "Zero deposit nodes spawn submerged in river water")
+	_assert_true(bool(dep_sizes_seen.get(1, false)), "At least one sparse single-node deposit exists")
+	_assert_true(bool(dep_sizes_seen.get(4, false)) or bool(dep_sizes_seen.get(5, false)), "At least one large 4-5 node deposit exists")
+	var dep_min_center_dist: float = 99999.0
+	for i in range(world.mineral_deposits.size()):
+		for j in range(i + 1, world.mineral_deposits.size()):
+			var ci: Vector2 = world.mineral_deposits[i]["center2d"]
+			var cj: Vector2 = world.mineral_deposits[j]["center2d"]
+			dep_min_center_dist = minf(dep_min_center_dist, ci.distance_to(cj))
+	_assert_true(dep_min_center_dist >= 52.0, "Deposit centres stay >= 52 m apart (actual min=%.1f m)" % dep_min_center_dist)
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 424242
+	var plan_a: Array = world._plan_mineral_deposits(rng_a)
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 424242
+	var plan_b: Array = world._plan_mineral_deposits(rng_b)
+	_assert_eq(str(plan_a), str(plan_b), "Same world seed replans identical deposits on every peer")
+	var rng_c := RandomNumberGenerator.new()
+	rng_c.seed = 777001
+	var plan_c: Array = world._plan_mineral_deposits(rng_c)
+	_assert_true(str(plan_a) != str(plan_c), "Different world seed replans different deposits next round")
+
+	# Forest outcrops: every former decorative outcrop is now a mineable
+	# stone node, and no decorative Layer5_Outcrops MultiMesh remains.
+	var outcrop_nodes: int = 0
+	var outcrop_no_collider: int = 0
+	var outcrop_sample: Node = null
+	for oc_uid in world.resource_nodes:
+		var oc_rn: Node = world.resource_nodes[oc_uid]
+		if String(oc_rn.resource_type) == "stone" and String(oc_rn.tree_variant) == "outcrop":
+			outcrop_nodes += 1
+			if oc_rn._collider == null or oc_rn._collider.shape == null:
+				outcrop_no_collider += 1
+			if outcrop_sample == null:
+				outcrop_sample = oc_rn
+	_assert_true(outcrop_nodes > 0, "Forest outcrops spawn as mineable stone nodes (actual=%d)" % outcrop_nodes)
+	_assert_eq(outcrop_nodes, world.forest_ecosystem.layer5_outcrops.size(), "Every generated forest outcrop became a mineable stone node")
+	_assert_eq(outcrop_no_collider, 0, "Every converted outcrop has a collision shape")
+	_assert_true(world.find_child("Layer5_Outcrops", true, false) == null, "No decorative Layer5_Outcrops MultiMesh remains in world")
+	if outcrop_sample != null:
+		var oc_hit: Dictionary = outcrop_sample.apply_harvest(2)
+		_assert_eq(String(oc_hit.get("resource", "")), "stone", "Converted outcrop harvests as stone")
+		_assert_true(int(oc_hit.get("amount", 0)) > 0, "Converted outcrop yields stone on pickaxe harvest")
+
 	world.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()
@@ -537,8 +611,12 @@ func _test_wildlife_and_forest() -> void:
 		_assert_true(float(w_deep["wildflower"]) < float(w_open["wildflower"]) * 0.25, "Canopy coverage suppresses wildflowers inside deep forest (deep=%.2f vs open=%.2f)" % [float(w_deep["wildflower"]), float(w_open["wildflower"])])
 		_assert_true(float(w_deep["fern"]) > float(w_open["fern"]) * 3.0, "Shade/canopy boosts woodland ferns inside forest (deep=%.2f vs open=%.2f)" % [float(w_deep["fern"]), float(w_open["fern"])])
 
-	for grp_name: String in ["Layer4_Shrubs", "Layer5_Logs", "Layer5_Branches", "Layer5_Rocks", "Layer5_Outcrops", "Layer5_Mushrooms"]:
+	# Layer5_Outcrops is intentionally absent: outcrops now spawn as
+	# mineable stone ResourceNodes (asserted in the survival test above),
+	# not as a decorative MultiMesh group.
+	for grp_name: String in ["Layer4_Shrubs", "Layer5_Logs", "Layer5_Branches", "Layer5_Rocks", "Layer5_Mushrooms"]:
 		_assert_true(world.find_child(grp_name, true, false) != null, "Forest floor/understory group spawned: " + grp_name)
+	_assert_true(world.find_child("Layer5_Outcrops", true, false) == null, "Decorative Layer5_Outcrops group replaced by mineable stone nodes")
 
 	# Verify chopping a MultiMesh-backed tree gives wood, hides its MultiMesh instances, and respawns cleanly
 	_assert_true(sample_mm_tree != null, "At least one MultiMesh-backed harvestable tree exists")

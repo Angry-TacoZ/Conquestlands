@@ -155,13 +155,17 @@ func _build_visuals() -> void:
 			var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["oak"])
 			var pick_idx: int = absi(node_uid.hash()) % variant_list.size()
 			model_path = String(variant_list[pick_idx])
+		elif resource_type == "stone" and tree_variant == "outcrop":
+			# Converted forest outcrop: same look as the old decorative
+			# prop, but a real mineable stone node.
+			model_path = "res://assets/models/forest_outcrop.glb"
 		if ResourceLoader.exists(model_path):
 			var packed := load(model_path) as PackedScene
 			if packed:
 				var inst := packed.instantiate()
 				if resource_type == "bush":
 					inst.scale = Vector3(1.35, 1.35, 1.35)
-				elif resource_type == "wood" and visual_scale != 1.0:
+				elif resource_type in ["wood", "stone"] and visual_scale != 1.0:
 					inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
 				_mesh_holder.add_child(inst)
 
@@ -185,6 +189,14 @@ func _build_visuals() -> void:
 		shape.height = 1.25
 		_collider.shape = shape
 		_collider.position = Vector3(0, 0.625, 0)
+	elif resource_type == "stone" and tree_variant == "outcrop":
+		# Outcrop model is ~4.2 m wide before scale and sits 0.25 m below
+		# node origin; size the collider to the visible rock.
+		var shape := CylinderShape3D.new()
+		shape.radius = 1.75 * visual_scale
+		shape.height = 1.7 * visual_scale
+		_collider.shape = shape
+		_collider.position = Vector3(0, 0.35 * visual_scale, 0)
 	else:
 		var shape := CylinderShape3D.new()
 		shape.radius = 1.35
@@ -202,7 +214,14 @@ func _build_visuals() -> void:
 			_label.visibility_range_end = 22.0
 			_label.visibility_range_end_margin = 4.0
 			add_child(_label)
-		_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
+		var label_y: float = 2.4
+		if resource_type == "wood":
+			label_y = 3.2
+		elif resource_type == "bush":
+			label_y = 1.7
+		elif resource_type == "stone" and tree_variant == "outcrop":
+			label_y = 2.0 * visual_scale
+		_label.position = Vector3(0, label_y, 0)
 		if resource_type == "wood":
 			_label.text = TREE_LABELS.get(tree_variant, "Tree (Wood)")
 		elif resource_type == "bush":
