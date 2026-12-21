@@ -1131,6 +1131,7 @@ func _test_graphics_settings() -> void:
 	_assert_true(world._world_env_res.ssao_light_affect >= 0.6 and world._world_env_res.ssao_intensity >= 3.5, "High SSAO uses strong light_affect (>=0.6) and intensity (>=3.5)")
 	_assert_true(world._world_env_res.ssil_intensity >= 1.5, "High SSIL uses strong intensity (>=1.5)")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_2X, "High AA enables 2x MSAA")
+	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_FXAA, "High AA retains FXAA")
 	_assert_true(absf(vp.texture_mipmap_bias) < 0.01 and vp.anisotropic_filtering_level == Viewport.ANISOTROPY_16X, "High textures uses full 2K mip bias 0.0 and 16x anisotropy")
 	_assert_eq(int(world._water_mat.get_shader_parameter("quality_level")), 2, "High water sets shader quality_level=2")
 	_assert_eq(int(world._sky_mat.get_shader_parameter("quality_level")), 2, "High sky sets shader quality_level=2")

@@ -26,4 +26,12 @@ Chronological log of iterative improvements, design decisions, and major passes 
 | 20 | `f45d4a6` | Match Pacing | Raised default match time limit to **1 hour (`60 min` / `3600 s`)** with launcher options `15 / 30 / 60 min`. |
 | 21 | `d1000f1` | World Border | Extended near/mid clutter and `20×20` horizon grass across the `±634 m` outer visual terrain skirt while keeping collision walls at `±500 m`. |
 | 22 | `8bb2ec8` | XP & Talent Tree | Replaced the 45-second passive TP timer (and raw `+1 TP` drops) with gameplay **XP → Level → TP** progression (`Lv.1→2 = 100 XP`, `+50 XP/level`), added `Ore Prospecting` and `Timber & Stone Masonry` Tier 1 branch roots, enforced `Tier N = N TP` and Tier-1 branch gating, and built the visual branching **`TalentTreeView`** modal (`[T]`) + bottom-left XP bar. |
-| 23 | *Pending* | Player Body, Rig & Docs | Built reusable articulated `SurvivorRig` with live 3D armor pieces (Head/Chest/Legs/Feet/Wrists across Hide/Leather/Bronze) and held Weapon/Off-Hand models; fixed remote-player visibility bug; added animated **first-person look-down legs/feet** and **arms/fists** (alternating punches + loose-resource grab); added live draggable **3D `SURVIVOR` preview** in `[Tab]`; toned down `TrailPebbleClutter` into tiny earthy road gravel; created `bugs_fixed.md` and `iteration_log.md`. |
+| 23 | `ee8d08b` | Player Body, Rig & Docs | Built reusable articulated `SurvivorRig` with live 3D armor pieces (Head/Chest/Legs/Feet/Wrists across Hide/Leather/Bronze) and held Weapon/Off-Hand models; fixed remote-player visibility bug; added animated **first-person look-down legs/feet** and **arms/fists** (alternating punches + loose-resource grab); added live draggable **3D `SURVIVOR` preview** in `[Tab]`; toned down `TrailPebbleClutter` into tiny earthy road gravel; created `bugs_fixed.md` and `iteration_log.md`. |
+| 24 | `b7e4200` | Windows multiplayer | Preserve paths with spaces in both launchers. Isolate loopback logs per run and require both world load messages. Keep the checks aligned with the messages in `NetworkManager.gd`. |
+| 25 | `01a03f7` | Texture sampling and High AA | Restored 27 mip chains and enabled anisotropy for textured models, pads and bridges. Added FXAA to High for smoother edges at some cost to sharpness. See `3e5c87a` for the motion probe, CSVs and matched captures. |
+
+---
+
+## Planned Fixes & Backlog
+
+Items confirmed during investigation and queued for upcoming PRs. Once implemented and verified, move each item into the chronological table above (and update its matching entry in `bugs_fixed.md` if applicable).

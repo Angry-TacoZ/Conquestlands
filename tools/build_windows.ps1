@@ -3,7 +3,7 @@
 Exports Conquestlands to a self-contained Windows x86_64 executable (build/windows/Conquestlands.exe).
 #>
 param(
-    [string]$GodotConsole = "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe"
+    [string]$GodotConsole = (Join-Path $env:LOCALAPPDATA "Godot48\Godot_v4.8-stable_win64_console.exe")
 )
 
 $ErrorActionPreference = "Stop"

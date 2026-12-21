@@ -26,11 +26,11 @@ const RESOLUTIONS: Array[Dictionary] = [
 ]
 
 const TECHNIQUES: Array[Dictionary] = [
-	{"id": "textures", "label": "Texture Quality", "desc": "Texture resolution (512 / 1024 / 2048 mip) & anisotropic filtering"},
+	{"id": "textures", "label": "Texture Quality", "desc": "Mipmap detail and anisotropic filtering (Off / 4x / 16x)"},
 	{"id": "shadows", "label": "Shadows", "desc": "Sun shadow resolution, splits, range & casters"},
 	{"id": "ssao", "label": "Ambient Occlusion (SSAO)", "desc": "Contact shadows under trees, rocks & props"},
 	{"id": "ssil", "label": "Indirect Lighting (SSIL)", "desc": "Screen-space bounce light in forest shade"},
-	{"id": "aa", "label": "Anti-Aliasing", "desc": "Off (Low), FXAA (Medium), 2x MSAA (High)"},
+	{"id": "aa", "label": "Anti-Aliasing", "desc": "Off (Low), FXAA (Medium), 2x MSAA + FXAA (High)"},
 	{"id": "forest_lod", "label": "Forest LOD & Distance", "desc": "Tree LOD/impostor swap & understory distance"},
 	{"id": "clutter", "label": "Ground Clutter", "desc": "Full close-up grass on all tiers; scales draw distance, pebbles & bump detail"},
 	{"id": "wind", "label": "Foliage Wind", "desc": "Grass, fern, wildflower & tree canopy wind sway and flutter"},
@@ -198,7 +198,7 @@ func apply_global_render_settings(vp: Viewport = null) -> void:
 				target_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 			_:
 				target_vp.msaa_3d = Viewport.MSAA_2X
-				target_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+				target_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 
 		match get_setting("textures"):
 			QUALITY_LOW:

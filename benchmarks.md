@@ -206,3 +206,16 @@ Copy and fill out this section when logging a new hardware test or optimization 
 | Forest | Medium | | | | | | | | |
 | Forest | High | | | | | | | | |
 ```
+
+## BUG-015
+
+[All 24 samples](art/previews/bug-015/performance.csv) and [reproduction instructions](visual_comparisons.md#reproduction). RTX 4090, Godot 4.8 Forward+ Vulkan, 2560×1440, VSync disabled, uncapped. One pass per build with 30 warmup frames per view/tier, at least 60 measured frames and 0.5 s per sample. Only AA and Texture Quality varied. Other settings stayed High.
+
+| High view | FPS before → after | Mean ms before → after | P95 ms before → after | VRAM MiB before → after |
+| --- | --- | --- | --- | --- |
+| Spawn pad | 71.07 → 73.57 | 14.07 → 13.59 | 19.31 → 18.95 | 1100.06 → 1102.53 |
+| Wooden bridge | 107.70 → 107.67 | 9.29 → 9.29 | 15.45 → 14.59 | 1099.94 → 1102.41 |
+| Dense forest | 75.67 → 72.09 | 13.21 → 13.87 | 19.43 → 21.03 | 1097.57 → 1100.05 |
+| Distant trees | 75.74 → 80.59 | 13.20 → 12.41 | 18.78 → 18.66 | 1099.63 → 1102.10 |
+
+Medium at the pad dropped from 66.02 to 57.42 FPS and P95 rose from 19.07 to 29.72 ms. Repeat longer runs before drawing performance conclusions. One short run cannot separate load variation from rendering cost.

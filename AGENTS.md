@@ -1,8 +1,8 @@
 # Conquestlands — Engineering & Tool Guide
 
 ## Exact Tool Paths
-- **Godot 4.8 Console:** `C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe`
-- **Godot 4.8 GUI:** `C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64.exe`
+- **Godot 4.8 Console:** `$env:LOCALAPPDATA\Godot48\Godot_v4.8-stable_win64_console.exe`
+- **Godot 4.8 GUI:** `$env:LOCALAPPDATA\Godot48\Godot_v4.8-stable_win64.exe`
 - **Blender 5.2.3 LTS:** `C:\Program Files\Blender Foundation\Blender 5.2\blender.exe`
 - **Krita 5.3.5:** `C:\Program Files\Krita (x64)\bin\krita.exe`
 - **Python 3.15:** `python` (with `Pillow` and `numpy`)
@@ -17,12 +17,23 @@
   - Each held node awards `+1` point/sec to its owning team. First to `point_cap` wins, or highest score when timer expires.
 - **Tech Tree:** Data-driven 5-era structure in `game/scripts/autoload/TechTree.gd`. Ages 1 & 2 are playable; Ages 3–5 are defined roadmap tiers (`implemented = false`).
 
+## Multi-Agent Handoff Protocol (All Agent Families)
+This protocol applies to **every** coding agent working in this repository regardless of family (Antigravity, Codex, Claude Code, Gemini CLI, Cursor, etc.):
+1. **At session start:** Read `AGENTS.md` and `agents_handoff.md`, then run `git status` and `git log -n 3 --oneline` to confirm the active branch, commit, and any caveats left by the previous agent.
+2. **Before starting new features or fixes:** Check `iteration_log.md` (`## Planned Fixes & Backlog`) and `bugs_fixed.md` so you build on confirmed root causes and do not duplicate or contradict planned work.
+3. **At the end of every completed turn:** Append **one concise line** to `agents_handoff.md` noting anything important for the next agent picking up from the last commit:
+   ```markdown
+   - YYYY-MM-DD | <AgentFamily> | <branch>@<ref> | <one-line status, caveats, and next priority>
+   ```
+
 ## Living Project Documentation
-- **`bugs_fixed.md`** — Update whenever a bug is fixed (ID, date, commit, symptom, confirmed root cause, fix, files, verification).
-- **`iteration_log.md`** — Update on every iterative improvement from user feedback (goal, key changes, tradeoffs, commit).
-- **`benchmarks.md`** — Record uncapped RTX 4090 FPS/frame-time/VRAM runs.
-- **`visual_comparisons.md`** — Record major visual milestones with relative `art/previews/` links.
-- Keep all docs privacy-clean (no personal paths, usernames, or local IPs).
+Use each root markdown register consistently:
+- **`agents_handoff.md`** — Cross-agent continuity ledger. Read at session start; append one concise line at the end of every completed turn.
+- **`iteration_log.md`** — Chronological log of shipped iterations plus a **`## Planned Fixes & Backlog`** queue at the bottom. Record planned work (root cause, scope, verification criteria) under Planned Fixes; once shipped and verified, move the item into the main chronological table with its commit SHA.
+- **`bugs_fixed.md`** — Defect register (`BUG-XXX`). Log newly confirmed defects immediately as `Confirmed — Planned Fix` with symptom and root cause. Once fixed and verified, update status to `Fixed & Verified`, record the commit SHA, and add a `### BUG-XXX` note listing changed files and verification evidence.
+- **`benchmarks.md`** — Record uncapped GPU FPS, frame-time, and VRAM benchmark runs (with GPU/resolution/preset context).
+- **`visual_comparisons.md`** — Record major visual milestones with relative `art/previews/` links (before/after captures at matching viewport/state).
+- Keep all docs privacy-clean (no personal paths, usernames, tokens, or local IPs).
 - **Recurring Rule (Clutter Clarity):** Never place boulder-sized uncollectible decorative rocks near collectible ground pickups; decorative trail pebbles must remain small, flattened, earthy-toned gravel distinct from pale-grey `Loose Stone` pickups.
 
 ## Verification Commands
@@ -37,13 +48,13 @@ python tools/generate_textures.py
 python tools/generate_sfx.py
 
 # 3. Import Godot project resources
-& "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --import
+& "$env:LOCALAPPDATA\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --import
 
 # 4. Run gameplay unit tests completely headless (zero desktop windows)
-& "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game res://tests/test_runner.tscn
+& "$env:LOCALAPPDATA\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game res://tests/test_runner.tscn
 
 # 4b. Run CPU/streaming probe headless
-& "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf_probe.gd
+& "$env:LOCALAPPDATA\Godot48\Godot_v4.8-stable_win64_console.exe" --headless --path game --script res://tests/perf_probe.gd
 
 # 4c. Run GPU-rendered captures/benchmarks off-screen without stealing mouse/focus/audio
 powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 res://tests/capture_graphics_tiers.tscn

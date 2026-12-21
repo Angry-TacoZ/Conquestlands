@@ -1,0 +1,17 @@
+# Conquestlands — Cross-Agent Handoff Log
+
+Shared continuity ledger for **all agent families** (Antigravity, Codex, Claude Code, Gemini CLI, Cursor, etc.).
+
+## How to Use
+- **On session start:** Read `AGENTS.md` and the latest entries below, then check `git status` and `git log -n 3 --oneline`.
+- **On every completed turn:** Append **one concise line** at the bottom noting anything important for the next agent picking up from the last commit.
+- **Format:** `- YYYY-MM-DD | <AgentFamily> | <branch>@<ref> | <one-line status, caveats, and next priority>`
+- Keep entries privacy-clean (no personal paths, usernames, secrets, or local IPs).
+
+## Log
+- 2026-12-20 | Antigravity | docs/agent-handoff-and-aa-plan (PR #1 over main@ee8d08b) | Initialized public GitHub repo Angry-TacoZ/Conquestlands & Draft PR #1 (docs, portable $env:LOCALAPPDATA tool paths, handoff protocol); main@ee8d08b passed 688/688 tests & ENet loopback (note: spear upright tilt in [Tab] not re-screenshotted); next planned fix is BUG-015 (enable mipmaps on 27 3D textures, opt StandardMaterial3D into anisotropic filtering, strengthen High AA).
+- 2026-12-20 | Codex | docs/agent-handoff-and-aa-plan@704a948 | Both revisions passed 688 checks and exported PR peers loaded the world. Address BUG-016 before BUG-015 and investigate Terrain3D export and headless diagnostics.
+- 2026-12-20 | Codex | docs/agent-handoff-and-aa-plan@ec4820f | BUG-016 verified in both launchers with and without spaces. Review found no regressions. BUG-015 is next. Terrain3D diagnostics remain open.
+- 2026-12-20 | Antigravity | docs/agent-handoff-and-aa-plan (over 02b0459) | Reviewed PR #1 (no gameplay regressions); hardened `tools/test_multiplayer_loopback.ps1` with executable pre-check, `try/finally` process/temp cleanup, and `Test-Path` guards on `Select-String`; BUG-015 remains next.
+- 2026-12-20 | Codex | docs/agent-handoff-and-aa-plan@02b0459 | GPU audit found no additional missing 3D mip chains beyond BUG-015. Four affected textures appear across 33 tree scenes. Verify forest and spawn pad after fixing.
+- 2026-12-20 | Codex | docs/agent-handoff-and-aa-plan@3e5c87a | Reviewed a18089b and verified BUG-015 at 01a03f7. See visual_comparisons.md for both audits. Recheck Medium pad timing and existing Terrain3D diagnostics.

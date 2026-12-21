@@ -306,6 +306,7 @@ func _build_environment_and_terrain() -> void:
 
 	# Team Base Camp stone-brick platforms + warm camp braziers (at +-CAMP_X, CAMP_Z)
 	var camp_mat := StandardMaterial3D.new()
+	camp_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var brick_tex := load("res://assets/textures/stone_brick.png") as Texture2D
 	var brick_nrm := load("res://assets/textures/stone_brick_normal.png") as Texture2D
 	if brick_tex:
@@ -429,6 +430,7 @@ func _build_bridge_between(bridge_name: String, p_start: Vector2, p_end: Vector2
 	add_child(bridge_root)
 
 	var plank_mat := StandardMaterial3D.new()
+	plank_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var p_tex := load("res://assets/textures/wood_plank.png") as Texture2D
 	var p_nrm := load("res://assets/textures/wood_plank_normal.png") as Texture2D
 	if p_tex:
@@ -443,6 +445,7 @@ func _build_bridge_between(bridge_name: String, p_start: Vector2, p_end: Vector2
 	plank_mat.roughness = 0.88
 
 	var post_mat := StandardMaterial3D.new()
+	post_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	var b_tex := load("res://assets/textures/wood_bark.png") as Texture2D
 	if b_tex:
 		post_mat.albedo_texture = b_tex
