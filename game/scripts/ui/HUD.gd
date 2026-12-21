@@ -1099,7 +1099,7 @@ func _build_hud() -> void:
 	back_btn.pressed.connect(func():
 		AudioManager.clear_combat_music()
 		NetworkManager.leave_game()
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		get_tree().change_scene_to_file("res://scenes/main_menu_live.tscn")
 	)
 	end_vb.add_child(back_btn)
 
@@ -1201,7 +1201,7 @@ func _build_hud() -> void:
 	quit_menu_btn.pressed.connect(func():
 		AudioManager.clear_combat_music()
 		NetworkManager.leave_game()
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		get_tree().change_scene_to_file("res://scenes/main_menu_live.tscn")
 	)
 	pause_vb.add_child(quit_menu_btn)
 

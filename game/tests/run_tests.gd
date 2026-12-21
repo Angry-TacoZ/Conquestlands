@@ -98,8 +98,8 @@ func _test_audio_manager() -> void:
 	AudioManager.stop_music()
 
 	# MainMenu Audio Mix sliders test
-	var menu_scene := load("res://scenes/main_menu.tscn") as PackedScene
-	var menu: Control = menu_scene.instantiate()
+	var menu_scene := load("res://scenes/main_menu_live.tscn") as PackedScene
+	var menu: Node = menu_scene.instantiate()
 	get_tree().root.add_child(menu)
 	await get_tree().process_frame
 	var m_slider: HSlider = menu.get("_music_slider")
@@ -1054,8 +1054,8 @@ func _test_graphics_settings() -> void:
 	_assert_eq(GraphicsManager.display_mode, GraphicsManager.DISPLAY_MODE_FULLSCREEN, "Saved display_mode=Fullscreen reloads from graphics_settings.cfg")
 
 	# 2. MainMenu exposes graphics modal, display controls & all 12 technique controls
-	var menu_scene := load("res://scenes/main_menu.tscn") as PackedScene
-	var menu: Control = menu_scene.instantiate()
+	var menu_scene := load("res://scenes/main_menu_live.tscn") as PackedScene
+	var menu: Node = menu_scene.instantiate()
 	get_tree().root.add_child(menu)
 	await get_tree().process_frame
 	var m_gfx_modal: PanelContainer = menu.get("_graphics_modal")
