@@ -414,6 +414,7 @@ const ITEM_DATA: Dictionary = {
 	"tin": {"id": "tin", "name": "Tin Ore", "short": "Tin", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/tin.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
 	"bronze": {"id": "bronze", "name": "Bronze Ingot", "short": "Bronze", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze.png", "desc": "Smelted Age 2 alloy for weapons, armor, and masonry."},
 	"arrows": {"id": "arrows", "name": "Arrows", "short": "Arrows", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/arrows.png", "desc": "Ammunition for the Light Bow."},
+	"yarrow": {"id": "yarrow", "name": "Yarrow", "short": "Yarrow", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/yarrow.png", "desc": "Gathered flowering herb. Reserved for a future healing poultice at an alchemy bench."},
 
 	# Tools & Weapons (7)
 	"stone_axe": {"id": "stone_axe", "name": "Stone Axe", "short": "S.Axe", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_axe.png", "desc": "Harvests Trees & Bushes. 16 DMG."},

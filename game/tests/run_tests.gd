@@ -267,6 +267,7 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(world.ground_pickups.size() >= 220, "World spawns >= 220 ground stick/stone pickups across full map (actual=%d)" % world.ground_pickups.size())
 	var stick_count: int = 0
 	var stone_count: int = 0
+	var yarrow_count: int = 0
 	var submerged_pickups: int = 0
 	var quad_counts: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
 	var quad_sticks: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
@@ -275,6 +276,8 @@ func _test_survival_tools_and_pickups() -> void:
 		var gp_all: Node = world.ground_pickups[gp_uid_all]
 		if gp_all.pickup_kind == "stick":
 			stick_count += 1
+		elif gp_all.pickup_kind == "yarrow":
+			yarrow_count += 1
 		else:
 			stone_count += 1
 		var gpx: float = gp_all.global_position.x
@@ -297,6 +300,7 @@ func _test_survival_tools_and_pickups() -> void:
 			else:
 				quad_stones[qkey] = int(quad_stones[qkey]) + 1
 	_assert_true(stick_count >= 90 and stone_count >= 90, "Balanced world-wide pickups (sticks=%d, stones=%d)" % [stick_count, stone_count])
+	_assert_true(yarrow_count >= 12, "World spawns >= 12 gatherable yarrow plants (actual=%d)" % yarrow_count)
 	_assert_eq(submerged_pickups, 0, "Zero ground pickups spawn submerged in river water")
 	for qk: String in ["NW", "NE", "SW", "SE"]:
 		_assert_true(int(quad_counts[qk]) >= 10, "Quadrant %s has >= 10 scattered pickups (actual=%d)" % [qk, int(quad_counts[qk])])
@@ -411,13 +415,14 @@ func _test_survival_tools_and_pickups() -> void:
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
 		var lbl_txt: String = gp_check._label.text if gp_check._label else ""
-		if not (lbl_txt.contains("Stick") or lbl_txt.contains("Loose Stone")):
+		if not (lbl_txt.contains("Stick") or lbl_txt.contains("Loose Stone") or lbl_txt.contains("Yarrow")):
 			all_pickups_labeled = false
 			break
-	_assert_true(all_pickups_labeled, "Every GroundPickup displays a Stick or Loose Stone label")
+	_assert_true(all_pickups_labeled, "Every GroundPickup displays a Stick, Loose Stone, or Yarrow label")
 
 	var tested_stick := false
 	var tested_stone := false
+	var tested_yarrow := false
 	for pickup_uid in world.ground_pickups:
 		var gp: Node = world.ground_pickups[pickup_uid]
 		if gp.pickup_kind == "stick" and not tested_stick:
@@ -432,9 +437,15 @@ func _test_survival_tools_and_pickups() -> void:
 			_assert_eq(String(res_stone.get("resource", "")), "stone", "Stone pickup yields stone")
 			_assert_eq(int(res_stone.get("amount", 0)), 2, "Stone pickup yields 2 stone")
 			tested_stone = true
-		if tested_stick and tested_stone:
+		elif gp.pickup_kind == "yarrow" and not tested_yarrow:
+			var res_yarrow: Dictionary = gp.try_collect()
+			_assert_true(bool(res_yarrow.get("ok", false)), "Yarrow ground pickup gathers successfully")
+			_assert_eq(String(res_yarrow.get("resource", "")), "yarrow", "Yarrow pickup yields yarrow")
+			_assert_eq(int(res_yarrow.get("amount", 0)), 1, "Yarrow pickup yields 1 yarrow")
+			tested_yarrow = true
+		if tested_stick and tested_stone and tested_yarrow:
 			break
-	_assert_true(tested_stick and tested_stone, "Both stick and stone ground pickups exist in world")
+	_assert_true(tested_stick and tested_stone and tested_yarrow, "Stick, stone, and yarrow ground pickups exist in world")
 
 	var bush_node: Node = null
 	for node_uid in world.resource_nodes:
@@ -766,7 +777,7 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_inventory_panel()
 		await get_tree().process_frame
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
-		_assert_eq(world.hud._resource_row.get_child_count(), 7, "Resources pouch displays 7 icon tiles")
+		_assert_eq(world.hud._resource_row.get_child_count(), 8, "Resources pouch displays 8 icon tiles")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
@@ -934,6 +945,8 @@ func _test_glb_models() -> void:
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
+		"yarrow_plant.glb",
+		"yarrow_bundle.glb",
 		"territory_node.glb",
 		"wall_wood.glb",
 		"wall_bronze_stone.glb",
@@ -1405,7 +1418,7 @@ func _test_world_territory_building_combat_scoring() -> void:
 		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
 		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
-		_assert_eq(world.hud._hud_res_counts.size(), 7, "Stylized HUD renders 7 iconized resource counters")
+		_assert_eq(world.hud._hud_res_counts.size(), 8, "Stylized HUD renders 8 iconized resource counters")
 		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
 		if world.local_player != null:
 			world.local_player.active_slot = 4

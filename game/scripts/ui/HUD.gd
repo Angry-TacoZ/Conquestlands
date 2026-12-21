@@ -584,13 +584,13 @@ func _build_hud() -> void:
 	_style_text_outline(_tp_lbl, 3, 1)
 	meta_row.add_child(_tp_lbl)
 
-	# Iconized 7-Resource Strip (floating outlined icon + count pairs)
+	# Iconized 8-Resource Strip (floating outlined icon + count pairs)
 	var res_strip := HBoxContainer.new()
 	res_strip.add_theme_constant_override("separation", 9)
 	res_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stats_root.add_child(res_strip)
 	_hud_res_counts.clear()
-	for rk: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows"]:
+	for rk: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows", "yarrow"]:
 		var r_pair := HBoxContainer.new()
 		r_pair.add_theme_constant_override("separation", 3)
 		r_pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1704,7 +1704,7 @@ func _rebuild_inventory_panel() -> void:
 	for c in _resource_row.get_children():
 		_resource_row.remove_child(c)
 		c.queue_free()
-	for r_id: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows"]:
+	for r_id: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows", "yarrow"]:
 		var r_slot := InventorySlot.new()
 		r_slot.setup_slot("resource", "", -1, r_id, int(p.inventory.get(r_id, 0)), "", str(GameConfig.RESOURCE_LABELS.get(r_id, r_id)))
 		_resource_row.add_child(r_slot)

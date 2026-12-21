@@ -4,6 +4,13 @@ class_name GroundPickup
 const MODEL_PATHS := {
 	"stick": "res://assets/models/pickup_stick.glb",
 	"stone": "res://assets/models/pickup_stone.glb",
+	"yarrow": "res://assets/models/yarrow_plant.glb",
+}
+
+const KIND_SCALE := {
+	"stick": 1.25,
+	"stone": 1.25,
+	"yarrow": 0.9,
 }
 
 const RESPAWN_SECONDS: float = 20.0
@@ -29,8 +36,8 @@ func _ready() -> void:
 func setup(uid: String, kind: String, pos: Vector3, yaw: float = 0.0) -> void:
 	pickup_uid = uid
 	pickup_kind = kind
-	resource_type = "wood" if kind == "stick" else "stone"
-	amount = 2
+	resource_type = "wood" if kind == "stick" else ("yarrow" if kind == "yarrow" else "stone")
+	amount = 1 if kind == "yarrow" else 2
 	collected = false
 	respawn_timer = 0.0
 	position = pos
@@ -50,7 +57,8 @@ func _build_visuals() -> void:
 		var packed := load(model_path) as PackedScene
 		if packed:
 			var inst := packed.instantiate()
-			inst.scale = Vector3(1.25, 1.25, 1.25)
+			var kind_scale: float = float(KIND_SCALE.get(pickup_kind, 1.25))
+			inst.scale = Vector3(kind_scale, kind_scale, kind_scale)
 			_apply_mesh_cull_distance(inst, 75.0, 12.0)
 			_mesh_holder.add_child(inst)
 
@@ -60,7 +68,7 @@ func _build_visuals() -> void:
 	var shape := SphereShape3D.new()
 	shape.radius = 0.60
 	_collider.shape = shape
-	_collider.position = Vector3(0, 0.25, 0)
+	_collider.position = Vector3(0, 0.45 if pickup_kind == "yarrow" else 0.25, 0)
 
 	if not _label:
 		_label = Label3D.new()
@@ -71,8 +79,13 @@ func _build_visuals() -> void:
 		_label.visibility_range_end = 24.0
 		_label.visibility_range_end_margin = 4.0
 		add_child(_label)
-	_label.position = Vector3(0, 0.85, 0)
-	_label.text = "Stick (+%d Wood)" % amount if pickup_kind == "stick" else "Loose Stone (+%d Stone)" % amount
+	_label.position = Vector3(0, 1.18 if pickup_kind == "yarrow" else 0.85, 0)
+	if pickup_kind == "stick":
+		_label.text = "Stick (+%d Wood)" % amount
+	elif pickup_kind == "yarrow":
+		_label.text = "Yarrow (+%d)" % amount
+	else:
+		_label.text = "Loose Stone (+%d Stone)" % amount
 	_update_visuals()
 
 

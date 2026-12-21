@@ -39,6 +39,7 @@ const RESOURCE_LABELS := {
 	"tin": "Tin",
 	"bronze": "Bronze",
 	"arrows": "Arrows",
+	"yarrow": "Yarrow",
 }
 
 const NODE_DEFINITIONS: Array[Dictionary] = [
