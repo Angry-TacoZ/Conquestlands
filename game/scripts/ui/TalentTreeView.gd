@@ -301,17 +301,29 @@ func _build_tiles() -> void:
 			root.add_child(glyph)
 
 		var name_lbl := Label.new()
-		name_lbl.text = String(t.get("name", tid))
+		var display_name: String = String(t.get("name", tid))
+		if display_name.length() > 18:
+			var words: PackedStringArray = display_name.split(" ")
+			var mid: int = display_name.length() / 2
+			var best: int = 0
+			var acc: int = 0
+			for wi in range(words.size() - 1):
+				acc += words[wi].length() + 1
+				if acc <= mid:
+					best = wi + 1
+			if best > 0 and best < words.size():
+				display_name = " ".join(words.slice(0, best)) + "\n" + " ".join(words.slice(best))
+		name_lbl.text = display_name
 		name_lbl.position = Vector2(6.0, 58.0)
-		name_lbl.size = Vector2(CARD_W - 12.0, 30.0)
+		name_lbl.size = Vector2(CARD_W - 12.0, 36.0)
 		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		name_lbl.clip_text = true
-		name_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if _font_body != null:
 			name_lbl.add_theme_font_override("font", _font_body)
-		name_lbl.add_theme_font_size_override("font_size", 12)
+		var name_font_size: int = 10 if String(t.get("name", "")).length() > 18 else 11
+		name_lbl.add_theme_font_size_override("font_size", name_font_size)
 		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		root.add_child(name_lbl)
 
@@ -418,7 +430,7 @@ func _build_detail_panel() -> void:
 	_detail_name = Label.new()
 	_detail_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_name.custom_minimum_size = Vector2(0, 48)
+	_detail_name.custom_minimum_size = Vector2(0, 56)
 	if _font_display != null:
 		_detail_name.add_theme_font_override("font", _font_display)
 	_detail_name.add_theme_font_size_override("font_size", 18)
