@@ -90,6 +90,7 @@ var world_ref: Node = null
 
 var _state: String = "idle"
 var _target_peer_id: int = 0
+var _call_cd := 0.0
 var _flee_timer: float = 0.0
 var _attack_cd: float = 0.0
 var _state_timer: float = 1.5
@@ -160,6 +161,7 @@ func setup(uid: String, sp: String, spawn_pos: Vector3, yaw: float, world: Node)
 	respawn_timer = 0.0
 	_state = "idle"
 	_target_peer_id = 0
+	_call_cd = 0.0
 	_flee_timer = 0.0
 	_attack_cd = 0.0
 	_state_timer = _rng.randf_range(0.8, 2.4)
@@ -240,6 +242,18 @@ func _build_visuals() -> void:
 	_refresh_visual_state()
 
 
+func _enter_alert(next_state: String) -> void:
+	if _state == next_state:
+		return
+	_state = next_state
+	if _call_cd > 0.0 or not world_ref or world_ref.preview_mode:
+		return
+	if species == "bear" or species == "deer":
+		var cue := "bear_warning" if species == "bear" else "deer_call"
+		world_ref._emit_world_sfx(cue, global_position + Vector3.UP, -3.0)
+		_call_cd = 5.0
+
+
 func apply_damage(damage: int, attacker_peer: int) -> Dictionary:
 	if not is_alive:
 		return {"killed": false, "hide_yield": 0, "hp": 0, "species": species, "name": display_name}
@@ -254,11 +268,11 @@ func apply_damage(damage: int, attacker_peer: int) -> Dictionary:
 		return {"killed": true, "hide_yield": hide_yield, "hp": 0, "species": species, "name": display_name}
 
 	if behavior == "flee":
-		_state = "flee"
+		_enter_alert("flee")
 		_target_peer_id = attacker_peer
 		_flee_timer = 5.0
 	else:
-		_state = "chase"
+		_enter_alert("chase")
 		if attacker_peer > 0:
 			_target_peer_id = attacker_peer
 	_refresh_visual_state()
@@ -289,6 +303,7 @@ func respawn_animal() -> void:
 	velocity = Vector3.ZERO
 	_state = "idle"
 	_target_peer_id = 0
+	_call_cd = 0.0
 	_flee_timer = 0.0
 	_attack_cd = 0.0
 	_move_dir = Vector3.ZERO
@@ -352,6 +367,7 @@ func _physics_process(delta: float) -> void:
 				world_ref.sync_animal_state.rpc(animal_uid, true, hp, global_position, rotation.y)
 		return
 
+	_call_cd = maxf(0.0, _call_cd - delta)
 	if _attack_cd > 0.0:
 		_attack_cd -= delta
 
@@ -369,7 +385,7 @@ func _physics_process(delta: float) -> void:
 		if near_p != null:
 			threat = near_p
 			_target_peer_id = int(near_p.peer_id)
-			_state = "flee"
+			_enter_alert("flee")
 			_flee_timer = 4.0
 
 		if _state == "flee":
@@ -429,7 +445,7 @@ func _physics_process(delta: float) -> void:
 			if near_p != null:
 				target_p = near_p
 				_target_peer_id = int(near_p.peer_id)
-				_state = "chase"
+				_enter_alert("chase")
 
 		if _state == "chase":
 			if target_p == null or home_dist > leash_radius:

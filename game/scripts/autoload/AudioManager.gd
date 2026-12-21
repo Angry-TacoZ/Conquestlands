@@ -11,6 +11,10 @@ const SFX_IDS: Array[String] = [
 	"mine_ore",
 	"harvest_hide",
 	"node_break",
+	"punch",
+	"metal_clang",
+	"bear_warning",
+	"deer_call",
 	"hit_flesh",
 	"hit_structure",
 	"structure_destroy",
@@ -62,7 +66,9 @@ func _process(delta: float) -> void:
 
 func _load_sfx() -> void:
 	for sfx_id: String in SFX_IDS:
-		var path: String = "res://assets/audio/sfx/%s.wav" % sfx_id
+		var path: String = "res://assets/audio/sfx/%s.mp3" % sfx_id
+		if not ResourceLoader.exists(path):
+			path = "res://assets/audio/sfx/%s.wav" % sfx_id
 		if ResourceLoader.exists(path):
 			var stream := load(path) as AudioStream
 			if stream:
