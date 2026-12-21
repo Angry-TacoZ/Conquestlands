@@ -1,7 +1,7 @@
 """Generate crisp 64x64 RGBA RPG icons for Conquestlands inventory & character panel.
 
 Renders at 256x256 supersampled resolution and downsamples via LANCZOS into:
-- game/assets/icons/*.png (31 item icons + 7 empty equipment slot silhouettes)
+- game/assets/icons/*.png (32 item icons + 7 empty equipment slot silhouettes)
 - art/previews/icons_contact_sheet.png (preview sheet for visual inspection)
 """
 
@@ -36,7 +36,7 @@ def poly(d: ImageDraw.ImageDraw, pts, fill, outline=OUTLINE, width=9):
 
 
 # ==============================================================================
-# RESOURCES (7)
+# RESOURCES (8)
 # ==============================================================================
 
 def draw_wood() -> Image.Image:
@@ -114,6 +114,33 @@ def draw_arrows() -> Image.Image:
         # Fletching
         poly(d, [(56 + ox, 194 + oy), (44 + ox, 164 + oy), (82 + ox, 174 + oy)], (218, 72, 62, 255), OUTLINE, 6)
         poly(d, [(66 + ox, 206 + oy), (96 + ox, 212 + oy), (84 + ox, 180 + oy)], (236, 228, 210, 255), OUTLINE, 6)
+    return img
+
+
+def draw_yarrow() -> Image.Image:
+    img, d = new_canvas()
+    stem_col = (96, 128, 74, 255)
+    leaf_col = (74, 104, 58, 255)
+    # Stems (dark outline pass under green pass so edges stay inked).
+    tips = [(128, 54), (72, 88), (184, 88)]
+    for tip in tips:
+        d.line([(128, 234), tip], fill=OUTLINE, width=26)
+        d.line([(128, 234), tip], fill=stem_col, width=15)
+    # Basal fern leaves: pointed leaflets fanning from the stem bases.
+    for cx, cy, dx, dy in [(104, 196, -46, 26), (152, 196, 46, 26), (92, 164, -38, 20), (164, 164, 38, 20)]:
+        poly(d, [(cx, cy), (cx + dx, cy + dy - 14), (cx + dx * 1.35, cy + dy + 6),
+                 (cx + dx * 0.4, cy + dy + 12)], leaf_col, OUTLINE, 8)
+    for cx, cy, dx, dy in [(120, 220, -40, 14), (136, 220, 40, 14)]:
+        poly(d, [(cx, cy), (cx + dx, cy + dy - 12), (cx + dx * 1.3, cy + dy + 5),
+                 (cx + dx * 0.4, cy + dy + 10)], leaf_col, OUTLINE, 8)
+    # Flower heads: clusters of cream florets with golden centres.
+    for cx, cy in tips:
+        for dx, dy in [(-26, 10), (26, 10), (-13, -12), (13, -12), (0, 16), (-20, -4), (20, -4)]:
+            x, y = cx + dx, cy + dy
+            d.ellipse([x - 17, y - 17, x + 17, y + 17], fill=(246, 238, 214, 255), outline=OUTLINE, width=7)
+        for dx, dy in [(-26, 10), (26, 10), (-13, -12), (13, -12), (0, 16), (-20, -4), (20, -4), (0, 0)]:
+            x, y = cx + dx, cy + dy
+            d.ellipse([x - 6, y - 6, x + 6, y + 6], fill=(210, 160, 50, 255), outline=OUTLINE, width=4)
     return img
 
 
@@ -302,7 +329,7 @@ def draw_silhouette(kind: str) -> Image.Image:
 def main() -> None:
     icons: dict[str, Image.Image] = {}
 
-    # 7 Resources
+    # 8 Resources
     icons["wood"] = draw_wood()
     icons["stone"] = draw_stone()
     icons["hide"] = draw_hide()
@@ -310,6 +337,7 @@ def main() -> None:
     icons["tin"] = draw_ore((186, 208, 228, 255), (238, 246, 255, 255))
     icons["bronze"] = draw_bronze()
     icons["arrows"] = draw_arrows()
+    icons["yarrow"] = draw_yarrow()
 
     # 7 Tools & Weapons
     icons["stone_axe"] = draw_axe((146, 152, 158, 255), (206, 212, 218, 255), (124, 78, 42, 255))

@@ -267,6 +267,7 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(world.ground_pickups.size() >= 220, "World spawns >= 220 ground stick/stone pickups across full map (actual=%d)" % world.ground_pickups.size())
 	var stick_count: int = 0
 	var stone_count: int = 0
+	var yarrow_count: int = 0
 	var submerged_pickups: int = 0
 	var quad_counts: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
 	var quad_sticks: Dictionary = {"NW": 0, "NE": 0, "SW": 0, "SE": 0}
@@ -275,6 +276,8 @@ func _test_survival_tools_and_pickups() -> void:
 		var gp_all: Node = world.ground_pickups[gp_uid_all]
 		if gp_all.pickup_kind == "stick":
 			stick_count += 1
+		elif gp_all.pickup_kind == "yarrow":
+			yarrow_count += 1
 		else:
 			stone_count += 1
 		var gpx: float = gp_all.global_position.x
@@ -294,9 +297,10 @@ func _test_survival_tools_and_pickups() -> void:
 			quad_counts[qkey] = int(quad_counts[qkey]) + 1
 			if gp_all.pickup_kind == "stick":
 				quad_sticks[qkey] = int(quad_sticks[qkey]) + 1
-			else:
+			elif gp_all.pickup_kind == "stone":
 				quad_stones[qkey] = int(quad_stones[qkey]) + 1
 	_assert_true(stick_count >= 90 and stone_count >= 90, "Balanced world-wide pickups (sticks=%d, stones=%d)" % [stick_count, stone_count])
+	_assert_true(yarrow_count >= 12, "World spawns >= 12 gatherable yarrow plants (actual=%d)" % yarrow_count)
 	_assert_eq(submerged_pickups, 0, "Zero ground pickups spawn submerged in river water")
 	for qk: String in ["NW", "NE", "SW", "SE"]:
 		_assert_true(int(quad_counts[qk]) >= 10, "Quadrant %s has >= 10 scattered pickups (actual=%d)" % [qk, int(quad_counts[qk])])
@@ -411,13 +415,14 @@ func _test_survival_tools_and_pickups() -> void:
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
 		var lbl_txt: String = gp_check._label.text if gp_check._label else ""
-		if not (lbl_txt.contains("Stick") or lbl_txt.contains("Loose Stone")):
+		if not (lbl_txt.contains("Stick") or lbl_txt.contains("Loose Stone") or lbl_txt.contains("Yarrow")):
 			all_pickups_labeled = false
 			break
-	_assert_true(all_pickups_labeled, "Every GroundPickup displays a Stick or Loose Stone label")
+	_assert_true(all_pickups_labeled, "Every GroundPickup displays a Stick, Loose Stone, or Yarrow label")
 
 	var tested_stick := false
 	var tested_stone := false
+	var tested_yarrow := false
 	for pickup_uid in world.ground_pickups:
 		var gp: Node = world.ground_pickups[pickup_uid]
 		if gp.pickup_kind == "stick" and not tested_stick:
@@ -432,9 +437,61 @@ func _test_survival_tools_and_pickups() -> void:
 			_assert_eq(String(res_stone.get("resource", "")), "stone", "Stone pickup yields stone")
 			_assert_eq(int(res_stone.get("amount", 0)), 2, "Stone pickup yields 2 stone")
 			tested_stone = true
-		if tested_stick and tested_stone:
+		elif gp.pickup_kind == "yarrow" and not tested_yarrow:
+			var res_yarrow: Dictionary = gp.try_collect()
+			_assert_true(bool(res_yarrow.get("ok", false)), "Yarrow ground pickup gathers successfully")
+			_assert_eq(String(res_yarrow.get("resource", "")), "yarrow", "Yarrow pickup yields yarrow")
+			_assert_eq(int(res_yarrow.get("amount", 0)), 1, "Yarrow pickup yields 1 yarrow")
+			var yarrow_max_vis: float = 0.0
+			var yarrow_stack: Array = [gp._mesh_holder]
+			while not yarrow_stack.is_empty():
+				var ynode: Node = yarrow_stack.pop_back()
+				if ynode is MeshInstance3D:
+					yarrow_max_vis = maxf(yarrow_max_vis, (ynode as MeshInstance3D).visibility_range_end)
+				for ychild in ynode.get_children():
+					yarrow_stack.append(ychild)
+			_assert_true(yarrow_max_vis >= 200.0, "Yarrow pickup meshes render from distance (max range=%.0f m)" % yarrow_max_vis)
+			_assert_eq(gp._label.visibility_range_end, 0.0, "Yarrow label renderer cutoff disabled (player enforces the 10 m gate)")
+			gp.set_collected_state(false)
+			if p1 != null:
+				var yarrow_home: Vector3 = p1.global_position
+				p1.global_position = gp.global_position + Vector3(3.0, 0.0, 0.0)
+				p1.set("aimed_resource", null)
+				_assert_true(not gp._is_label_wanted(), "Yarrow label hidden within 10 m when reticle is off it")
+				p1.set("aimed_resource", gp)
+				_assert_true(gp._is_label_wanted(), "Yarrow label shows within 10 m with reticle on it")
+				p1.global_position = gp.global_position + Vector3(30.0, 0.0, 0.0)
+				_assert_true(not gp._is_label_wanted(), "Yarrow label hidden beyond 10 m even with reticle on it")
+				p1.set("aimed_resource", null)
+				p1.global_position = yarrow_home
+				_assert_true(not gp.is_processing(), "Uncollected yarrow pickup does not poll _process for its label")
+				# Walking straight at the plant with the reticle on it: the
+				# label must appear the frame the player crosses 10 m from
+				# the node origin (collider front hits sooner than 10 m).
+				var p1_cam: Camera3D = p1.get("_camera")
+				var p1_head: Node3D = p1.get("_head")
+				var walk_dists: Array = [10.5, 9.5, 5.0, 10.5]
+				var walk_expect: Array = [false, true, true, false]
+				for wi in range(walk_dists.size()):
+					var wd: float = float(walk_dists[wi])
+					p1.global_position = Vector3(gp.global_position.x + wd, gp.global_position.y, gp.global_position.z)
+					var to_col: Vector3 = (gp.global_position + Vector3(0.0, 0.65, 0.0)) - p1_cam.global_position
+					p1.rotation.y = atan2(-to_col.x, -to_col.z)
+					var pitch_val: float = asin(clampf(to_col.y / to_col.length(), -1.0, 1.0))
+					if p1_head != null:
+						p1_head.rotation.x = pitch_val
+					p1.set("_pitch", pitch_val)
+					p1_cam.get_global_transform()
+					await get_tree().physics_frame
+					p1.call("_update_resource_aim")
+					var want_aimed: bool = bool(walk_expect[wi])
+					_assert_true((p1.get("aimed_resource") == gp) == want_aimed and gp._label.visible == want_aimed, "Walk-in step %.1f m: aimed/label=%s (expect %s)" % [wd, str(p1.get("aimed_resource") == gp), str(want_aimed)])
+				p1.set("aimed_resource", null)
+				p1.global_position = yarrow_home
+			tested_yarrow = true
+		if tested_stick and tested_stone and tested_yarrow:
 			break
-	_assert_true(tested_stick and tested_stone, "Both stick and stone ground pickups exist in world")
+	_assert_true(tested_stick and tested_stone and tested_yarrow, "Stick, stone, and yarrow ground pickups exist in world")
 
 	var bush_node: Node = null
 	for node_uid in world.resource_nodes:
@@ -446,6 +503,18 @@ func _test_survival_tools_and_pickups() -> void:
 	if bush_node != null:
 		var bush_hit: Dictionary = bush_node.apply_harvest(15)
 		_assert_eq(String(bush_hit.get("resource", "")), "wood", "Bush resource node yields wood on axe harvest")
+		if p1 != null:
+			var bush_home: Vector3 = p1.global_position
+			p1.global_position = bush_node.global_position + Vector3(3.0, 0.0, 0.0)
+			p1.set("aimed_resource", null)
+			_assert_true(not bush_node._is_label_wanted(), "Resource node label hidden within 10 m when reticle is off it")
+			p1.set("aimed_resource", bush_node)
+			_assert_true(bush_node._is_label_wanted(), "Resource node label shows within 10 m with reticle on it")
+			p1.global_position = bush_node.global_position + Vector3(30.0, 0.0, 0.0)
+			_assert_true(not bush_node._is_label_wanted(), "Resource node label hidden beyond 10 m even with reticle on it")
+			p1.set("aimed_resource", null)
+			p1.global_position = bush_home
+			_assert_true(not bush_node.is_processing(), "Non-depleted resource node does not poll _process for its label")
 
 	world.queue_free()
 	await get_tree().process_frame
@@ -766,7 +835,7 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_inventory_panel()
 		await get_tree().process_frame
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
-		_assert_eq(world.hud._resource_row.get_child_count(), 7, "Resources pouch displays 7 icon tiles")
+		_assert_eq(world.hud._resource_row.get_child_count(), 8, "Resources pouch displays 8 icon tiles")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
@@ -934,6 +1003,8 @@ func _test_glb_models() -> void:
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
+		"yarrow_plant.glb",
+		"yarrow_bundle.glb",
 		"territory_node.glb",
 		"wall_wood.glb",
 		"wall_bronze_stone.glb",
@@ -1405,7 +1476,7 @@ func _test_world_territory_building_combat_scoring() -> void:
 		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
 		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
-		_assert_eq(world.hud._hud_res_counts.size(), 7, "Stylized HUD renders 7 iconized resource counters")
+		_assert_eq(world.hud._hud_res_counts.size(), 8, "Stylized HUD renders 8 iconized resource counters")
 		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
 		if world.local_player != null:
 			world.local_player.active_slot = 4

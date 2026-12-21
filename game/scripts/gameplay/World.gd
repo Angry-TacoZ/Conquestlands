@@ -1957,6 +1957,8 @@ func _spawn_ground_pickups() -> void:
 		["stone", Vector3(-406.0, 0.0, 57.2)],
 		["stone", Vector3(-398.0, 0.0, 55.8)],
 		["stone", Vector3(-398.0, 0.0, 44.2)],
+		["yarrow", Vector3(-410.0, 0.0, 40.0)],
+		["yarrow", Vector3(-410.0, 0.0, 60.0)],
 		# Mirror for Cobalt Base (+425, 50)
 		["stick", Vector3(413.0, 0.0, 44.5)],
 		["stick", Vector3(413.0, 0.0, 55.5)],
@@ -1970,11 +1972,14 @@ func _spawn_ground_pickups() -> void:
 		["stone", Vector3(406.0, 0.0, 57.2)],
 		["stone", Vector3(398.0, 0.0, 55.8)],
 		["stone", Vector3(398.0, 0.0, 44.2)],
-		# Central Citadel Island (0, 60) -> 2 sticks + 2 stones
+		["yarrow", Vector3(410.0, 0.0, 40.0)],
+		["yarrow", Vector3(410.0, 0.0, 60.0)],
+		# Central Citadel Island (0, 60) -> 2 sticks + 2 stones + 1 yarrow
 		["stick", Vector3(-18.0, 0.0, 49.0)],
 		["stick", Vector3(18.0, 0.0, 71.0)],
 		["stone", Vector3(-17.0, 0.0, 73.0)],
 		["stone", Vector3(17.0, 0.0, 47.0)],
+		["yarrow", Vector3(-15.0, 0.0, 58.0)],
 	]
 
 	var placed_2d: Array[Vector2] = []
@@ -1993,10 +1998,10 @@ func _spawn_ground_pickups() -> void:
 		ground_pickups[uid] = gp
 		placed_2d.append(Vector2(raw_pos.x, raw_pos.z))
 
-	# Procedural balanced scatter across the entire 1 km x 1 km watershed (~270+ total pickups)
+	# Procedural balanced scatter across the entire 1 km x 1 km watershed (~315 total pickups)
 	var pick_rng := RandomNumberGenerator.new()
 	pick_rng.seed = 51823
-	var scatter_target: int = 260
+	var scatter_target: int = 282
 	var scatter_placed: int = 0
 	var attempts: int = 0
 	while scatter_placed < scatter_target and attempts < 10000:
@@ -2030,7 +2035,11 @@ func _spawn_ground_pickups() -> void:
 		var f_dens: float = TerrainMath.get_forest_density(px, pz)
 		var river_d: float = TerrainMath.get_river_signed_distance(px, pz)
 		var stone_prob: float = 0.65 if (h_p > 22.0 or river_d < 26.0) else (0.34 if f_dens >= 0.45 else 0.48)
+		# Yarrow is a sun-loving meadow/edge herb: only in open or lightly
+		# forested ground, roughly 1 in 10 eligible scatter spots.
 		var kind_s: String = "stone" if pick_rng.randf() < stone_prob else "stick"
+		if f_dens < 0.50 and pick_rng.randf() < 0.10:
+			kind_s = "yarrow"
 		idx += 1
 		var uid := "pick_%03d" % idx
 		var gp: GroundPickup = PICKUP_SCENE.instantiate()
@@ -2408,7 +2417,7 @@ func server_handle_interact(p: Player) -> void:
 		_collect_ground_pickup_for_player(p, gp)
 		return
 
-	p.notify_toast.rpc_id(p.peer_id, "Move closer to a Ground Stick/Stone or Territory Obelisk.")
+	p.notify_toast.rpc_id(p.peer_id, "Move closer to a Ground Stick/Stone/Yarrow or Territory Obelisk.")
 
 
 func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, yaw: float) -> void:

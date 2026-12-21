@@ -39,6 +39,7 @@ const RESOURCE_LABELS := {
 	"tin": "Tin",
 	"bronze": "Bronze",
 	"arrows": "Arrows",
+	"yarrow": "Yarrow",
 }
 
 const NODE_DEFINITIONS: Array[Dictionary] = [
@@ -87,6 +88,7 @@ const STARTING_INVENTORY := {
 	"tin": 0,
 	"bronze": 0,
 	"arrows": 0,
+	"yarrow": 0,
 }
 
 const STARTING_TECH_POINTS: int = 2

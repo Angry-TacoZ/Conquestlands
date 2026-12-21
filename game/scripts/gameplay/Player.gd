@@ -60,6 +60,7 @@ var _last_visual_equip_key: String = ""
 
 var _head: Node3D
 var _camera: Camera3D
+var aimed_resource: Object = null
 var _vm_pivot: Node3D
 var _fp_right_arm: Node3D
 var _fp_right_bracer: MeshInstance3D
@@ -638,6 +639,41 @@ func _compute_build_placement(struct_id: String) -> Dictionary:
 	return {"valid": false, "pos": pos, "reason": "No world."}
 
 
+func _update_resource_aim() -> void:
+	# Reticle target for resource labels: whatever gatherable the centre
+	# ray hits first within 10 m this physics frame (null when nothing
+	# aimed). The mask includes solid layers (terrain/village 1, bodies
+	# 2, gatherables 4, structures 8, territory/animals 16) so a resource
+	# behind a wall, hill, or building does not light up. Only the changed
+	# old/new targets get a label refresh (O(1), no per-node polling).
+	var prev_aimed = aimed_resource
+	var new_target: Object = null
+	if _camera != null and is_inside_tree():
+		var ui_blocking: bool = world_ref != null and world_ref.has_method("is_ui_blocking_input") and bool(world_ref.call("is_ui_blocking_input"))
+		if not ui_blocking:
+			var space := get_world_3d().direct_space_state
+			var cam_pos := _camera.global_position
+			var cam_dir := -_camera.global_transform.basis.z
+			var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * 10.0, 31)
+			rq.exclude = [get_rid()]
+			var hit := space.intersect_ray(rq)
+			if not hit.is_empty():
+				var col = hit["collider"]
+				# Gate on origin distance, not just the ray hit: a collider
+				# front surface is hit up to its radius before the origin
+				# reaches 10 m. Using the same <=10.0 check as the label
+				# owners keeps aimed_resource transitions in sync with
+				# label visibility (no stuck-hidden labels while walking in).
+				if (col is GroundPickup or col is ResourceNode) and col.global_position.distance_to(global_position) <= 10.0:
+					new_target = col
+	aimed_resource = new_target
+	if prev_aimed != aimed_resource:
+		if prev_aimed != null and is_instance_valid(prev_aimed):
+			prev_aimed.call("_update_label_visibility")
+		if aimed_resource != null:
+			aimed_resource.call("_update_label_visibility")
+
+
 func _physics_process(delta: float) -> void:
 	if _attack_cooldown > 0.0:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
@@ -646,6 +682,7 @@ func _physics_process(delta: float) -> void:
 	var anim_floor: bool = true
 	if is_local_player():
 		_process_local_movement(delta)
+		_update_resource_aim()
 		_update_build_ghost()
 		anim_vel = velocity
 		anim_floor = is_on_floor()
