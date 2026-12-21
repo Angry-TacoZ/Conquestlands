@@ -19,6 +19,9 @@ from mathutils import Vector, Euler
 
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from mining_boulders import build_boulder
+
 TEX_DIR = ROOT / "game" / "assets" / "textures"
 MODEL_DIR = ROOT / "game" / "assets" / "models"
 BLEND_PATH = ROOT / "art" / "blender" / "conquestlands_assets.blend"
@@ -1327,13 +1330,18 @@ def main() -> None:
         ("tree_oak.glb", lambda: build_tree_oak(mats)),
         ("tree_birch.glb", lambda: build_tree_birch(mats)),
         ("tree_autumn.glb", lambda: build_tree_autumn(mats)),
-        ("stone_node.glb", lambda: build_boulder_cluster("stone_node", mats["stone"], None, 11)),
+        ("stone_node.glb", lambda: build_boulder("stone")),
         ("copper_node.glb", lambda: build_boulder_cluster("copper_node", mats["copper"], mats["copper_crystal"], 22)),
         ("tin_node.glb", lambda: build_boulder_cluster("tin_node", mats["tin"], mats["tin_crystal"], 33)),
         ("territory_node.glb", lambda: build_territory_node(mats)),
         ("wall_wood.glb", lambda: build_wall_wood(mats)),
         ("wall_bronze_stone.glb", lambda: build_wall_bronze_stone(mats)),
     ]
+
+    if "--mineral" in sys.argv:
+        kind = sys.argv[sys.argv.index("--mineral") + 1]
+        export_glb(build_boulder(kind), kind + "_node.glb")
+        return
 
     if "--wildlife-only" in sys.argv:
         for filename, fn in builders:

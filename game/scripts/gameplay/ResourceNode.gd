@@ -1,6 +1,8 @@
 extends StaticBody3D
 class_name ResourceNode
 
+const BoulderBreak = preload("res://scripts/gameplay/BoulderBreak.gd")
+
 const MODEL_PATHS := {
 	"wood": "res://assets/models/cosmo_trees/oak_upper_0.scn",
 	"bush": "res://assets/models/clutter_bush.glb",
@@ -90,6 +92,7 @@ var _mm_entries: Array = [] # Array of [MultiMesh, int_index, Transform3D]
 var _mm_hidden: bool = false
 var _trunk_radius_override: float = 0.0
 
+var _fracture: BoulderBreak
 var _mesh_holder: Node3D
 var _collider: CollisionShape3D
 var _label: Label3D
@@ -158,10 +161,7 @@ func _build_visuals() -> void:
 			var variant_list: Array = TREE_VARIANTS.get(tree_variant, TREE_VARIANTS["oak"])
 			var pick_idx: int = absi(node_uid.hash()) % variant_list.size()
 			model_path = String(variant_list[pick_idx])
-		elif resource_type == "stone" and tree_variant == "outcrop":
-			# Converted forest outcrop: same look as the old decorative
-			# prop, but a real mineable stone node.
-			model_path = "res://assets/models/forest_outcrop.glb"
+		_fracture = null
 		if ResourceLoader.exists(model_path):
 			var packed := load(model_path) as PackedScene
 			if packed:
@@ -170,6 +170,10 @@ func _build_visuals() -> void:
 					inst.scale = Vector3(1.35, 1.35, 1.35)
 				elif resource_type in ["wood", "stone"] and visual_scale != 1.0:
 					inst.scale = Vector3(visual_scale, visual_scale, visual_scale)
+				if resource_type == "stone":
+					if tree_variant == "outcrop":
+						inst.scale *= Vector3(1.45, 0.86, 1.45)
+					_fracture = BoulderBreak.new(inst, resource_type)
 				_mesh_holder.add_child(inst)
 
 	if not _collider:
@@ -243,6 +247,8 @@ func _process(delta: float) -> void:
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
 			respawn_node()
+			if multiplayer.has_multiplayer_peer() and _world_ref is World:
+				_world_ref.sync_resource_node.rpc(node_uid, false, hp)
 
 
 func _get_local_player() -> Node:
@@ -297,7 +303,9 @@ func set_depleted_state(is_depleted: bool, new_hp: int) -> void:
 	hp = new_hp
 	if depleted and respawn_timer <= 0.0:
 		respawn_timer = RESPAWN_SECONDS
-	set_process(depleted)
+	if not depleted:
+		respawn_timer = 0.0
+	set_process(depleted and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()))
 	_update_depleted_visuals()
 
 
@@ -319,6 +327,8 @@ func _update_depleted_visuals() -> void:
 			var base_xf: Transform3D = entry[2]
 			if mm != null and idx >= 0 and idx < mm.instance_count:
 				mm.set_instance_transform(idx, hidden_xf if depleted else base_xf)
+	elif _fracture:
+		_fracture.set_broken(depleted)
 	elif _mesh_holder:
 		_mesh_holder.visible = not depleted
 	if _collider:
