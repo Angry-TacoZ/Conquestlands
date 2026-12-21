@@ -52,11 +52,14 @@ var _tour_radius_now: float = 26.0
 var _tour_height_now: float = 6.5
 var _tour_label: Label
 var _capture_mode: bool = false
+var _gfx_orig: Dictionary = {}
+var _gfx_menu: Dictionary = {}
 
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_load_fonts_and_styles()
+	_apply_menu_preset()
 	_build_ui()
 	NetworkManager.lobby_updated.connect(_refresh_lobby)
 	NetworkManager.connection_failed.connect(_on_conn_failed)
@@ -809,12 +812,27 @@ func _load_preview_world() -> void:
 
 func _build_tour_stops() -> void:
 	_tour_stops.clear()
-	_tour_stops.append({"label": "CRIMSON VILLAGE", "x": -GameConfig.CAMP_X - 16.0, "z": GameConfig.CAMP_Z, "radius": 26.0, "height": 6.5})
-	_tour_stops.append({"label": "COBALT VILLAGE", "x": GameConfig.CAMP_X + 16.0, "z": GameConfig.CAMP_Z, "radius": 26.0, "height": 6.5})
+	var pool: Array = []
+	pool.append({"label": "COBALT VILLAGE", "x": GameConfig.CAMP_X + 16.0, "z": GameConfig.CAMP_Z, "radius": 17.0, "height": 6.5})
 	for def_v in GameConfig.NODE_DEFINITIONS:
 		var node_def: Dictionary = def_v
 		var node_pos: Vector3 = node_def["pos"]
-		_tour_stops.append({"label": "%s \u2014 CAPTURE NODE" % String(node_def.get("name", "Capture Node")).to_upper(), "x": node_pos.x, "z": node_pos.z, "radius": 17.0, "height": 5.0})
+		pool.append({"label": "%s \u2014 CAPTURE NODE" % String(node_def.get("name", "Capture Node")).to_upper(), "x": node_pos.x, "z": node_pos.z, "radius": 12.0, "height": 5.0})
+	var current := Vector2(-GameConfig.CAMP_X - 16.0, GameConfig.CAMP_Z)
+	_tour_stops.append({"label": "CRIMSON VILLAGE", "x": current.x, "z": current.y, "radius": 17.0, "height": 6.5})
+	while not pool.is_empty():
+		var best_idx: int = 0
+		var best_d: float = INF
+		for i in range(pool.size()):
+			var cand: Dictionary = pool[i]
+			var d: float = current.distance_to(Vector2(float(cand["x"]), float(cand["z"])))
+			if d < best_d:
+				best_d = d
+				best_idx = i
+		var next_stop: Dictionary = pool[best_idx]
+		pool.remove_at(best_idx)
+		_tour_stops.append(next_stop)
+		current = Vector2(float(next_stop["x"]), float(next_stop["z"]))
 
 
 func _tour_center_of(i: int) -> Vector3:
@@ -851,12 +869,16 @@ func _tour_advance() -> void:
 func _place_cam(delta_angle: float, delta_time: float) -> void:
 	_orbit_angle += delta_angle
 	var target: Vector3 = _tour_center_of(_tour_index)
+	_cam_anchor = _cam_anchor.move_toward(target, 28.0 * maxf(delta_time, 0.001))
 	var k: float = 1.0 - exp(-0.6 * maxf(delta_time, 0.001))
-	_cam_anchor = _cam_anchor.lerp(target, k)
 	_tour_radius_now = lerpf(_tour_radius_now, _tour_radius_of(_tour_index), k)
 	_tour_height_now = lerpf(_tour_height_now, _tour_height_of(_tour_index), k)
 	var pos := _cam_anchor + Vector3(cos(_orbit_angle) * _tour_radius_now, 0.0, sin(_orbit_angle) * _tour_radius_now)
-	pos.y = _live_world.get_terrain_height(pos.x, pos.z) + _tour_height_now
+	var travel_blend: float = clampf(_cam_anchor.distance_to(target) / 80.0, 0.0, 1.0)
+	var eff_h: float = lerpf(_tour_height_now, 16.0, travel_blend)
+	pos.y = _live_world.get_terrain_height(pos.x, pos.z) + eff_h
+	if _live_world.forest_ecosystem != null and _live_world.forest_ecosystem.sample_canopy(pos.x, pos.z) > 0.55:
+		pos.y = maxf(pos.y, _live_world.get_terrain_height(pos.x, pos.z) + 14.0)
 	_live_cam.global_position = pos
 	_live_cam.look_at(_cam_anchor + Vector3(0.0, 1.5, 0.0), Vector3.UP)
 
@@ -869,3 +891,35 @@ func _process(delta: float) -> void:
 	if _tour_timer >= dwell:
 		_tour_advance()
 	_place_cam(delta * 0.045, delta)
+
+
+func _apply_menu_preset() -> void:
+	if GraphicsManager == null:
+		return
+	_gfx_orig = GraphicsManager.settings.duplicate(true)
+	_gfx_menu = {
+		"textures": GraphicsManager.QUALITY_HIGH,
+		"shadows": GraphicsManager.QUALITY_HIGH,
+		"ssao": GraphicsManager.QUALITY_HIGH,
+		"ssil": GraphicsManager.QUALITY_HIGH,
+		"aa": GraphicsManager.QUALITY_HIGH,
+		"forest_lod": GraphicsManager.QUALITY_HIGH,
+		"clutter": GraphicsManager.QUALITY_HIGH,
+		"wind": GraphicsManager.QUALITY_HIGH,
+		"water": GraphicsManager.QUALITY_HIGH,
+		"sky_clouds": GraphicsManager.QUALITY_HIGH,
+		"terrain": GraphicsManager.QUALITY_HIGH,
+		"post_fx": GraphicsManager.QUALITY_HIGH,
+	}
+	for tid_v in _gfx_menu.keys():
+		var tid: String = tid_v
+		GraphicsManager.set_setting(tid, int(_gfx_menu[tid]), false)
+
+
+func _exit_tree() -> void:
+	if GraphicsManager == null or _gfx_orig.is_empty():
+		return
+	for tid_v in _gfx_menu.keys():
+		var tid: String = tid_v
+		if GraphicsManager.get_setting(tid) == int(_gfx_menu[tid]):
+			GraphicsManager.set_setting(tid, int(_gfx_orig.get(tid, GraphicsManager.QUALITY_HIGH)), false)
