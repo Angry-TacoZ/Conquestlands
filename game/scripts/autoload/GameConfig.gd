@@ -91,6 +91,27 @@ const STARTING_INVENTORY := {
 
 const STARTING_TECH_POINTS: int = 2
 
+const XP_REWARDS := {
+	"pickup_ground": 10,
+	"harvest_wood": 12,
+	"harvest_stone": 14,
+	"harvest_ore": 18,
+	"node_depleted_bonus": 15,
+	"hunt_rabbit": 25,
+	"hunt_deer": 45,
+	"hunt_bear": 80,
+	"craft_ammo": 10,
+	"craft_item": 20,
+	"smelt_bronze": 25,
+	"build_structure": 25,
+	"claim_node": 90,
+	"steal_node": 150,
+	"kill_player": 120,
+}
+
+static func get_xp_for_next_level(current_level: int) -> int:
+	return 100 + (maxi(1, current_level) - 1) * 50
+
 var automated_test_mode: bool = false
 
 

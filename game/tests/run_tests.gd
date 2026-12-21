@@ -721,6 +721,10 @@ func _test_inventory_and_equipment() -> void:
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
 		_assert_eq(world.hud._resource_row.get_child_count(), 7, "Resources pouch displays 7 icon tiles")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
+		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
+		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
+		world.hud._rebuild_tech_tree()
+		_assert_eq(world.hud._talent_tree_view._node_cards.size(), TechTree.TECHS.size(), "TalentTreeView renders all %d talent nodes" % TechTree.TECHS.size())
 
 		_assert_true(world.hud._perf_panel != null, "HUD creates F3 performance overlay panel")
 		_assert_true(world.hud._perf_panel.visible, "Performance overlay starts visible on launch")
@@ -737,30 +741,69 @@ func _test_inventory_and_equipment() -> void:
 
 func _test_tech_tree() -> void:
 	_assert_eq(TechTree.ERAS.size(), 5, "TechTree defines all 5 Eras (Primitive -> Gunpowder)")
+	_assert_eq(TechTree.BRANCHES.size(), 4, "TechTree defines all 4 Talent Tree branches")
 	var era_names := TechTree.ERAS.map(func(e): return e["name"])
 	_assert_true(era_names[0].contains("Primitive") and era_names[4].contains("Gunpowder"), "Era 1 is Primitive and Era 5 is Gunpowder")
+
+	# Every non-starter node must satisfy cost_tp == tier (Tier N = N TP)
+	var all_costs_match_tier: bool = true
+	for tid_v in TechTree.TECHS.keys():
+		var t: Dictionary = TechTree.TECHS[tid_v]
+		if bool(t.get("starter", false)):
+			if int(t.get("cost_tp", -1)) != 0 or int(t.get("tier", -1)) != 0:
+				all_costs_match_tier = false
+		else:
+			if int(t.get("cost_tp", -1)) != int(t.get("tier", -2)):
+				all_costs_match_tier = false
+	_assert_true(all_costs_match_tier, "Every Talent Tree node enforces Tier N = N TP cost rule (starters=0)")
 
 	var unlocked := TechTree.get_starter_techs()
 	_assert_true(unlocked.has("stone_tools") and unlocked.has("wood_palisade"), "Starter techs unlocked by default")
 
-	# Reject missing prereq (bronze_spear requires bronze_smelter + spear)
-	var bad_prereq := TechTree.can_unlock("bronze_spear", unlocked, 5)
-	_assert_true(not bad_prereq["ok"], "Bronze Spear rejected without prerequisites")
-
-	# Reject insufficient TP
-	var bad_tp := TechTree.can_unlock("bronze_smelter", unlocked, 0)
-	_assert_true(not bad_tp["ok"], "Bronze Smelter rejected with 0 TP")
+	# Tier 2 nodes strictly require a Tier 1 node in their branch even with 10 TP
+	for t2_id: String in ["bronze_smelter", "bronze_spear", "reinforced_wall", "bronze_armor", "reinforced_leather"]:
+		var r_block := TechTree.can_unlock(t2_id, unlocked, 10)
+		_assert_true(not r_block["ok"], "Tier 2 node '%s' blocked without Tier 1 branch unlock" % t2_id)
 
 	# Reject future Age 3 tech
-	var bad_age3 := TechTree.can_unlock("iron_smelting", ["stone_tools", "bronze_smelter"], 10)
+	var bad_age3 := TechTree.can_unlock("iron_smelting", ["stone_tools", "prospecting", "bronze_smelter"], 10)
 	_assert_true(not bad_age3["ok"], "Age 3 Iron Age tech marked planned/locked in v1")
 
-	# Valid Era 1 -> Era 2 chain
-	_assert_true(TechTree.can_unlock("spear", unlocked, 2)["ok"], "Spear unlock allowed with 2 TP")
-	unlocked.append("spear")
-	_assert_true(TechTree.can_unlock("bronze_smelter", unlocked, 1)["ok"], "Bronze Smelter unlock allowed with 1 TP")
+	# Industry branch: prospecting (1 TP) -> bronze_smelter (2 TP; 1 TP rejected) -> bronze_tools (2 TP)
+	_assert_true(TechTree.can_unlock("prospecting", unlocked, 1)["ok"], "Tier 1 Prospecting unlock allowed with 1 TP")
+	unlocked.append("prospecting")
+	_assert_true(not TechTree.can_unlock("bronze_smelter", unlocked, 1)["ok"], "Tier 2 Stone Smelter rejected with only 1 TP")
+	_assert_true(TechTree.can_unlock("bronze_smelter", unlocked, 2)["ok"], "Tier 2 Stone Smelter allowed with 2 TP")
 	unlocked.append("bronze_smelter")
-	_assert_true(TechTree.can_unlock("bronze_spear", unlocked, 1)["ok"], "Bronze Spear unlock allowed once prereqs met")
+	_assert_true(TechTree.can_unlock("bronze_tools", unlocked, 2)["ok"], "Tier 2 Bronze Tools allowed with 2 TP")
+
+	# Combat branch: spear (1 TP) -> bronze_spear (2 TP)
+	_assert_true(TechTree.can_unlock("spear", unlocked, 1)["ok"], "Tier 1 Spear unlock allowed with 1 TP")
+	unlocked.append("spear")
+	_assert_true(not TechTree.can_unlock("bronze_spear", unlocked, 1)["ok"], "Tier 2 Bronze Spear rejected with only 1 TP")
+	_assert_true(TechTree.can_unlock("bronze_spear", unlocked, 2)["ok"], "Tier 2 Bronze Spear allowed with 2 TP")
+
+	# Armor branch: hide_armor (1 TP) -> reinforced_leather (2 TP) & bronze_armor (2 TP)
+	unlocked.append("hide_armor")
+	_assert_true(TechTree.can_unlock("reinforced_leather", unlocked, 2)["ok"], "Tier 2 Improved Leatherworking allowed with 2 TP")
+	_assert_true(TechTree.can_unlock("bronze_armor", unlocked, 2)["ok"], "Tier 2 Bronze Plate Armor allowed with 2 TP")
+
+	# Fortification branch: masonry (1 TP) -> reinforced_wall (2 TP)
+	_assert_true(not TechTree.can_unlock("reinforced_wall", unlocked, 5)["ok"], "Tier 2 Bronze-Braced Wall blocked without Tier 1 Masonry")
+	unlocked.append("masonry")
+	_assert_true(TechTree.can_unlock("reinforced_wall", unlocked, 2)["ok"], "Tier 2 Bronze-Braced Wall allowed once Masonry + Smelter unlocked")
+
+	# XP curve & Player leveling math
+	_assert_eq(GameConfig.get_xp_for_next_level(1), 100, "Level 1 -> 2 requires 100 XP")
+	_assert_eq(GameConfig.get_xp_for_next_level(2), 150, "Level 2 -> 3 requires 150 XP")
+	_assert_eq(GameConfig.get_xp_for_next_level(3), 200, "Level 3 -> 4 requires 200 XP")
+	var xp_p := Player.new()
+	xp_p.tech_points = 0
+	var g1: int = xp_p.grant_xp(100, "test")
+	_assert_true(g1 == 1 and xp_p.level == 2 and xp_p.xp == 0 and xp_p.tech_points == 1, "grant_xp(100) levels Lv.1->2 with +1 TP and 0 remainder")
+	var g2: int = xp_p.grant_xp(380, "test")
+	_assert_true(g2 == 2 and xp_p.level == 4 and xp_p.xp == 30 and xp_p.tech_points == 3, "grant_xp(380) multi-levels Lv.2->4 (+2 TP, 30 remainder)")
+	xp_p.free()
 
 
 func _test_glb_models() -> void:
@@ -1098,6 +1141,7 @@ func _test_world_territory_building_combat_scoring() -> void:
 	await get_tree().process_frame
 
 	_assert_eq(world.territory_nodes.size(), 5, "World initializes exactly 5 strategic TerritoryNodes")
+	_assert_true(not ("_tp_grant_accum" in world), "Passive 45-second TP timer removed from World")
 	_assert_true(absf(world.time_remaining - 3600.0) < 0.01, "World initializes default time_remaining to 1 hour (3600.0s)")
 
 	# 1. Territory Node claim & 2x steal rule
@@ -1139,6 +1183,9 @@ func _test_world_territory_building_combat_scoring() -> void:
 	var valid_wall := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "wood_palisade", Vector3(7.0, 0.0, 60.0), 0.0)
 	_assert_true(valid_wall["ok"], "Building succeeds inside allied 14m perimeter")
 	_assert_eq(int(blue_inv["wood"]), 14, "Building deducts 6 wood")
+	var masonry_unlocked := ["stone_tools", "wood_palisade", "masonry"]
+	var masonry_wall := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, masonry_unlocked, "wood_palisade", Vector3(9.5, 0.0, 60.0), 0.0)
+	_assert_true(masonry_wall["ok"] and (masonry_wall["structure"] as Structure).max_hp == 230, "Masonry Tier 1 perk adds +50 Max HP to placed Wood Palisade (180 -> 230)")
 
 	# 3. Smelting & Combat/Siege
 	var smelter_res := world.try_place_structure(GameConfig.TEAM_BLUE, blue_inv, unlocked, "smelter", Vector3(-6.0, 0.0, 60.0), 0.0)
@@ -1164,6 +1211,16 @@ func _test_world_territory_building_combat_scoring() -> void:
 	_assert_eq(target_p.hp, 80, "Bronze Armor reduces 40 raw damage to 20 (50% mitigation)")
 	_assert_true(AudioManager.is_in_combat_music(), "Player damage activates dynamic combat music")
 	AudioManager.clear_combat_music()
+
+	# Elimination awards kill XP (120 XP -> Lv.1->2 +1 TP + 20 XP remainder)
+	target_p.level = 1
+	target_p.xp = 0
+	target_p.tech_points = 2
+	target_p.is_dead = false
+	target_p.hp = 10
+	target_p.equipped_armor = "none"
+	world.apply_damage_to_player(1, 50, 1)
+	_assert_true(target_p.level == 2 and target_p.xp == 20 and target_p.tech_points == 3, "Enemy elimination grants 120 XP (Lv.1->2, +1 TP, 20 XP remainder)")
 
 	# 4. Scoring & Win Condition (Point Cap + Timer Expiry)
 	world.point_cap = 3

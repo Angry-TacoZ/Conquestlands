@@ -18,13 +18,13 @@ func _ready() -> void:
 	_build_visuals()
 
 
-func setup(uid: String, s_type: String, team: int, pos: Vector3, yaw: float, node_id: String) -> void:
+func setup(uid: String, s_type: String, team: int, pos: Vector3, yaw: float, node_id: String, bonus_hp: int = 0) -> void:
 	struct_uid = uid
 	struct_type = s_type
 	owner_team = team
 	linked_node_id = node_id
 	var stats := TechTree.get_structure_stats(s_type)
-	max_hp = int(stats.get("max_hp", 180))
+	max_hp = int(stats.get("max_hp", 180)) + maxi(0, bonus_hp)
 	hp = max_hp
 	position = pos
 	rotation.y = yaw

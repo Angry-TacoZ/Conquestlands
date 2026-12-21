@@ -1,5 +1,7 @@
 extends Control
 
+const TalentTreeViewScript = preload("res://scripts/ui/TalentTreeView.gd")
+
 var _world: World = null
 
 var _score_red_lbl: Label
@@ -9,6 +11,8 @@ var _node_pills: Dictionary = {}
 
 var _hp_bar: ProgressBar
 var _stam_bar: ProgressBar
+var _xp_bar: ProgressBar
+var _lvl_lbl: Label
 var _armor_lbl: Label
 var _tp_lbl: Label
 var _inv_lbl: Label
@@ -20,7 +24,8 @@ var _feed_lbl: Label
 var _feed_lines: Array[String] = []
 
 var _tech_panel: PanelContainer
-var _tech_grid: HBoxContainer
+var _tech_summary_lbl: Label
+var _talent_tree_view: Control
 var _craft_panel: PanelContainer
 var _craft_list: VBoxContainer
 var _inv_panel: PanelContainer
@@ -257,7 +262,7 @@ func _build_hud() -> void:
 	stats_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	stats_box.offset_left = 14
 	stats_box.offset_right = 370
-	stats_box.offset_top = -170
+	stats_box.offset_top = -202
 	stats_box.offset_bottom = -14
 	stats_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(stats_box)
@@ -278,11 +283,33 @@ func _build_hud() -> void:
 	_stam_bar.custom_minimum_size = Vector2(0, 14)
 	svb.add_child(_stam_bar)
 
+	_xp_bar = ProgressBar.new()
+	_xp_bar.max_value = GameConfig.get_xp_for_next_level(1)
+	_xp_bar.value = 0
+	_xp_bar.show_percentage = false
+	_xp_bar.custom_minimum_size = Vector2(0, 12)
+	var xp_bg := StyleBoxFlat.new()
+	xp_bg.bg_color = Color(0.11, 0.12, 0.16, 0.95)
+	xp_bg.set_corner_radius_all(3)
+	var xp_fill := StyleBoxFlat.new()
+	xp_fill.bg_color = Color(0.92, 0.72, 0.24, 0.96)
+	xp_fill.set_corner_radius_all(3)
+	_xp_bar.add_theme_stylebox_override("background", xp_bg)
+	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
+	svb.add_child(_xp_bar)
+
 	var meta_row := HBoxContainer.new()
+	meta_row.add_theme_constant_override("separation", 10)
 	svb.add_child(meta_row)
+	_lvl_lbl = Label.new()
+	_lvl_lbl.text = "Lv.1 | XP: 0/100"
+	_lvl_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.42))
+	_lvl_lbl.add_theme_font_size_override("font_size", 13)
+	meta_row.add_child(_lvl_lbl)
 	_armor_lbl = Label.new()
-	_armor_lbl.text = "Armor: None"
+	_armor_lbl.text = "Armor: 0%"
 	_armor_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_armor_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	meta_row.add_child(_armor_lbl)
 	_tp_lbl = Label.new()
 	_tp_lbl.text = "TP: 2"
@@ -334,14 +361,22 @@ func _build_hud() -> void:
 	_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
 	add_child(_toast_lbl)
 
-	# --- TECH TREE MODAL (T) ---
-	_tech_panel = _make_modal("TECH TREE [T] — 5 Eras (Primitive to Gunpowder)", Vector2(1140, 560))
+	# --- TALENT TREE MODAL (T) ---
+	_tech_panel = _make_modal("TALENT TREE [T] — Spend Tech Points (Tier N = N TP)", Vector2(1180, 600))
+	var tech_root: VBoxContainer = _tech_panel.get_child(0)
+	_tech_summary_lbl = Label.new()
+	_tech_summary_lbl.text = "Level 1  |  XP: 0 / 100  |  Available Tech Points: 2  |  Unlock Tier 1 in a branch before advancing to Tier 2+"
+	_tech_summary_lbl.add_theme_font_size_override("font_size", 13)
+	_tech_summary_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
+	tech_root.add_child(_tech_summary_lbl)
 	var tech_scroll := ScrollContainer.new()
 	tech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tech_panel.get_child(0).add_child(tech_scroll)
-	_tech_grid = HBoxContainer.new()
-	_tech_grid.add_theme_constant_override("separation", 10)
-	tech_scroll.add_child(_tech_grid)
+	tech_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tech_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tech_root.add_child(tech_scroll)
+	_talent_tree_view = TalentTreeViewScript.new()
+	tech_scroll.add_child(_talent_tree_view)
 
 	# --- CRAFTING & SMELTING MODAL (C) ---
 	_craft_panel = _make_modal("CRAFTING & BRONZE SMELTING [C]", Vector2(680, 520))
@@ -968,6 +1003,12 @@ func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary
 
 func refresh_player(p: Player) -> void:
 	_hp_bar.value = p.hp
+	var req_xp: int = GameConfig.get_xp_for_next_level(p.level)
+	if _xp_bar:
+		_xp_bar.max_value = req_xp
+		_xp_bar.value = p.xp
+	if _lvl_lbl:
+		_lvl_lbl.text = "Lv.%d | XP: %d/%d" % [p.level, p.xp, req_xp]
 	_tp_lbl.text = "TP: %d" % p.tech_points
 	var dr_pct: int = int(round(p.get_total_armor_reduction() * 100.0))
 	_armor_lbl.text = "Armor: %d%%" % dr_pct
@@ -1021,60 +1062,15 @@ func add_event(msg: String) -> void:
 
 
 func _rebuild_tech_tree() -> void:
-	for c in _tech_grid.get_children():
-		c.queue_free()
-	if not _world or not _world.local_player:
+	if not _world or not _world.local_player or _talent_tree_view == null:
 		return
 	var p := _world.local_player
-
-	for era in TechTree.ERAS:
-		var col_panel := PanelContainer.new()
-		col_panel.custom_minimum_size = Vector2(215, 0)
-		var col_vb := VBoxContainer.new()
-		col_vb.add_theme_constant_override("separation", 6)
-		col_panel.add_child(col_vb)
-		_tech_grid.add_child(col_panel)
-
-		var era_lbl := Label.new()
-		era_lbl.text = "%s\n%s" % [era["name"], era["subtitle"]]
-		era_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		era_lbl.add_theme_color_override("font_color", Color(0.92, 0.78, 0.45) if era["implemented"] else Color(0.6, 0.65, 0.72))
-		col_vb.add_child(era_lbl)
-
-		for tech in TechTree.get_techs_for_era(int(era["id"])):
-			var tid: String = tech["id"]
-			var unlocked := p.unlocked_techs.has(tid)
-			var check := TechTree.can_unlock(tid, p.unlocked_techs, p.tech_points)
-
-			var card := PanelContainer.new()
-			var cvb := VBoxContainer.new()
-			card.add_child(cvb)
-			col_vb.add_child(card)
-
-			var t_lbl := Label.new()
-			t_lbl.text = "%s (%d TP)" % [tech["name"], int(tech["cost_tp"])]
-			t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			cvb.add_child(t_lbl)
-
-			var d_lbl := Label.new()
-			d_lbl.text = tech["desc"]
-			d_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			d_lbl.add_theme_font_size_override("font_size", 11)
-			d_lbl.add_theme_color_override("font_color", Color(0.75, 0.78, 0.82))
-			cvb.add_child(d_lbl)
-
-			var btn := Button.new()
-			if not tech["implemented"]:
-				btn.text = "Planned"
-				btn.disabled = true
-			elif unlocked:
-				btn.text = "Unlocked"
-				btn.disabled = true
-			else:
-				btn.text = "Unlock" if check["ok"] else check["reason"]
-				btn.disabled = not check["ok"]
-				btn.pressed.connect(func(): p.request_unlock_tech.rpc_id(1, tid))
-			cvb.add_child(btn)
+	var req_xp: int = GameConfig.get_xp_for_next_level(p.level)
+	if _tech_summary_lbl:
+		_tech_summary_lbl.text = "Level %d  |  XP: %d / %d  |  Available Tech Points: %d  |  Unlock a Tier 1 node in a branch before advancing to Tier 2+" % [p.level, p.xp, req_xp, p.tech_points]
+	_talent_tree_view.rebuild(p.unlocked_techs, p.tech_points, func(tid: String):
+		p.request_unlock_tech.rpc_id(1, tid)
+	)
 
 
 func _rebuild_crafting() -> void:

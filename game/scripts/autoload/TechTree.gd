@@ -8,42 +8,81 @@ const ERAS: Array[Dictionary] = [
 	{"id": 5, "name": "Age 5: Gunpowder Age", "subtitle": "Black Powder, Muskets & Siege Cannons (Planned)", "implemented": false},
 ]
 
+const BRANCHES: Array[Dictionary] = [
+	{"id": "industry", "name": "INDUSTRY & TOOLS", "color": Color(0.86, 0.66, 0.30), "rows": [0, 1]},
+	{"id": "combat", "name": "COMBAT & RANGED", "color": Color(0.86, 0.36, 0.34), "rows": [2, 3]},
+	{"id": "armor", "name": "ARMOR & SURVIVAL", "color": Color(0.38, 0.72, 0.88), "rows": [4, 5]},
+	{"id": "fortification", "name": "FORTIFICATION & SIEGE", "color": Color(0.54, 0.78, 0.44), "rows": [6, 7]},
+]
+
 const TECHS: Dictionary = {
-	# --- AGE 1: PRIMITIVE ---
+	# --- STARTERS (TIER 0, 0 TP) ---
 	"stone_tools": {
 		"id": "stone_tools",
 		"name": "Stone Tools",
 		"era": 1,
+		"tier": 0,
+		"branch": "industry",
+		"col": 0,
+		"row": 0,
 		"cost_tp": 0,
 		"prereqs": [],
 		"starter": true,
 		"implemented": true,
-		"desc": "Starter blueprint unlocking Stone Axe (trees/bushes) and Stone Pickaxe (stone/ore).",
+		"desc": "Starter blueprint unlocking Stone Axe and Stone Pickaxe.",
 	},
 	"wood_palisade": {
 		"id": "wood_palisade",
 		"name": "Wood Palisade",
 		"era": 1,
+		"tier": 0,
+		"branch": "fortification",
+		"col": 0,
+		"row": 6,
 		"cost_tp": 0,
 		"prereqs": [],
 		"starter": true,
 		"implemented": true,
-		"desc": "Starter timber wall (180 HP) and Wooden Round Shield (off-hand, 6% DR).",
+		"desc": "Starter timber wall (180 HP) and Wooden Round Shield.",
+	},
+
+	# --- TIER 1 (AGE 1: PRIMITIVE, 1 TP EACH) ---
+	"prospecting": {
+		"id": "prospecting",
+		"name": "Ore Prospecting",
+		"era": 1,
+		"tier": 1,
+		"branch": "industry",
+		"col": 1,
+		"row": 0,
+		"cost_tp": 1,
+		"prereqs": ["stone_tools"],
+		"starter": false,
+		"implemented": true,
+		"desc": "+1 bonus Stone/Ore per mining hit; opens Bronze metallurgy.",
 	},
 	"spear": {
 		"id": "spear",
 		"name": "Stone Spear",
 		"era": 1,
+		"tier": 1,
+		"branch": "combat",
+		"col": 1,
+		"row": 2,
 		"cost_tp": 1,
 		"prereqs": ["stone_tools"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Long-reach melee spear (28 DMG) for close-quarters node defense.",
+		"desc": "Long-reach melee spear (28 DMG) for node defense.",
 	},
 	"light_bow": {
 		"id": "light_bow",
 		"name": "Light Bow & Arrows",
 		"era": 1,
+		"tier": 1,
+		"branch": "combat",
+		"col": 1,
+		"row": 3,
 		"cost_tp": 1,
 		"prereqs": ["stone_tools"],
 		"starter": false,
@@ -54,81 +93,127 @@ const TECHS: Dictionary = {
 		"id": "hide_armor",
 		"name": "Animal Hide Armor",
 		"era": 1,
+		"tier": 1,
+		"branch": "armor",
+		"col": 1,
+		"row": 4,
 		"cost_tp": 1,
 		"prereqs": ["stone_tools"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Unlocks 5 individual hide armor pieces (Head, Chest, Legs, Feet, Wrists — 20% DR total).",
+		"desc": "5 hide armor pieces (20% DR total); opens Leather & Plate.",
+	},
+	"masonry": {
+		"id": "masonry",
+		"name": "Timber & Stone Masonry",
+		"era": 1,
+		"tier": 1,
+		"branch": "fortification",
+		"col": 1,
+		"row": 6,
+		"cost_tp": 1,
+		"prereqs": ["wood_palisade"],
+		"starter": false,
+		"implemented": true,
+		"desc": "+50 Max HP on all structures you build; opens Fortified Walls.",
 	},
 
-	# --- AGE 2: BRONZE AGE ---
+	# --- TIER 2 (AGE 2: BRONZE AGE, 2 TP EACH) ---
 	"bronze_smelter": {
 		"id": "bronze_smelter",
 		"name": "Stone Smelter",
 		"era": 2,
-		"cost_tp": 1,
-		"prereqs": ["stone_tools"],
+		"tier": 2,
+		"branch": "industry",
+		"col": 2,
+		"row": 0,
+		"cost_tp": 2,
+		"prereqs": ["prospecting"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Smelts 2 Copper + 1 Tin into 2 Bronze Ingots inside your claimed perimeter.",
+		"desc": "Smelts 2 Copper + 1 Tin into 2 Bronze inside claimed rings.",
 	},
 	"bronze_tools": {
 		"id": "bronze_tools",
 		"name": "Bronze Tools & Buckler",
 		"era": 2,
-		"cost_tp": 1,
+		"tier": 2,
+		"branch": "industry",
+		"col": 2,
+		"row": 1,
+		"cost_tp": 2,
 		"prereqs": ["bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Unlocks Bronze Axe, Bronze Pickaxe (2x yield), and Bronze Buckler (off-hand, 12% DR).",
+		"desc": "Bronze Axe/Pickaxe (2x yield) and Buckler (12% DR).",
 	},
 	"bronze_spear": {
 		"id": "bronze_spear",
 		"name": "Bronze Spear",
 		"era": 2,
-		"cost_tp": 1,
-		"prereqs": ["bronze_smelter", "spear"],
+		"tier": 2,
+		"branch": "combat",
+		"col": 2,
+		"row": 2,
+		"cost_tp": 2,
+		"prereqs": ["spear", "bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Upgraded bronze-tipped spear (42 DMG) and heavy siege strike.",
-	},
-	"reinforced_leather": {
-		"id": "reinforced_leather",
-		"name": "Improved Leatherworking",
-		"era": 2,
-		"cost_tp": 1,
-		"prereqs": ["hide_armor"],
-		"starter": false,
-		"implemented": true,
-		"desc": "Unlocks 5 treated leather pieces (Head, Chest, Legs, Feet, Wrists — 35% DR total).",
+		"desc": "Upgraded bronze spear (42 DMG) and heavy siege strike.",
 	},
 	"bronze_armor": {
 		"id": "bronze_armor",
 		"name": "Bronze Plate Armor",
 		"era": 2,
+		"tier": 2,
+		"branch": "armor",
+		"col": 2,
+		"row": 4,
 		"cost_tp": 2,
-		"prereqs": ["bronze_smelter", "hide_armor"],
+		"prereqs": ["hide_armor", "bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Unlocks 5 bronze plate pieces (Head, Chest, Legs, Feet, Wrists — 50% DR total).",
+		"desc": "5 bronze plate armor pieces (50% DR total).",
+	},
+	"reinforced_leather": {
+		"id": "reinforced_leather",
+		"name": "Improved Leatherworking",
+		"era": 2,
+		"tier": 2,
+		"branch": "armor",
+		"col": 2,
+		"row": 5,
+		"cost_tp": 2,
+		"prereqs": ["hide_armor"],
+		"starter": false,
+		"implemented": true,
+		"desc": "5 treated leather armor pieces (35% DR total).",
 	},
 	"reinforced_wall": {
 		"id": "reinforced_wall",
-		"name": "Bronze-Braced Stone Wall",
+		"name": "Bronze-Braced Wall",
 		"era": 2,
-		"cost_tp": 1,
-		"prereqs": ["bronze_smelter", "wood_palisade"],
+		"tier": 2,
+		"branch": "fortification",
+		"col": 2,
+		"row": 6,
+		"cost_tp": 2,
+		"prereqs": ["masonry", "bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Fortified masonry wall (420 HP) to lock down territory nodes.",
+		"desc": "Fortified masonry wall (420 HP) to lock down nodes.",
 	},
 
-	# --- AGE 3: IRON AGE (Roadmap) ---
+	# --- TIER 3 (AGE 3: IRON AGE, 3 TP EACH — Roadmap) ---
 	"iron_smelting": {
 		"id": "iron_smelting",
 		"name": "Bloomery Iron Smelting",
 		"era": 3,
-		"cost_tp": 2,
+		"tier": 3,
+		"branch": "industry",
+		"col": 3,
+		"row": 0,
+		"cost_tp": 3,
 		"prereqs": ["bronze_smelter"],
 		"starter": false,
 		"implemented": false,
@@ -138,7 +223,11 @@ const TECHS: Dictionary = {
 		"id": "iron_tools",
 		"name": "Iron Tools",
 		"era": 3,
-		"cost_tp": 2,
+		"tier": 3,
+		"branch": "industry",
+		"col": 3,
+		"row": 1,
+		"cost_tp": 3,
 		"prereqs": ["iron_smelting", "bronze_tools"],
 		"starter": false,
 		"implemented": false,
@@ -148,8 +237,12 @@ const TECHS: Dictionary = {
 		"id": "iron_weapons",
 		"name": "Iron Pike & Broadsword",
 		"era": 3,
-		"cost_tp": 2,
-		"prereqs": ["iron_smelting", "bronze_spear"],
+		"tier": 3,
+		"branch": "combat",
+		"col": 3,
+		"row": 2,
+		"cost_tp": 3,
+		"prereqs": ["bronze_spear", "iron_smelting"],
 		"starter": false,
 		"implemented": false,
 		"desc": "Planned: High-damage Age 3 melee armaments.",
@@ -158,8 +251,12 @@ const TECHS: Dictionary = {
 		"id": "iron_armor",
 		"name": "Iron Chain & Scale",
 		"era": 3,
-		"cost_tp": 2,
-		"prereqs": ["iron_smelting", "bronze_armor"],
+		"tier": 3,
+		"branch": "armor",
+		"col": 3,
+		"row": 4,
+		"cost_tp": 3,
+		"prereqs": ["bronze_armor", "iron_smelting"],
 		"starter": false,
 		"implemented": false,
 		"desc": "Planned: Heavy iron protection.",
@@ -168,19 +265,27 @@ const TECHS: Dictionary = {
 		"id": "stone_fortress",
 		"name": "Iron-Gated Fortress Wall",
 		"era": 3,
-		"cost_tp": 2,
-		"prereqs": ["iron_smelting", "reinforced_wall"],
+		"tier": 3,
+		"branch": "fortification",
+		"col": 3,
+		"row": 6,
+		"cost_tp": 3,
+		"prereqs": ["reinforced_wall", "iron_smelting"],
 		"starter": false,
 		"implemented": false,
 		"desc": "Planned: High-HP fortress masonry.",
 	},
 
-	# --- AGE 4: MEDIEVAL (Roadmap) ---
+	# --- TIER 4 (AGE 4: MEDIEVAL, 4 TP EACH — Roadmap) ---
 	"steel_smithing": {
 		"id": "steel_smithing",
 		"name": "Crucible Steel",
 		"era": 4,
-		"cost_tp": 3,
+		"tier": 4,
+		"branch": "industry",
+		"col": 4,
+		"row": 0,
+		"cost_tp": 4,
 		"prereqs": ["iron_smelting"],
 		"starter": false,
 		"implemented": false,
@@ -190,8 +295,12 @@ const TECHS: Dictionary = {
 		"id": "crossbow",
 		"name": "Heavy Crossbow",
 		"era": 4,
-		"cost_tp": 3,
-		"prereqs": ["steel_smithing", "light_bow"],
+		"tier": 4,
+		"branch": "combat",
+		"col": 4,
+		"row": 3,
+		"cost_tp": 4,
+		"prereqs": ["light_bow", "steel_smithing"],
 		"starter": false,
 		"implemented": false,
 		"desc": "Planned: High-velocity armor-piercing bolts.",
@@ -200,8 +309,12 @@ const TECHS: Dictionary = {
 		"id": "plate_armor",
 		"name": "Knightly Plate Armor",
 		"era": 4,
-		"cost_tp": 3,
-		"prereqs": ["steel_smithing", "iron_armor"],
+		"tier": 4,
+		"branch": "armor",
+		"col": 4,
+		"row": 4,
+		"cost_tp": 4,
+		"prereqs": ["iron_armor", "steel_smithing"],
 		"starter": false,
 		"implemented": false,
 		"desc": "Planned: Full articulated steel armor.",
@@ -210,19 +323,27 @@ const TECHS: Dictionary = {
 		"id": "castle_gate",
 		"name": "Castle Bastion",
 		"era": 4,
-		"cost_tp": 3,
-		"prereqs": ["steel_smithing", "stone_fortress"],
+		"tier": 4,
+		"branch": "fortification",
+		"col": 4,
+		"row": 6,
+		"cost_tp": 4,
+		"prereqs": ["stone_fortress", "steel_smithing"],
 		"starter": false,
 		"implemented": false,
 		"desc": "Planned: Tall castle ramparts and gates.",
 	},
 
-	# --- AGE 5: GUNPOWDER AGE (Roadmap) ---
+	# --- TIER 5 (AGE 5: GUNPOWDER AGE, 5 TP EACH — Roadmap) ---
 	"black_powder": {
 		"id": "black_powder",
 		"name": "Black Powder Mixing",
 		"era": 5,
-		"cost_tp": 4,
+		"tier": 5,
+		"branch": "industry",
+		"col": 5,
+		"row": 0,
+		"cost_tp": 5,
 		"prereqs": ["steel_smithing"],
 		"starter": false,
 		"implemented": false,
@@ -232,31 +353,43 @@ const TECHS: Dictionary = {
 		"id": "flintlock_musket",
 		"name": "Flintlock Musket",
 		"era": 5,
-		"cost_tp": 4,
-		"prereqs": ["black_powder", "crossbow"],
+		"tier": 5,
+		"branch": "combat",
+		"col": 5,
+		"row": 3,
+		"cost_tp": 5,
+		"prereqs": ["crossbow", "black_powder"],
 		"starter": false,
 		"implemented": false,
-		"desc": "Planned: Long-range firearm for lethal territory defense.",
+		"desc": "Planned: Long-range firearm for node defense.",
 	},
 	"powder_keg": {
 		"id": "powder_keg",
 		"name": "Breaching Powder Keg",
 		"era": 5,
-		"cost_tp": 4,
+		"tier": 5,
+		"branch": "fortification",
+		"col": 5,
+		"row": 6,
+		"cost_tp": 5,
 		"prereqs": ["black_powder"],
 		"starter": false,
 		"implemented": false,
-		"desc": "Planned: Explosive siege charge against fortified walls.",
+		"desc": "Planned: Explosive siege charge against walls.",
 	},
 	"field_cannon": {
 		"id": "field_cannon",
 		"name": "Field Cannon",
 		"era": 5,
+		"tier": 5,
+		"branch": "fortification",
+		"col": 5,
+		"row": 7,
 		"cost_tp": 5,
 		"prereqs": ["black_powder", "powder_keg"],
 		"starter": false,
 		"implemented": false,
-		"desc": "Planned: Emplaced artillery piece inside node perimeters.",
+		"desc": "Planned: Emplaced artillery inside node rings.",
 	},
 }
 
@@ -481,6 +614,18 @@ static func get_techs_for_era(era_id: int) -> Array[Dictionary]:
 	return out
 
 
+static func get_techs_for_branch(branch_id: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for tid in TECHS:
+		if str(TECHS[tid].get("branch", "")) == branch_id:
+			out.append(TECHS[tid])
+	return out
+
+
+static func get_tier_cost(tier: int) -> int:
+	return maxi(0, tier)
+
+
 static func can_unlock(tech_id: String, unlocked_list: Array, tech_points: int) -> Dictionary:
 	if not TECHS.has(tech_id):
 		return {"ok": false, "reason": "Unknown tech."}
@@ -489,13 +634,26 @@ static func can_unlock(tech_id: String, unlocked_list: Array, tech_points: int) 
 		return {"ok": false, "reason": "Future Age (not yet playable in v1)."}
 	if unlocked_list.has(tech_id):
 		return {"ok": false, "reason": "Already unlocked."}
-	var cost: int = int(t.get("cost_tp", 0))
-	if tech_points < cost:
-		return {"ok": false, "reason": "Need %d Tech Points." % cost}
+	var tier: int = int(t.get("tier", 1))
+	var branch_id: String = str(t.get("branch", ""))
+	if tier >= 2 and branch_id != "":
+		var branch_has_tier1: bool = false
+		var has_unlocked_branch_tier1: bool = false
+		for bt in TECHS.values():
+			if str(bt.get("branch", "")) == branch_id and int(bt.get("tier", 0)) == 1:
+				branch_has_tier1 = true
+				if unlocked_list.has(str(bt["id"])):
+					has_unlocked_branch_tier1 = true
+					break
+		if branch_has_tier1 and not has_unlocked_branch_tier1:
+			return {"ok": false, "reason": "Unlock Tier 1 in this branch first."}
 	for req in t.get("prereqs", []):
 		if not unlocked_list.has(req):
 			var req_name: String = TECHS.get(req, {}).get("name", req)
 			return {"ok": false, "reason": "Requires %s." % req_name}
+	var cost: int = int(t.get("cost_tp", 0))
+	if tech_points < cost:
+		return {"ok": false, "reason": "Need %d TP." % cost}
 	return {"ok": true, "reason": ""}
 
 

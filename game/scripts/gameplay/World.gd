@@ -56,7 +56,6 @@ var match_over: bool = false
 var winner_team: int = GameConfig.TEAM_NONE
 
 var _score_accum: float = 0.0
-var _tp_grant_accum: float = 0.0
 var _animal_sync_accum: float = 0.0
 var _struct_counter: int = 0
 var _nodes_root: Node3D
@@ -1910,16 +1909,6 @@ func _process(delta: float) -> void:
 		step_scoring_tick(1.0)
 		_broadcast_match_state()
 
-	# Passive Tech Point grant every 45 seconds so players naturally climb Eras
-	_tp_grant_accum += delta
-	if _tp_grant_accum >= 45.0:
-		_tp_grant_accum -= 45.0
-		for pid in players:
-			var p: Player = players[pid]
-			p.tech_points += 1
-			p.push_player_state()
-			p.notify_toast.rpc_id(pid, "+1 Tech Point earned!")
-
 	# Sync wildlife positions to remote clients at 10 Hz in MTU-safe batches (<= 14 animals per RPC)
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
 		_animal_sync_accum += delta
@@ -2051,14 +2040,15 @@ func try_place_structure(team: int, inv: Dictionary, unlocked: Array, struct_id:
 	TechTree.deduct_cost(inv, stats["cost"])
 	_struct_counter += 1
 	var uid := "struct_%04d" % _struct_counter
-	var s := _spawn_structure_local(uid, struct_id, team, grounded_pos, yaw, check["linked_node_id"])
-	return {"ok": true, "uid": uid, "structure": s}
+	var bonus_hp: int = 50 if unlocked.has("masonry") else 0
+	var s := _spawn_structure_local(uid, struct_id, team, grounded_pos, yaw, check["linked_node_id"], bonus_hp)
+	return {"ok": true, "uid": uid, "structure": s, "bonus_hp": bonus_hp}
 
 
-func _spawn_structure_local(uid: String, struct_id: String, team: int, pos: Vector3, yaw: float, node_id: String) -> Structure:
+func _spawn_structure_local(uid: String, struct_id: String, team: int, pos: Vector3, yaw: float, node_id: String, bonus_hp: int = 0) -> Structure:
 	var s: Structure = STRUCTURE_SCENE.instantiate()
 	_structures_root.add_child(s)
-	s.setup(uid, struct_id, team, pos, yaw, node_id)
+	s.setup(uid, struct_id, team, pos, yaw, node_id, bonus_hp)
 	structures[uid] = s
 	return s
 
@@ -2102,10 +2092,16 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		var res: Dictionary = col.apply_harvest(20 * harvest_mult, tool_tier)
 		var amt: int = int(res.get("amount", 0))
 		if amt > 0:
+			if col.resource_type in ["stone", "copper", "tin"] and attacker.unlocked_techs.has("prospecting"):
+				amt += 1
 			var r_type: String = str(res["resource"])
 			attacker.inventory[r_type] = int(attacker.inventory.get(r_type, 0)) + amt
-			attacker.push_player_state()
-			attacker.notify_toast.rpc_id(attacker.peer_id, "+%d %s" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type)])
+			var xp_key: String = "harvest_ore" if col.resource_type in ["copper", "tin"] else ("harvest_stone" if col.resource_type == "stone" else "harvest_wood")
+			var xp_gain: int = int(GameConfig.XP_REWARDS[xp_key])
+			if bool(res.get("depleted", false)):
+				xp_gain += int(GameConfig.XP_REWARDS["node_depleted_bonus"])
+			attacker.notify_toast.rpc_id(attacker.peer_id, "+%d %s (+%d XP)" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type), xp_gain])
+			attacker.grant_xp(xp_gain, "harvest")
 			var sfx_map := {
 				"wood": "chop_wood",
 				"bush": "chop_wood",
@@ -2161,9 +2157,10 @@ func _collect_ground_pickup_for_player(p: Player, gp: GroundPickup) -> void:
 		return
 	var r_type: String = str(res["resource"])
 	var amt: int = int(res["amount"])
+	var xp_gain: int = int(GameConfig.XP_REWARDS["pickup_ground"])
 	p.inventory[r_type] = int(p.inventory.get(r_type, 0)) + amt
-	p.push_player_state()
-	p.notify_toast.rpc_id(p.peer_id, "+%d %s" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type)])
+	p.notify_toast.rpc_id(p.peer_id, "+%d %s (+%d XP)" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type), xp_gain])
+	p.grant_xp(xp_gain, "pickup")
 	_emit_world_sfx("harvest_hide", gp.global_position, -2.0)
 	if multiplayer.has_multiplayer_peer():
 		sync_ground_pickup.rpc(gp.pickup_uid, true)
@@ -2176,13 +2173,13 @@ func server_handle_interact(p: Player) -> void:
 		if not res["ok"]:
 			p.notify_toast.rpc_id(p.peer_id, res["reason"])
 			return
-		p.tech_points += 1
-		p.push_player_state()
 		var was_steal := int(res["prev_team"]) != GameConfig.TEAM_NONE
+		var xp_gain: int = int(GameConfig.XP_REWARDS["steal_node" if was_steal else "claim_node"])
+		p.grant_xp(xp_gain, "territory")
 		if was_steal:
 			_trigger_combat_for_peer(p.peer_id, 12.0)
 			_trigger_combat_for_team_near(int(res["prev_team"]), tn.global_position, 35.0, 12.0)
-		var msg := "%s %s %s!" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name]
+		var msg := "%s %s %s! (+%d XP)" % [GameConfig.get_team_name(p.team), "STOLE" if was_steal else "claimed", tn.node_name, xp_gain]
 		if multiplayer.has_multiplayer_peer():
 			sync_territory_owner.rpc(tn.node_id, p.team, msg, was_steal)
 		else:
@@ -2202,19 +2199,23 @@ func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, y
 	if not res["ok"]:
 		p.notify_toast.rpc_id(p.peer_id, res["reason"])
 		return
-	p.push_player_state()
 	var s: Structure = res["structure"]
+	var bonus_hp: int = int(res.get("bonus_hp", 0))
+	p.grant_xp(int(GameConfig.XP_REWARDS["build_structure"]), "build")
 	if multiplayer.has_multiplayer_peer():
-		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, pos, yaw, s.linked_node_id)
+		sync_spawn_structure.rpc(s.struct_uid, struct_id, p.team, pos, yaw, s.linked_node_id, bonus_hp)
 	_emit_world_sfx("build_place", pos, 0.0)
 
 
 func server_handle_smelt_bronze(p: Player) -> void:
 	var res := try_smelt_bronze(p.team, p.inventory, p.global_position)
-	p.notify_toast.rpc_id(p.peer_id, res["reason"])
 	if res["ok"]:
-		p.push_player_state()
+		var xp_gain: int = int(GameConfig.XP_REWARDS["smelt_bronze"])
+		p.notify_toast.rpc_id(p.peer_id, "%s (+%d XP)" % [res["reason"], xp_gain])
+		p.grant_xp(xp_gain, "smelt")
 		_emit_world_sfx("smelt_bronze", p.global_position, -1.0)
+	else:
+		p.notify_toast.rpc_id(p.peer_id, res["reason"])
 
 
 func apply_damage_to_animal(animal_uid: String, damage: int, attacker_peer: int) -> Dictionary:
@@ -2231,10 +2232,11 @@ func apply_damage_to_animal(animal_uid: String, damage: int, attacker_peer: int)
 		var yield_amt: int = int(res.get("hide_yield", 0))
 		if yield_amt > 0 and players.has(attacker_peer):
 			var att: Player = players[attacker_peer]
+			var hunt_xp: int = int(GameConfig.XP_REWARDS.get("hunt_" + an.species, 25))
 			att.inventory["hide"] = int(att.inventory.get("hide", 0)) + yield_amt
-			att.push_player_state()
 			if multiplayer.has_multiplayer_peer():
-				att.notify_toast.rpc_id(attacker_peer, "+%d Hide (Hunted %s)" % [yield_amt, str(res.get("name", "Animal"))])
+				att.notify_toast.rpc_id(attacker_peer, "+%d Hide (+%d XP — Hunted %s)" % [yield_amt, hunt_xp, str(res.get("name", "Animal"))])
+			att.grant_xp(hunt_xp, "hunt")
 		_emit_world_sfx("harvest_hide", an.global_position + Vector3(0, 0.6, 0), 0.0)
 	if multiplayer.has_multiplayer_peer():
 		sync_animal_state.rpc(animal_uid, an.is_alive, an.hp, an.global_position, an.rotation.y)
@@ -2259,9 +2261,9 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 		target.respawn_timer = GameConfig.RESPAWN_TIME_SEC
 		if players.has(attacker_peer):
 			var att: Player = players[attacker_peer]
-			att.tech_points += 1
-			att.push_player_state()
-			var feed := "%s eliminated %s (+1 TP)" % [att.player_name, target.player_name]
+			var kill_xp: int = int(GameConfig.XP_REWARDS["kill_player"])
+			att.grant_xp(kill_xp, "kill")
+			var feed := "%s eliminated %s (+%d XP)" % [att.player_name, target.player_name, kill_xp]
 			if multiplayer.has_multiplayer_peer():
 				push_event_feed.rpc(feed)
 			else:
@@ -2384,9 +2386,9 @@ func sync_territory_owner(node_id: String, new_team: int, feed_msg: String, was_
 
 
 @rpc("authority", "call_remote", "reliable")
-func sync_spawn_structure(uid: String, struct_id: String, team: int, pos: Vector3, yaw: float, node_id: String) -> void:
+func sync_spawn_structure(uid: String, struct_id: String, team: int, pos: Vector3, yaw: float, node_id: String, bonus_hp: int = 0) -> void:
 	if not structures.has(uid):
-		_spawn_structure_local(uid, struct_id, team, pos, yaw, node_id)
+		_spawn_structure_local(uid, struct_id, team, pos, yaw, node_id, bonus_hp)
 
 
 @rpc("authority", "call_remote", "reliable")

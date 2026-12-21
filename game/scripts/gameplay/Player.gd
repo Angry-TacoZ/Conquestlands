@@ -21,6 +21,9 @@ var inventory: Dictionary = {}
 var bag_items: Array[String] = []
 var equipment: Dictionary = {}
 var tech_points: int = GameConfig.STARTING_TECH_POINTS
+var level: int = 1
+var xp: int = 0
+var total_xp: int = 0
 var unlocked_techs: Array[String] = []
 var equipped_armor: String = "none"
 var axe_tier_id: String = ""
@@ -91,6 +94,9 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	bag_items = []
 	equipment = TechTree.create_empty_equipment()
 	tech_points = GameConfig.STARTING_TECH_POINTS
+	level = 1
+	xp = 0
+	total_xp = 0
 	unlocked_techs = TechTree.get_starter_techs()
 	equipped_armor = "none"
 	axe_tier_id = ""
@@ -629,6 +635,27 @@ func _slot_for_weapon_id(w_id: String) -> int:
 	return active_slot
 
 
+func grant_xp(amount: int, _reason: String = "") -> int:
+	if amount <= 0:
+		return 0
+	xp += amount
+	total_xp += amount
+	var levels_gained: int = 0
+	while xp >= GameConfig.get_xp_for_next_level(level):
+		xp -= GameConfig.get_xp_for_next_level(level)
+		level += 1
+		tech_points += 1
+		levels_gained += 1
+	push_player_state()
+	var has_mp: bool = is_inside_tree() and multiplayer != null and multiplayer.has_multiplayer_peer()
+	if levels_gained > 0 and has_mp:
+		notify_toast.rpc_id(peer_id, "LEVEL UP! Lv.%d (+%d TP)" % [level, levels_gained])
+		play_local_ui_sfx.rpc_id(peer_id, "node_claim")
+	elif not has_mp and world_ref != null and world_ref.hud != null and is_local_player():
+		world_ref.hud.refresh_player(self)
+	return levels_gained
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_craft_item(item_id: String) -> void:
 	if not multiplayer.is_server() or not _sender_matches_owner() or is_dead:
@@ -649,8 +676,8 @@ func request_craft_item(item_id: String) -> void:
 	if cat == "ammo":
 		TechTree.deduct_cost(inventory, cost)
 		inventory["arrows"] = int(inventory.get("arrows", 0)) + int(recipe.get("grant_arrows", 6))
-		push_player_state()
-		notify_toast.rpc_id(peer_id, "Crafted: %s" % recipe["name"])
+		notify_toast.rpc_id(peer_id, "Crafted: %s (+%d XP)" % [recipe["name"], int(GameConfig.XP_REWARDS["craft_ammo"])])
+		grant_xp(int(GameConfig.XP_REWARDS["craft_ammo"]), "craft_ammo")
 		play_local_ui_sfx.rpc_id(peer_id, "ui_click")
 		return
 
@@ -663,18 +690,18 @@ func request_craft_item(item_id: String) -> void:
 	if item_id == "light_bow":
 		inventory["arrows"] = int(inventory.get("arrows", 0)) + 8
 
-	var toast_msg: String = "Crafted: %s — press [Tab] to equip!" % str(recipe["name"])
+	var toast_msg: String = "Crafted: %s (+%d XP) — press [Tab] to equip!" % [str(recipe["name"]), int(GameConfig.XP_REWARDS["craft_item"])]
 	if auto_equip_weapon:
 		equipment["weapon"] = item_id
 		if is_local_player():
 			active_slot = _slot_for_weapon_id(item_id)
-		toast_msg = "Crafted & Equipped: %s" % str(recipe["name"])
+		toast_msg = "Crafted & Equipped: %s (+%d XP)" % [str(recipe["name"]), int(GameConfig.XP_REWARDS["craft_item"])]
 	else:
 		bag_items.append(item_id)
 
 	_recompute_derived_gear_from_state()
-	push_player_state()
 	notify_toast.rpc_id(peer_id, toast_msg)
+	grant_xp(int(GameConfig.XP_REWARDS["craft_item"]), "craft_item")
 	play_local_ui_sfx.rpc_id(peer_id, "ui_click")
 
 
@@ -751,7 +778,7 @@ func request_smelt_bronze() -> void:
 
 
 func push_player_state() -> void:
-	if not multiplayer.has_multiplayer_peer():
+	if not is_inside_tree() or multiplayer == null or not multiplayer.has_multiplayer_peer():
 		return
 	sync_player_state.rpc_id(
 		peer_id,
@@ -766,7 +793,9 @@ func push_player_state() -> void:
 		spear_tier_id,
 		has_bow,
 		bag_items.duplicate(),
-		equipment.duplicate(true)
+		equipment.duplicate(true),
+		level,
+		xp
 	)
 
 
@@ -783,12 +812,16 @@ func sync_player_state(
 	p_spear: String,
 	p_bow: bool,
 	p_bag: Array,
-	p_equip: Dictionary
+	p_equip: Dictionary,
+	p_level: int = 1,
+	p_xp: int = 0
 ) -> void:
 	hp = p_hp
 	is_dead = p_dead
 	inventory = p_inv.duplicate(true)
 	tech_points = p_tp
+	level = p_level
+	xp = p_xp
 	var next_techs: Array[String] = []
 	for t in p_techs:
 		next_techs.append(str(t))
