@@ -8,15 +8,29 @@ var _world: World = null
 var _score_red_lbl: Label
 var _score_blue_lbl: Label
 var _timer_lbl: Label
+var _clock_icon: TextureRect
+var _clock_lbl: Label
 var _node_pills: Dictionary = {}
 
+var _font_display: Font = null
+var _font_body: Font = null
+var _font_body_bold: Font = null
+var _slot_style_normal: StyleBox = null
+var _slot_style_active: StyleBox = null
+var _icon_sun: Texture2D = null
+var _icon_moon: Texture2D = null
+
 var _hp_bar: ProgressBar
+var _hp_val_lbl: Label
 var _stam_bar: ProgressBar
 var _xp_bar: ProgressBar
+var _xp_lbl: Label
 var _lvl_lbl: Label
 var _armor_lbl: Label
 var _tp_lbl: Label
 var _inv_lbl: Label
+var _hud_res_counts: Dictionary = {}
+var _hotbar_slots: Array[Dictionary] = []
 var _hotbar_lbl: Label
 var _prompt_lbl: Label
 var _toast_lbl: Label
@@ -171,28 +185,129 @@ func _toggle_modal(target: PanelContainer) -> void:
 	GameConfig.set_mouse_mode_safe(Input.MOUSE_MODE_VISIBLE if target.visible else Input.MOUSE_MODE_CAPTURED)
 
 
+func _make_nine_patch_style(tex_path: String, margin_h: int, margin_v: int, pad_h: int, pad_v: int) -> StyleBox:
+	if ResourceLoader.exists(tex_path):
+		var tex := load(tex_path) as Texture2D
+		if tex != null:
+			var sb := StyleBoxTexture.new()
+			sb.texture = tex
+			sb.texture_margin_left = margin_h
+			sb.texture_margin_right = margin_h
+			sb.texture_margin_top = margin_v
+			sb.texture_margin_bottom = margin_v
+			sb.content_margin_left = pad_h
+			sb.content_margin_right = pad_h
+			sb.content_margin_top = pad_v
+			sb.content_margin_bottom = pad_v
+			return sb
+	var fb := StyleBoxFlat.new()
+	fb.bg_color = Color(0.14, 0.10, 0.08, 0.94)
+	fb.border_color = Color(0.68, 0.50, 0.25, 1.0)
+	fb.set_border_width_all(2)
+	fb.set_corner_radius_all(6)
+	fb.content_margin_left = pad_h
+	fb.content_margin_right = pad_h
+	fb.content_margin_top = pad_v
+	fb.content_margin_bottom = pad_v
+	return fb
+
+
+func _make_bar_style(tex_path: String, fallback_col: Color, margin_h: int = 8, margin_v: int = 6) -> StyleBox:
+	if ResourceLoader.exists(tex_path):
+		var tex := load(tex_path) as Texture2D
+		if tex != null:
+			var sb := StyleBoxTexture.new()
+			sb.texture = tex
+			sb.texture_margin_left = margin_h
+			sb.texture_margin_right = margin_h
+			sb.texture_margin_top = margin_v
+			sb.texture_margin_bottom = margin_v
+			return sb
+	var fb := StyleBoxFlat.new()
+	fb.bg_color = fallback_col
+	fb.set_corner_radius_all(4)
+	return fb
+
+
+func _style_text_outline(lbl: Label, outline_sz: int = 4, shadow_off: int = 2) -> void:
+	lbl.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.04, 0.96))
+	lbl.add_theme_constant_override("outline_size", outline_sz)
+	lbl.add_theme_color_override("font_shadow_color", Color(0.04, 0.03, 0.02, 0.72))
+	lbl.add_theme_constant_override("shadow_offset_x", 0 if shadow_off == 0 else 1)
+	lbl.add_theme_constant_override("shadow_offset_y", shadow_off)
+
+
+func _build_hud_theme() -> void:
+	if ResourceLoader.exists("res://assets/fonts/Cinzel-Variable.ttf"):
+		var cinzel := load("res://assets/fonts/Cinzel-Variable.ttf") as Font
+		if cinzel != null:
+			var fv := FontVariation.new()
+			fv.base_font = cinzel
+			fv.variation_opentype = {"wght": 700}
+			_font_display = fv
+	if ResourceLoader.exists("res://assets/fonts/AlegreyaSans-Regular.ttf"):
+		_font_body = load("res://assets/fonts/AlegreyaSans-Regular.ttf") as Font
+	if ResourceLoader.exists("res://assets/fonts/AlegreyaSans-Bold.ttf"):
+		_font_body_bold = load("res://assets/fonts/AlegreyaSans-Bold.ttf") as Font
+
+	_slot_style_normal = _make_nine_patch_style("res://assets/ui/hud_slot_frame.png", 14, 14, 4, 4)
+	_slot_style_active = _make_nine_patch_style("res://assets/ui/hud_slot_active.png", 14, 14, 4, 4)
+	if ResourceLoader.exists("res://assets/icons/icon_sun.png"):
+		_icon_sun = load("res://assets/icons/icon_sun.png") as Texture2D
+	if ResourceLoader.exists("res://assets/icons/icon_moon.png"):
+		_icon_moon = load("res://assets/icons/icon_moon.png") as Texture2D
+
+	var t := Theme.new()
+	if _font_body != null:
+		t.default_font = _font_body
+		t.default_font_size = 14
+	var btn_norm := StyleBoxFlat.new()
+	btn_norm.bg_color = Color(0.20, 0.14, 0.10, 0.96)
+	btn_norm.border_color = Color(0.68, 0.50, 0.25, 0.95)
+	btn_norm.set_border_width_all(1)
+	btn_norm.set_corner_radius_all(4)
+	btn_norm.content_margin_left = 10
+	btn_norm.content_margin_right = 10
+	btn_norm.content_margin_top = 5
+	btn_norm.content_margin_bottom = 5
+	var btn_hov := btn_norm.duplicate() as StyleBoxFlat
+	btn_hov.bg_color = Color(0.30, 0.21, 0.13, 0.98)
+	btn_hov.border_color = Color(0.90, 0.70, 0.34, 1.0)
+	var btn_dis := btn_norm.duplicate() as StyleBoxFlat
+	btn_dis.bg_color = Color(0.13, 0.11, 0.09, 0.75)
+	btn_dis.border_color = Color(0.34, 0.28, 0.22, 0.60)
+	t.set_stylebox("normal", "Button", btn_norm)
+	t.set_stylebox("hover", "Button", btn_hov)
+	t.set_stylebox("pressed", "Button", btn_hov)
+	t.set_stylebox("disabled", "Button", btn_dis)
+	t.set_color("font_color", "Button", Color(0.96, 0.91, 0.78))
+	t.set_color("font_hover_color", "Button", Color(1.0, 0.96, 0.84))
+	t.set_color("font_disabled_color", "Button", Color(0.55, 0.51, 0.45))
+	if _font_body_bold != null:
+		t.set_font("font", "Button", _font_body_bold)
+	theme = t
+
+
 func _build_hud() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_hud_theme()
 
-	# Center Crosshair
-	var cross := ColorRect.new()
-	cross.color = Color(1, 1, 1, 0.85)
-	cross.size = Vector2(6, 6)
+	# Center Reticle (antique-gold hollow diamond)
+	var cross := TextureRect.new()
+	if ResourceLoader.exists("res://assets/ui/hud_crosshair.png"):
+		cross.texture = load("res://assets/ui/hud_crosshair.png") as Texture2D
+	cross.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cross.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cross.custom_minimum_size = Vector2(22, 22)
+	cross.size = Vector2(22, 22)
 	cross.set_anchors_preset(Control.PRESET_CENTER)
-	cross.position -= Vector2(3, 3)
+	cross.offset_left = -11
+	cross.offset_right = 11
+	cross.offset_top = -11
+	cross.offset_bottom = 11
 	cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cross)
-
-	# Top Match Bar
-	var top_bar := PanelContainer.new()
-	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	top_bar.offset_left = 180
-	top_bar.offset_right = -180
-	top_bar.offset_top = 10
-	top_bar.offset_bottom = 62
-	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(top_bar)
 
 	# Top-Left Compact Performance Overlay (toggle with F3)
 	_perf_panel = PanelContainer.new()
@@ -201,8 +316,8 @@ func _build_hud() -> void:
 	_perf_panel.offset_top = 10
 	_perf_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var perf_sb := StyleBoxFlat.new()
-	perf_sb.bg_color = Color(0.06, 0.07, 0.09, 0.78)
-	perf_sb.border_color = Color(0.32, 0.36, 0.42, 0.75)
+	perf_sb.bg_color = Color(0.11, 0.08, 0.06, 0.78)
+	perf_sb.border_color = Color(0.52, 0.40, 0.24, 0.78)
 	perf_sb.set_border_width_all(1)
 	perf_sb.set_corner_radius_all(4)
 	perf_sb.set_content_margin_all(6)
@@ -210,48 +325,110 @@ func _build_hud() -> void:
 	add_child(_perf_panel)
 
 	_perf_lbl = Label.new()
-	_perf_lbl.add_theme_font_size_override("font_size", 12)
+	_perf_lbl.add_theme_font_size_override("font_size", 11)
+	if _font_body != null:
+		_perf_lbl.add_theme_font_override("font", _font_body)
 	_perf_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_perf_panel.add_child(_perf_lbl)
 	_refresh_perf_overlay()
 
+	# Top-Center Carved-Oak & Hammered-Bronze Match Banner
+	var top_bar := PanelContainer.new()
+	top_bar.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	top_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	top_bar.offset_top = 8
+	top_bar.offset_left = -310
+	top_bar.offset_right = 310
+	top_bar.custom_minimum_size = Vector2(610, 50)
+	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_bar.add_theme_stylebox_override("panel", _make_nine_patch_style("res://assets/ui/hud_banner_top.png", 18, 16, 22, 8))
+	add_child(top_bar)
+
 	var top_hb := HBoxContainer.new()
 	top_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	top_hb.add_theme_constant_override("separation", 16)
+	top_hb.add_theme_constant_override("separation", 14)
+	top_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(top_hb)
 
 	_score_red_lbl = Label.new()
-	_score_red_lbl.text = "CRIMSON: 0 / 300"
-	_score_red_lbl.add_theme_font_size_override("font_size", 18)
-	_score_red_lbl.add_theme_color_override("font_color", Color(0.95, 0.4, 0.38))
+	_score_red_lbl.text = "CRIMSON  0 / 300"
+	_score_red_lbl.add_theme_font_size_override("font_size", 17)
+	if _font_display != null:
+		_score_red_lbl.add_theme_font_override("font", _font_display)
+	_score_red_lbl.add_theme_color_override("font_color", Color(0.99, 0.46, 0.40))
+	_style_text_outline(_score_red_lbl, 4, 2)
 	top_hb.add_child(_score_red_lbl)
 
 	var pills_row := HBoxContainer.new()
-	pills_row.add_theme_constant_override("separation", 6)
+	pills_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	pills_row.add_theme_constant_override("separation", 4)
+	pills_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_hb.add_child(pills_row)
+	var gem_tex: Texture2D = load("res://assets/ui/hud_node_gem.png") as Texture2D if ResourceLoader.exists("res://assets/ui/hud_node_gem.png") else null
 	for def in GameConfig.NODE_DEFINITIONS:
-		var pill := ColorRect.new()
-		pill.custom_minimum_size = Vector2(22, 22)
-		pill.color = GameConfig.get_team_color(GameConfig.TEAM_NONE)
-		pills_row.add_child(pill)
-		_node_pills[def["id"]] = pill
+		var gem := TextureRect.new()
+		gem.texture = gem_tex
+		gem.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		gem.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		gem.custom_minimum_size = Vector2(22, 22)
+		gem.self_modulate = GameConfig.get_team_color(GameConfig.TEAM_NONE)
+		gem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pills_row.add_child(gem)
+		_node_pills[def["id"]] = gem
+
+	# Center Timer + Time-of-Day Sun/Moon Clock Cluster
+	var time_hb := HBoxContainer.new()
+	time_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	time_hb.add_theme_constant_override("separation", 6)
+	time_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top_hb.add_child(time_hb)
 
 	_timer_lbl = Label.new()
 	_timer_lbl.text = "60:00"
-	_timer_lbl.add_theme_font_size_override("font_size", 20)
-	top_hb.add_child(_timer_lbl)
+	_timer_lbl.add_theme_font_size_override("font_size", 19)
+	if _font_display != null:
+		_timer_lbl.add_theme_font_override("font", _font_display)
+	_timer_lbl.add_theme_color_override("font_color", Color(0.98, 0.92, 0.76))
+	_style_text_outline(_timer_lbl, 4, 2)
+	time_hb.add_child(_timer_lbl)
+
+	var t_div := Label.new()
+	t_div.text = "·"
+	t_div.add_theme_color_override("font_color", Color(0.76, 0.62, 0.36))
+	_style_text_outline(t_div, 2, 1)
+	time_hb.add_child(t_div)
+
+	_clock_icon = TextureRect.new()
+	_clock_icon.texture = _icon_sun
+	_clock_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_clock_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_clock_icon.custom_minimum_size = Vector2(18, 18)
+	_clock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	time_hb.add_child(_clock_icon)
+
+	_clock_lbl = Label.new()
+	_clock_lbl.text = "12:00 PM"
+	_clock_lbl.add_theme_font_size_override("font_size", 13)
+	if _font_body_bold != null:
+		_clock_lbl.add_theme_font_override("font", _font_body_bold)
+	_clock_lbl.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
+	_style_text_outline(_clock_lbl, 3, 1)
+	time_hb.add_child(_clock_lbl)
 
 	_score_blue_lbl = Label.new()
-	_score_blue_lbl.text = "COBALT: 0 / 300"
-	_score_blue_lbl.add_theme_font_size_override("font_size", 18)
-	_score_blue_lbl.add_theme_color_override("font_color", Color(0.4, 0.72, 0.98))
+	_score_blue_lbl.text = "COBALT  0 / 300"
+	_score_blue_lbl.add_theme_font_size_override("font_size", 17)
+	if _font_display != null:
+		_score_blue_lbl.add_theme_font_override("font", _font_display)
+	_score_blue_lbl.add_theme_color_override("font_color", Color(0.42, 0.72, 0.98))
+	_style_text_outline(_score_blue_lbl, 4, 2)
 	top_hb.add_child(_score_blue_lbl)
 
-	# Top-Right Event Feed
-	var feed_box := PanelContainer.new()
+	# Top-Right Floating Outlined Event Feed (no semi-transparent box)
+	var feed_box := VBoxContainer.new()
 	feed_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	feed_box.offset_left = -330
-	feed_box.offset_right = -14
+	feed_box.offset_left = -360
+	feed_box.offset_right = -18
 	feed_box.offset_top = 74
 	feed_box.offset_bottom = 200
 	feed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -259,112 +436,304 @@ func _build_hud() -> void:
 
 	_feed_lbl = Label.new()
 	_feed_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_feed_lbl.add_theme_font_size_override("font_size", 13)
+	_feed_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_feed_lbl.add_theme_font_size_override("font_size", 14)
+	if _font_body_bold != null:
+		_feed_lbl.add_theme_font_override("font", _font_body_bold)
+	_feed_lbl.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
+	_style_text_outline(_feed_lbl, 4, 2)
 	_feed_lbl.text = "Match started! Claim nodes with [E]."
 	feed_box.add_child(_feed_lbl)
 
-	# Bottom-Left Player Stats + Inventory
-	var stats_box := PanelContainer.new()
-	stats_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	stats_box.offset_left = 14
-	stats_box.offset_right = 370
-	stats_box.offset_top = -202
-	stats_box.offset_bottom = -14
-	stats_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(stats_box)
+	# Bottom-Left Stylized Vitals + Level Medallion + Iconized Resource Strip (no grey box)
+	var stats_root := VBoxContainer.new()
+	stats_root.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	stats_root.offset_left = 18
+	stats_root.offset_right = 338
+	stats_root.offset_top = -124
+	stats_root.offset_bottom = -14
+	stats_root.alignment = BoxContainer.ALIGNMENT_END
+	stats_root.add_theme_constant_override("separation", 5)
+	stats_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(stats_root)
 
-	var svb := VBoxContainer.new()
-	svb.add_theme_constant_override("separation", 4)
-	stats_box.add_child(svb)
+	var vitals_hb := HBoxContainer.new()
+	vitals_hb.add_theme_constant_override("separation", 8)
+	vitals_hb.alignment = BoxContainer.ALIGNMENT_BEGIN
+	vitals_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_root.add_child(vitals_hb)
+
+	# Level Medallion Badge
+	var lvl_badge := PanelContainer.new()
+	lvl_badge.custom_minimum_size = Vector2(52, 52)
+	lvl_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lvl_badge.add_theme_stylebox_override("panel", _slot_style_active)
+	vitals_hb.add_child(lvl_badge)
+
+	_lvl_lbl = Label.new()
+	_lvl_lbl.text = "Lv.1"
+	_lvl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lvl_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_lvl_lbl.add_theme_font_size_override("font_size", 15)
+	if _font_display != null:
+		_lvl_lbl.add_theme_font_override("font", _font_display)
+	_lvl_lbl.add_theme_color_override("font_color", Color(0.98, 0.85, 0.45))
+	_style_text_outline(_lvl_lbl, 3, 1)
+	lvl_badge.add_child(_lvl_lbl)
+
+	# Carved Painted Bars Stack (Crimson HP, Emerald Stamina, Gold XP)
+	var bars_vb := VBoxContainer.new()
+	bars_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	bars_vb.add_theme_constant_override("separation", 4)
+	bars_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vitals_hb.add_child(bars_vb)
+
+	var trough_sb := _make_bar_style("res://assets/ui/hud_bar_trough.png", Color(0.11, 0.09, 0.08, 0.94), 8, 5)
+	var hp_fill_sb := _make_bar_style("res://assets/ui/hud_bar_hp_fill.png", Color(0.76, 0.16, 0.15, 0.98), 6, 4)
+	var stam_fill_sb := _make_bar_style("res://assets/ui/hud_bar_stam_fill.png", Color(0.24, 0.62, 0.28, 0.98), 6, 4)
+	var xp_fill_sb := _make_bar_style("res://assets/ui/hud_bar_xp_fill.png", Color(0.88, 0.66, 0.20, 0.98), 6, 3)
 
 	_hp_bar = ProgressBar.new()
 	_hp_bar.max_value = 100
 	_hp_bar.value = 100
-	_hp_bar.custom_minimum_size = Vector2(0, 20)
-	svb.add_child(_hp_bar)
+	_hp_bar.show_percentage = false
+	_hp_bar.custom_minimum_size = Vector2(0, 21)
+	_hp_bar.add_theme_stylebox_override("background", trough_sb)
+	_hp_bar.add_theme_stylebox_override("fill", hp_fill_sb)
+	_hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bars_vb.add_child(_hp_bar)
+
+	_hp_val_lbl = Label.new()
+	_hp_val_lbl.text = "100 / 100"
+	_hp_val_lbl.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hp_val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hp_val_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hp_val_lbl.add_theme_font_size_override("font_size", 12)
+	if _font_body_bold != null:
+		_hp_val_lbl.add_theme_font_override("font", _font_body_bold)
+	_hp_val_lbl.add_theme_color_override("font_color", Color(0.99, 0.96, 0.92))
+	_style_text_outline(_hp_val_lbl, 3, 1)
+	_hp_val_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hp_bar.add_child(_hp_val_lbl)
 
 	_stam_bar = ProgressBar.new()
 	_stam_bar.max_value = 100
 	_stam_bar.value = 100
-	_stam_bar.custom_minimum_size = Vector2(0, 14)
-	svb.add_child(_stam_bar)
+	_stam_bar.show_percentage = false
+	_stam_bar.custom_minimum_size = Vector2(0, 12)
+	_stam_bar.add_theme_stylebox_override("background", trough_sb)
+	_stam_bar.add_theme_stylebox_override("fill", stam_fill_sb)
+	_stam_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bars_vb.add_child(_stam_bar)
 
 	_xp_bar = ProgressBar.new()
 	_xp_bar.max_value = GameConfig.get_xp_for_next_level(1)
 	_xp_bar.value = 0
 	_xp_bar.show_percentage = false
-	_xp_bar.custom_minimum_size = Vector2(0, 12)
-	var xp_bg := StyleBoxFlat.new()
-	xp_bg.bg_color = Color(0.11, 0.12, 0.16, 0.95)
-	xp_bg.set_corner_radius_all(3)
-	var xp_fill := StyleBoxFlat.new()
-	xp_fill.bg_color = Color(0.92, 0.72, 0.24, 0.96)
-	xp_fill.set_corner_radius_all(3)
-	_xp_bar.add_theme_stylebox_override("background", xp_bg)
-	_xp_bar.add_theme_stylebox_override("fill", xp_fill)
-	svb.add_child(_xp_bar)
+	_xp_bar.custom_minimum_size = Vector2(0, 8)
+	_xp_bar.add_theme_stylebox_override("background", trough_sb)
+	_xp_bar.add_theme_stylebox_override("fill", xp_fill_sb)
+	_xp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bars_vb.add_child(_xp_bar)
 
+	# Meta Stats Row (XP | Shield Armor % | TP)
 	var meta_row := HBoxContainer.new()
 	meta_row.add_theme_constant_override("separation", 10)
-	svb.add_child(meta_row)
-	_lvl_lbl = Label.new()
-	_lvl_lbl.text = "Lv.1 | XP: 0/100"
-	_lvl_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.42))
-	_lvl_lbl.add_theme_font_size_override("font_size", 13)
-	meta_row.add_child(_lvl_lbl)
+	meta_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_root.add_child(meta_row)
+
+	_xp_lbl = Label.new()
+	_xp_lbl.text = "XP 0/100"
+	_xp_lbl.add_theme_font_size_override("font_size", 13)
+	if _font_body_bold != null:
+		_xp_lbl.add_theme_font_override("font", _font_body_bold)
+	_xp_lbl.add_theme_color_override("font_color", Color(0.96, 0.86, 0.56))
+	_style_text_outline(_xp_lbl, 3, 1)
+	meta_row.add_child(_xp_lbl)
+
+	var armor_hb := HBoxContainer.new()
+	armor_hb.add_theme_constant_override("separation", 4)
+	armor_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	armor_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	armor_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	meta_row.add_child(armor_hb)
+	if ResourceLoader.exists("res://assets/icons/icon_shield_stat.png"):
+		var sh_ico := TextureRect.new()
+		sh_ico.texture = load("res://assets/icons/icon_shield_stat.png") as Texture2D
+		sh_ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		sh_ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		sh_ico.custom_minimum_size = Vector2(16, 16)
+		sh_ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		armor_hb.add_child(sh_ico)
 	_armor_lbl = Label.new()
-	_armor_lbl.text = "Armor: 0%"
-	_armor_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_armor_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	meta_row.add_child(_armor_lbl)
+	_armor_lbl.text = "0%"
+	_armor_lbl.add_theme_font_size_override("font_size", 13)
+	if _font_body_bold != null:
+		_armor_lbl.add_theme_font_override("font", _font_body_bold)
+	_armor_lbl.add_theme_color_override("font_color", Color(0.90, 0.92, 0.95))
+	_style_text_outline(_armor_lbl, 3, 1)
+	armor_hb.add_child(_armor_lbl)
+
 	_tp_lbl = Label.new()
 	_tp_lbl.text = "TP: 2"
-	_tp_lbl.add_theme_color_override("font_color", Color(0.95, 0.82, 0.35))
+	_tp_lbl.add_theme_font_size_override("font_size", 14)
+	if _font_display != null:
+		_tp_lbl.add_theme_font_override("font", _font_display)
+	_tp_lbl.add_theme_color_override("font_color", Color(0.98, 0.82, 0.36))
+	_style_text_outline(_tp_lbl, 3, 1)
 	meta_row.add_child(_tp_lbl)
 
-	_inv_lbl = Label.new()
-	_inv_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_inv_lbl.add_theme_font_size_override("font_size", 13)
-	_inv_lbl.text = "Wood: 0 | Stone: 0 | Hide: 0 | Copper: 0 | Tin: 0 | Bronze: 0 | Arrows: 0"
-	svb.add_child(_inv_lbl)
+	# Iconized 7-Resource Strip (floating outlined icon + count pairs)
+	var res_strip := HBoxContainer.new()
+	res_strip.add_theme_constant_override("separation", 9)
+	res_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats_root.add_child(res_strip)
+	_hud_res_counts.clear()
+	for rk: String in ["wood", "stone", "hide", "copper", "tin", "bronze", "arrows"]:
+		var r_pair := HBoxContainer.new()
+		r_pair.add_theme_constant_override("separation", 3)
+		r_pair.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		res_strip.add_child(r_pair)
+		var ico_path := "res://assets/icons/%s.png" % rk
+		if ResourceLoader.exists(ico_path):
+			var ico := TextureRect.new()
+			ico.texture = load(ico_path) as Texture2D
+			ico.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ico.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ico.custom_minimum_size = Vector2(20, 20)
+			ico.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			r_pair.add_child(ico)
+		var cnt_lbl := Label.new()
+		cnt_lbl.text = "0"
+		cnt_lbl.add_theme_font_size_override("font_size", 14)
+		if _font_body_bold != null:
+			cnt_lbl.add_theme_font_override("font", _font_body_bold)
+		cnt_lbl.add_theme_color_override("font_color", Color(0.97, 0.94, 0.86))
+		_style_text_outline(cnt_lbl, 3, 1)
+		r_pair.add_child(cnt_lbl)
+		_hud_res_counts[rk] = cnt_lbl
 
-	# Bottom-Center Prompt + Hotbar
+	# Keep hidden synced summary label for backwards safety
+	_inv_lbl = Label.new()
+	_inv_lbl.visible = false
+	stats_root.add_child(_inv_lbl)
+
+	# Bottom-Center Floating Context Prompt (cleanly above hotbar)
 	_prompt_lbl = Label.new()
 	_prompt_lbl.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt_lbl.offset_left = -280
-	_prompt_lbl.offset_right = 280
-	_prompt_lbl.offset_top = -125
-	_prompt_lbl.offset_bottom = -95
+	_prompt_lbl.offset_left = -360
+	_prompt_lbl.offset_right = 360
+	_prompt_lbl.offset_top = -112
+	_prompt_lbl.offset_bottom = -84
 	_prompt_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_prompt_lbl.add_theme_font_size_override("font_size", 16)
-	_prompt_lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.55))
+	_prompt_lbl.add_theme_font_size_override("font_size", 15)
+	if _font_body_bold != null:
+		_prompt_lbl.add_theme_font_override("font", _font_body_bold)
+	_prompt_lbl.add_theme_color_override("font_color", Color(0.99, 0.90, 0.60))
+	_style_text_outline(_prompt_lbl, 5, 2)
 	add_child(_prompt_lbl)
 
-	var hotbar_box := PanelContainer.new()
-	hotbar_box.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	hotbar_box.offset_left = -390
-	hotbar_box.offset_right = 390
-	hotbar_box.offset_top = -76
-	hotbar_box.offset_bottom = -14
-	hotbar_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(hotbar_box)
+	# Bottom-Center 6-Slot Visual Icon Hotbar (replaces debug text box)
+	var hotbar_row := HBoxContainer.new()
+	hotbar_row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	hotbar_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	hotbar_row.offset_left = -206
+	hotbar_row.offset_right = 206
+	hotbar_row.offset_top = -76
+	hotbar_row.offset_bottom = -14
+	hotbar_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	hotbar_row.add_theme_constant_override("separation", 8)
+	hotbar_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hotbar_row)
+
+	_hotbar_slots.clear()
+	for si in range(6):
+		var slot_p := PanelContainer.new()
+		slot_p.custom_minimum_size = Vector2(62, 62)
+		slot_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_p.add_theme_stylebox_override("panel", _slot_style_normal)
+		hotbar_row.add_child(slot_p)
+
+		var inner := Control.new()
+		inner.set_anchors_preset(Control.PRESET_FULL_RECT)
+		inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		slot_p.add_child(inner)
+
+		var icon_tr := TextureRect.new()
+		icon_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon_tr.set_anchors_preset(Control.PRESET_CENTER)
+		icon_tr.offset_left = -19
+		icon_tr.offset_right = 19
+		icon_tr.offset_top = -22
+		icon_tr.offset_bottom = 16
+		icon_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(icon_tr)
+
+		var key_lbl := Label.new()
+		key_lbl.text = str(si + 1)
+		key_lbl.position = Vector2(4, 1)
+		key_lbl.add_theme_font_size_override("font_size", 11)
+		if _font_display != null:
+			key_lbl.add_theme_font_override("font", _font_display)
+		key_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.48))
+		_style_text_outline(key_lbl, 3, 1)
+		key_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(key_lbl)
+
+		var tag_lbl := Label.new()
+		tag_lbl.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tag_lbl.offset_top = -15
+		tag_lbl.offset_bottom = 2
+		tag_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag_lbl.add_theme_font_size_override("font_size", 10)
+		if _font_body_bold != null:
+			tag_lbl.add_theme_font_override("font", _font_body_bold)
+		tag_lbl.add_theme_color_override("font_color", Color(0.94, 0.90, 0.78))
+		_style_text_outline(tag_lbl, 3, 1)
+		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(tag_lbl)
+
+		var badge_lbl := Label.new()
+		badge_lbl.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		badge_lbl.offset_left = -28
+		badge_lbl.offset_right = -4
+		badge_lbl.offset_top = 1
+		badge_lbl.offset_bottom = 16
+		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		badge_lbl.add_theme_font_size_override("font_size", 10)
+		if _font_body_bold != null:
+			badge_lbl.add_theme_font_override("font", _font_body_bold)
+		badge_lbl.add_theme_color_override("font_color", Color(0.98, 0.88, 0.54))
+		_style_text_outline(badge_lbl, 3, 1)
+		badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		inner.add_child(badge_lbl)
+
+		_hotbar_slots.append({
+			"panel": slot_p,
+			"icon": icon_tr,
+			"tag": tag_lbl,
+			"badge": badge_lbl,
+		})
 
 	_hotbar_lbl = Label.new()
-	_hotbar_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hotbar_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hotbar_lbl.add_theme_font_size_override("font_size", 14)
-	hotbar_box.add_child(_hotbar_lbl)
+	_hotbar_lbl.visible = false
+	add_child(_hotbar_lbl)
 
 	# Center-Top Toast
 	_toast_lbl = Label.new()
 	_toast_lbl.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_toast_lbl.offset_left = -260
-	_toast_lbl.offset_right = 260
-	_toast_lbl.offset_top = 80
-	_toast_lbl.offset_bottom = 112
+	_toast_lbl.offset_left = -320
+	_toast_lbl.offset_right = 320
+	_toast_lbl.offset_top = 74
+	_toast_lbl.offset_bottom = 108
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast_lbl.add_theme_font_size_override("font_size", 17)
-	_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	_toast_lbl.add_theme_font_size_override("font_size", 18)
+	if _font_display != null:
+		_toast_lbl.add_theme_font_override("font", _font_display)
+	_toast_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.48))
+	_style_text_outline(_toast_lbl, 5, 2)
 	add_child(_toast_lbl)
 
 	# --- TALENT TREE MODAL (T) ---
@@ -884,13 +1253,7 @@ func _make_modal(title_txt: String, modal_size: Vector2) -> PanelContainer:
 	p.offset_right = modal_size.x * 0.5
 	p.offset_top = -modal_size.y * 0.5
 	p.offset_bottom = modal_size.y * 0.5
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.10, 0.11, 0.14, 0.95)
-	sb.border_color = Color(0.75, 0.58, 0.28, 1.0)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(16)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", _make_nine_patch_style("res://assets/ui/hud_plate_panel.png", 18, 18, 20, 18))
 	add_child(p)
 
 	var vb := VBoxContainer.new()
@@ -902,8 +1265,11 @@ func _make_modal(title_txt: String, modal_size: Vector2) -> PanelContainer:
 	var lbl := Label.new()
 	lbl.text = title_txt
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lbl.add_theme_font_size_override("font_size", 19)
-	lbl.add_theme_color_override("font_color", Color(0.92, 0.76, 0.42))
+	lbl.add_theme_font_size_override("font_size", 20)
+	if _font_display != null:
+		lbl.add_theme_font_override("font", _font_display)
+	lbl.add_theme_color_override("font_color", Color(0.95, 0.80, 0.45))
+	_style_text_outline(lbl, 3, 1)
 	hdr.add_child(lbl)
 	var close_btn := Button.new()
 	close_btn.text = "Close [Esc]"
@@ -1025,7 +1391,8 @@ func _refresh_map_panel() -> void:
 	var b_pts: int = int(_world.scores.get(GameConfig.TEAM_BLUE, 0))
 	var secs: int = int(ceil(maxf(0.0, _world.time_remaining)))
 	if _map_score_lbl:
-		_map_score_lbl.text = "CRIMSON: %d/%d  |  COBALT: %d/%d  |  %02d:%02d" % [r_pts, cap, b_pts, cap, secs / 60, secs % 60]
+		var tod_str: String = _world.get_time_of_day_label()
+		_map_score_lbl.text = "CRIMSON: %d/%d  |  COBALT: %d/%d  |  %02d:%02d  |  %s" % [r_pts, cap, b_pts, cap, secs / 60, secs % 60, tod_str]
 
 	var local_team: int = _world.local_player.team if _world.local_player else GameConfig.TEAM_NONE
 	for nid in _world.territory_nodes:
@@ -1051,29 +1418,53 @@ func _refresh_map_panel() -> void:
 
 func refresh_match_bar(scores: Dictionary, time_left: float, t_nodes: Dictionary) -> void:
 	var cap: int = _world.point_cap if _world else GameConfig.DEFAULT_POINT_CAP
-	_score_red_lbl.text = "CRIMSON: %d / %d" % [int(scores.get(GameConfig.TEAM_RED, 0)), cap]
-	_score_blue_lbl.text = "COBALT: %d / %d" % [int(scores.get(GameConfig.TEAM_BLUE, 0)), cap]
+	_score_red_lbl.text = "CRIMSON  %d / %d" % [int(scores.get(GameConfig.TEAM_RED, 0)), cap]
+	_score_blue_lbl.text = "COBALT  %d / %d" % [int(scores.get(GameConfig.TEAM_BLUE, 0)), cap]
 	var secs := int(ceil(maxf(0.0, time_left)))
 	_timer_lbl.text = "%02d:%02d" % [secs / 60, secs % 60]
+	if _clock_lbl != null and _world != null:
+		_clock_lbl.text = _world.get_time_of_day_label()
+		var h: float = _world.time_of_day_hours
+		if _world.is_night_time():
+			_clock_lbl.add_theme_color_override("font_color", Color(0.68, 0.80, 0.98))
+			if _clock_icon != null and _icon_moon != null:
+				_clock_icon.texture = _icon_moon
+		elif (h >= 5.0 and h <= 7.5) or (h >= 16.5 and h <= 19.0):
+			_clock_lbl.add_theme_color_override("font_color", Color(0.98, 0.78, 0.46))
+			if _clock_icon != null and _icon_sun != null:
+				_clock_icon.texture = _icon_sun
+		else:
+			_clock_lbl.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
+			if _clock_icon != null and _icon_sun != null:
+				_clock_icon.texture = _icon_sun
 	for nid in t_nodes:
 		if _node_pills.has(nid):
-			_node_pills[nid].color = GameConfig.get_team_color(t_nodes[nid].owner_team)
+			var gem = _node_pills[nid]
+			if gem is CanvasItem:
+				gem.self_modulate = GameConfig.get_team_color(t_nodes[nid].owner_team)
 	if _map_panel != null:
 		_refresh_map_panel()
 
 
 func refresh_player(p: Player) -> void:
 	_hp_bar.value = p.hp
+	if _hp_val_lbl != null:
+		_hp_val_lbl.text = "%d / %d" % [p.hp, p.max_hp]
 	var req_xp: int = GameConfig.get_xp_for_next_level(p.level)
 	if _xp_bar:
 		_xp_bar.max_value = req_xp
 		_xp_bar.value = p.xp
 	if _lvl_lbl:
-		_lvl_lbl.text = "Lv.%d | XP: %d/%d" % [p.level, p.xp, req_xp]
+		_lvl_lbl.text = "Lv.%d" % p.level
+	if _xp_lbl:
+		_xp_lbl.text = "XP %d/%d" % [p.xp, req_xp]
 	_tp_lbl.text = "TP: %d" % p.tech_points
 	var dr_pct: int = int(round(p.get_total_armor_reduction() * 100.0))
-	_armor_lbl.text = "Armor: %d%%" % dr_pct
+	_armor_lbl.text = "%d%%" % dr_pct
 	var inv := p.inventory
+	for rk: String in _hud_res_counts:
+		var lbl: Label = _hud_res_counts[rk]
+		lbl.text = str(int(inv.get(rk, 0)))
 	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Bronze:%d  Arrows:%d" % [
 		int(inv.get("wood", 0)),
 		int(inv.get("stone", 0)),
@@ -1093,21 +1484,41 @@ func refresh_player(p: Player) -> void:
 
 
 func refresh_hotbar(p: Player) -> void:
-	var axe_lbl := "BronzeAxe" if p.axe_tier_id == "bronze_axe" else ("StoneAxe" if p.axe_tier_id == "stone_axe" else "Axe(Empty)")
-	var pick_lbl := "BronzePick" if p.pick_tier_id == "bronze_pickaxe" else ("StonePick" if p.pick_tier_id == "stone_pickaxe" else "Pick(Empty)")
-	var spear_lbl := "BronzeSpear" if p.spear_tier_id == "bronze_spear" else ("StoneSpear" if p.spear_tier_id == "spear" else "Spear(Locked)")
-	var labels := [
-		"1:" + axe_lbl,
-		"2:" + pick_lbl,
-		"3:" + spear_lbl,
-		"4:" + ("Bow" if p.has_bow else "Bow(Locked)"),
-		"5:" + ("BronzeWall" if p.wall_variant == "reinforced_wall" else "Palisade"),
-		"6:" + ("Smelter" if p.unlocked_techs.has("bronze_smelter") else "Smelter(Locked)"),
+	var axe_id := p.axe_tier_id if p.axe_tier_id != "" else "stone_axe"
+	var pick_id := p.pick_tier_id if p.pick_tier_id != "" else "stone_pickaxe"
+	var spear_id := p.spear_tier_id if p.spear_tier_id != "" else "spear"
+	var wall_id := p.wall_variant if p.wall_variant in ["wood_palisade", "reinforced_wall"] else "wood_palisade"
+	var arrows_n := int(p.inventory.get("arrows", 0))
+	var slot_defs := [
+		{"icon": axe_id, "avail": p.axe_tier_id != "", "tag": ("B.Axe" if p.axe_tier_id == "bronze_axe" else ("Axe" if p.axe_tier_id == "stone_axe" else "Empty")), "badge": ""},
+		{"icon": pick_id, "avail": p.pick_tier_id != "", "tag": ("B.Pick" if p.pick_tier_id == "bronze_pickaxe" else ("Pick" if p.pick_tier_id == "stone_pickaxe" else "Empty")), "badge": ""},
+		{"icon": spear_id, "avail": p.spear_tier_id != "", "tag": ("B.Spear" if p.spear_tier_id == "bronze_spear" else ("Spear" if p.spear_tier_id == "spear" else "Lock")), "badge": ""},
+		{"icon": "light_bow", "avail": p.has_bow, "tag": ("Bow" if p.has_bow else "Lock"), "badge": ("x%d" % arrows_n if p.has_bow else "")},
+		{"icon": wall_id, "avail": true, "tag": ("B.Wall" if wall_id == "reinforced_wall" else "Wall"), "badge": ""},
+		{"icon": "smelter", "avail": p.unlocked_techs.has("bronze_smelter"), "tag": ("Smelt" if p.unlocked_techs.has("bronze_smelter") else "Lock"), "badge": ""},
 	]
-	for i in range(labels.size()):
-		if i == p.active_slot:
-			labels[i] = "[" + labels[i] + "]"
-	_hotbar_lbl.text = "   ".join(labels)
+	var labels: Array[String] = []
+	for i in range(slot_defs.size()):
+		var sd: Dictionary = slot_defs[i]
+		var is_active: bool = (i == p.active_slot)
+		labels.append(("[%d:%s]" if is_active else "%d:%s") % [i + 1, str(sd["tag"])])
+		if i < _hotbar_slots.size():
+			var hs: Dictionary = _hotbar_slots[i]
+			var panel: PanelContainer = hs["panel"]
+			var icon_tr: TextureRect = hs["icon"]
+			var tag_lbl: Label = hs["tag"]
+			var badge_lbl: Label = hs["badge"]
+			panel.add_theme_stylebox_override("panel", _slot_style_active if is_active else _slot_style_normal)
+			var ipath := "res://assets/icons/%s.png" % str(sd["icon"])
+			if ResourceLoader.exists(ipath):
+				icon_tr.texture = load(ipath) as Texture2D
+			var avail: bool = bool(sd["avail"])
+			icon_tr.modulate = Color(1.0, 1.0, 1.0, 1.0) if avail else Color(0.45, 0.42, 0.38, 0.42)
+			tag_lbl.text = str(sd["tag"])
+			tag_lbl.add_theme_color_override("font_color", Color(0.98, 0.90, 0.62) if is_active else (Color(0.94, 0.90, 0.78) if avail else Color(0.62, 0.58, 0.52)))
+			badge_lbl.text = str(sd["badge"])
+	if _hotbar_lbl != null:
+		_hotbar_lbl.text = "   ".join(labels)
 
 
 func show_toast(msg: String) -> void:

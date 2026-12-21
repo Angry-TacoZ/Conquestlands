@@ -48,7 +48,11 @@ python tools/generate_textures.py
 python tools/generate_age1_textures.py
 & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/generate_age1_village.py
 
-# 2c. Regenerate procedural SFX WAV files
+# 2c. Regenerate item/HUD icons & carved-oak/bronze 9-slice HUD chrome
+python tools/generate_item_icons.py
+python tools/generate_hud_chrome.py
+
+# 2d. Regenerate procedural SFX WAV files
 python tools/generate_sfx.py
 
 # 3. Import Godot project resources

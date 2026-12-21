@@ -7,6 +7,7 @@ uniform vec3 deep_color : source_color = vec3(0.03, 0.15, 0.27);
 uniform vec3 foam_color : source_color = vec3(0.92, 0.96, 0.99);
 uniform vec3 sky_horizon_col : source_color = vec3(0.68, 0.81, 0.94);
 uniform vec3 sky_zenith_col : source_color = vec3(0.18, 0.44, 0.80);
+uniform vec3 cloud_refl_col : source_color = vec3(0.98, 0.96, 0.93);
 uniform vec3 sun_dir = vec3(-0.498, 0.588, -0.637);
 uniform vec3 sun_color : source_color = vec3(1.0, 0.92, 0.76);
 uniform float flow_speed = 0.038;
@@ -97,7 +98,7 @@ void fragment() {
 	vec3 sky_refl = mix(sky_horizon_col, sky_zenith_col, clamp(refl_dir.y * 1.4, 0.0, 1.0));
 	if (quality_level >= 2) {
 		float refl_cloud = smoothstep(0.47, 0.72, texture(wave_noise, refl_dir.xz / (max(refl_dir.y, 0.08) + 0.16) * 0.16 - vec2(0.85, 0.52) * t * 0.009).r);
-		sky_refl = mix(sky_refl, vec3(0.98, 0.96, 0.93), refl_cloud * 0.52 * smoothstep(0.02, 0.25, refl_dir.y));
+		sky_refl = mix(sky_refl, cloud_refl_col, refl_cloud * 0.52 * smoothstep(0.02, 0.25, refl_dir.y));
 	}
 
 	vec3 col = mix(transmitted, sky_refl, clamp(fresnel * 0.78, 0.0, 0.85));

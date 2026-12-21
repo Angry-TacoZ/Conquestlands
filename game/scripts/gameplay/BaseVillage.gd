@@ -41,6 +41,7 @@ var _height_fn: Callable = Callable()
 var _props_root: Node3D = null
 var _team_accent_mat: StandardMaterial3D = null
 var _scene_cache: Dictionary = {}
+var _fire_light: OmniLight3D = null
 
 
 func setup(p_team_id: int, p_camp_center: Vector3, height_fn: Callable, age: int = 1) -> void:
@@ -61,7 +62,15 @@ func set_age(age: int) -> void:
 	_props_root.name = "Age%d" % current_age
 	add_child(_props_root)
 	_team_accent_mat = null
+	_fire_light = null
 	_populate_layout(AGE_MODELS[current_age])
+
+
+func set_night_factor(night_t: float) -> void:
+	if _fire_light != null and is_instance_valid(_fire_light):
+		var k: float = clampf(night_t, 0.0, 1.0)
+		_fire_light.light_energy = lerpf(2.4, 3.9, k)
+		_fire_light.omni_range = lerpf(15.0, 21.0, k)
 
 
 func get_accent_color() -> Color:
@@ -192,6 +201,7 @@ func _spawn_piece(key: String, path: String, world_pos: Vector3, yaw: float, add
 		light.omni_range = 15.0
 		light.omni_attenuation = 1.2
 		wrapper.add_child(light)
+		_fire_light = light
 
 
 func _apply_team_tint(node: Node) -> void:

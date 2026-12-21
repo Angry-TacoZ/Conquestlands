@@ -350,6 +350,103 @@ def main() -> None:
     for s_kind in ("head", "chest", "legs", "feet", "wrists", "weapon", "off_hand"):
         icons[f"slot_{s_kind}"] = draw_silhouette(s_kind)
 
+    # 6 HUD & Structure Icons
+    def _draw_wood_palisade() -> Image.Image:
+        img, d = new_canvas()
+        for i, sx in enumerate((50, 84, 118, 152, 186)):
+            h_off = 12 if (i % 2 == 1) else 0
+            stake = [(sx, 92 + h_off), (sx + 15, 56 + h_off), (sx + 30, 92 + h_off), (sx + 30, 212), (sx, 212)]
+            poly(d, stake, (148, 98, 54, 255) if i % 2 == 0 else (126, 82, 44, 255), OUTLINE, 7)
+            d.line([(sx + 10, 96 + h_off), (sx + 10, 204)], fill=(182, 128, 76, 255), width=4)
+        for ry in (116, 174):
+            d.rounded_rectangle([38, ry, 224, ry + 18], radius=6, fill=(176, 140, 84, 255), outline=OUTLINE, width=6)
+        return img
+
+    def _draw_reinforced_wall() -> Image.Image:
+        img, d = new_canvas()
+        d.rounded_rectangle([40, 56, 216, 214], radius=10, fill=(122, 128, 136, 255), outline=OUTLINE, width=9)
+        for r, by in enumerate((66, 114, 162)):
+            off = 22 if (r % 2 == 1) else 0
+            for bx in range(44 - off, 212, 54):
+                x0, x1 = max(46, bx), min(210, bx + 48)
+                d.rounded_rectangle([x0, by, x1, by + 40], radius=5, fill=(146, 152, 160, 255) if (r + bx) % 2 == 0 else (108, 114, 122, 255), outline=(66, 70, 76, 255), width=4)
+        # Bronze reinforcement straps
+        for by in (100, 168):
+            d.rounded_rectangle([36, by, 220, by + 16], radius=4, fill=(206, 148, 58, 255), outline=OUTLINE, width=6)
+        for bx in (54, 194):
+            d.rectangle([bx, 50, bx + 16, 218], fill=(198, 142, 54, 255), outline=OUTLINE, width=6)
+        # Crenellation notches
+        for mx in (64, 118, 172):
+            d.rounded_rectangle([mx, 36, mx + 28, 62], radius=4, fill=(154, 160, 168, 255), outline=OUTLINE, width=7)
+        return img
+
+    def _draw_smelter() -> Image.Image:
+        img, d = new_canvas()
+        body = [(52, 212), (68, 108), (94, 48), (162, 48), (188, 108), (204, 212)]
+        poly(d, body, (124, 126, 130, 255), OUTLINE, 9)
+        poly(d, [(68, 108), (94, 48), (128, 48), (128, 212), (52, 212)], (152, 154, 158, 255), None, 0)
+        d.line(body + [body[0]], fill=OUTLINE, width=9, joint="curve")
+        # Chimney lip & bronze collar
+        d.rounded_rectangle([84, 38, 172, 60], radius=6, fill=(96, 98, 104, 255), outline=OUTLINE, width=7)
+        d.rounded_rectangle([62, 114, 194, 132], radius=5, fill=(204, 146, 56, 255), outline=OUTLINE, width=6)
+        # Glowing firebox arch
+        d.rounded_rectangle([94, 146, 162, 210], radius=28, fill=(24, 14, 10, 255), outline=OUTLINE, width=7)
+        d.pieslice([100, 154, 156, 210], 180, 360, fill=(248, 126, 36, 255))
+        d.ellipse([110, 174, 146, 206], fill=(255, 224, 96, 255))
+        return img
+
+    def _draw_sun() -> Image.Image:
+        img, d = new_canvas()
+        cx, cy = 128, 128
+        for i in range(12):
+            ang = i * math.tau / 12.0
+            ca, sa = math.cos(ang), math.sin(ang)
+            pa, pb = -sa * 14.0, ca * 14.0
+            r_out = 112 if i % 2 == 0 else 94
+            pts = [
+                (cx + ca * 56 + pa, cy + sa * 56 + pb),
+                (cx + ca * r_out, cy + sa * r_out),
+                (cx + ca * 56 - pa, cy + sa * 56 - pb),
+            ]
+            poly(d, pts, (248, 186, 62, 255), OUTLINE, 5)
+        d.ellipse([70, 70, 186, 186], fill=(252, 212, 86, 255), outline=OUTLINE, width=8)
+        d.ellipse([86, 84, 162, 160], fill=(255, 240, 158, 255))
+        return img
+
+    def _draw_moon() -> Image.Image:
+        img, d = new_canvas()
+        d.ellipse([48, 42, 212, 214], fill=(186, 210, 248, 255), outline=OUTLINE, width=8)
+        # Carve crescent shadow on upper right using alpha mask
+        mask = Image.new("L", (S, S), 0)
+        dm = ImageDraw.Draw(mask)
+        dm.ellipse([48, 42, 212, 214], fill=255)
+        dm.ellipse([96, 22, 246, 178], fill=0)
+        out = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+        out.paste(img, (0, 0), mask)
+        do = ImageDraw.Draw(out)
+        # Crisp bright inner rim star accent
+        star = [(186, 64), (194, 86), (216, 94), (194, 102), (186, 124), (178, 102), (156, 94), (178, 86)]
+        poly(do, star, (238, 246, 255, 255), (36, 48, 72, 255), 4)
+        return out
+
+    def _draw_shield_stat() -> Image.Image:
+        img, d = new_canvas()
+        pts = [(128, 34), (206, 64), (196, 154), (128, 222), (60, 154), (50, 64)]
+        poly(d, pts, (194, 144, 62, 255), OUTLINE, 9)
+        inner = [(128, 52), (188, 76), (180, 146), (128, 200), (76, 146), (68, 76)]
+        poly(d, inner, (124, 134, 146, 255), OUTLINE, 5)
+        poly(d, [(128, 52), (128, 200), (76, 146), (68, 76)], (166, 176, 188, 255), None, 0)
+        d.line([(128, 52), (128, 200)], fill=OUTLINE, width=4)
+        d.line(inner + [inner[0]], fill=OUTLINE, width=5)
+        return img
+
+    icons["wood_palisade"] = _draw_wood_palisade()
+    icons["reinforced_wall"] = _draw_reinforced_wall()
+    icons["smelter"] = _draw_smelter()
+    icons["icon_sun"] = _draw_sun()
+    icons["icon_moon"] = _draw_moon()
+    icons["icon_shield_stat"] = _draw_shield_stat()
+
     for name, img in icons.items():
         save_icon(img, name)
 

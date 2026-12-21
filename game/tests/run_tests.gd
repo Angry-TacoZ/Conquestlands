@@ -1350,6 +1350,55 @@ func _test_world_territory_building_combat_scoring() -> void:
 				village_tree_hits += 1
 	_assert_eq(village_tree_hits, 0, "Zero Layer 1/2 harvestable trees spawn inside base village clearings")
 
+	# 24-Hour Time-of-Day Cycle (Noon -> Sunset -> Midnight -> Sunrise -> Noon)
+	_assert_true(absf(world.time_of_day_hours - 12.0) < 0.01 and world.get_time_of_day_label() == "12:00 PM" and not world.is_night_time(), "Match starts at 12:00 PM Noon in daytime")
+	_assert_true(absf(World.compute_time_of_day_hours(3600.0, 3600.0) - 12.0) < 0.001, "1h match: 3600s left -> 12:00 PM")
+	_assert_true(absf(World.compute_time_of_day_hours(2700.0, 3600.0) - 18.0) < 0.001, "1h match: 2700s left -> 6:00 PM")
+	_assert_true(absf(World.compute_time_of_day_hours(1800.0, 3600.0) - 0.0) < 0.001, "1h match: 1800s left -> 12:00 AM")
+	_assert_true(absf(World.compute_time_of_day_hours(900.0, 3600.0) - 6.0) < 0.001, "1h match: 900s left -> 6:00 AM")
+	_assert_true(absf(World.compute_time_of_day_hours(0.0, 3600.0) - 12.0) < 0.001, "1h match: 0s left -> 12:00 PM")
+	_assert_true(absf(World.compute_time_of_day_hours(900.0, 1800.0) - 0.0) < 0.001, "30m match scales cleanly: 900s left -> 12:00 AM")
+
+	world.set_time_of_day_hours(12.0, true)
+	var noon_fire_energy: float = red_v._fire_light.light_energy if red_v._fire_light != null else 0.0
+	var noon_brazier_energy: float = world._camp_brazier_lights[0].light_energy if world._camp_brazier_lights.size() > 0 else 0.0
+	_assert_true(world._sun_light.light_energy > 2.0 and world._sun_light.basis.z.y > 0.5, "Noon sun shines strongly downward from above")
+	_assert_true(float(world._sky_mat.get_shader_parameter("star_intensity")) < 0.05, "Noon sky hides night stars")
+
+	world.set_time_of_day_hours(18.0, true)
+	var sunset_h: Color = world._sky_mat.get_shader_parameter("sky_horizon_color")
+	_assert_true(sunset_h.r > sunset_h.b and world.get_time_of_day_label() == "6:00 PM", "Sunset (6:00 PM) produces warm amber horizon")
+
+	world.set_time_of_day_hours(0.0, true)
+	var mid_fire_energy: float = red_v._fire_light.light_energy if red_v._fire_light != null else 0.0
+	var mid_brazier_energy: float = world._camp_brazier_lights[0].light_energy if world._camp_brazier_lights.size() > 0 else 0.0
+	_assert_true(world.is_night_time() and world.get_time_of_day_label() == "12:00 AM", "Midnight reports night state and 12:00 AM label")
+	_assert_true(world._sun_light.basis.z.y > 0.4 and world._sun_light.light_energy >= 0.30 and world._sun_light.light_energy <= 0.70, "Midnight moon shines downward from above with readable intensity")
+	_assert_true(float(world._sky_mat.get_shader_parameter("star_intensity")) > 0.8 and float(world._sky_mat.get_shader_parameter("moon_visibility")) > 0.7, "Midnight sky enables stars and moon disc")
+	_assert_true(mid_fire_energy > noon_fire_energy and mid_brazier_energy > noon_brazier_energy, "Campfire and spawn braziers brighten at night")
+	if world.hud != null and world.hud._clock_lbl != null:
+		_assert_eq(world.hud._clock_lbl.text, "12:00 AM", "HUD clock displays 12:00 AM at midnight")
+
+	world.set_time_of_day_hours(6.0, true)
+	var sunrise_h: Color = world._sky_mat.get_shader_parameter("sky_horizon_color")
+	_assert_true(sunrise_h.r > sunrise_h.b and world.get_time_of_day_label() == "6:00 AM", "Sunrise (6:00 AM) produces warm golden horizon")
+
+	world.set_time_of_day_hours(12.0, false)
+	if world.hud != null:
+		_assert_true(world.hud._clock_lbl != null and world.hud._clock_lbl.text == "12:00 PM", "HUD clock restores to 12:00 PM at noon")
+		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
+		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
+		_assert_eq(world.hud._hud_res_counts.size(), 7, "Stylized HUD renders 7 iconized resource counters")
+		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
+		if world.local_player != null:
+			world.local_player.active_slot = 4
+			world.hud.refresh_hotbar(world.local_player)
+			var active_p: PanelContainer = world.hud._hotbar_slots[4]["panel"]
+			var idle_p: PanelContainer = world.hud._hotbar_slots[0]["panel"]
+			_assert_true(active_p.get_theme_stylebox("panel") == world.hud._slot_style_active and idle_p.get_theme_stylebox("panel") == world.hud._slot_style_normal, "refresh_hotbar applies burnished gold active stylebox to active slot")
+			world.local_player.active_slot = 0
+			world.hud.refresh_hotbar(world.local_player)
+
 	# Elimination awards kill XP (120 XP -> Lv.1->2 +1 TP + 20 XP remainder)
 	target_p.level = 1
 	target_p.xp = 0
