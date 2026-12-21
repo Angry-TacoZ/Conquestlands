@@ -2417,7 +2417,7 @@ func server_handle_interact(p: Player) -> void:
 		_collect_ground_pickup_for_player(p, gp)
 		return
 
-	p.notify_toast.rpc_id(p.peer_id, "Move closer to a Ground Stick/Stone or Territory Obelisk.")
+	p.notify_toast.rpc_id(p.peer_id, "Move closer to a Ground Stick/Stone/Yarrow or Territory Obelisk.")
 
 
 func server_handle_place_structure(p: Player, struct_id: String, pos: Vector3, yaw: float) -> void:

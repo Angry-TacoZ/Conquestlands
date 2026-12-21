@@ -1359,8 +1359,7 @@ func _update_context_prompt(p: Player) -> void:
 
 	var gp := _world.get_nearest_ground_pickup(p.global_position, 3.6)
 	if gp:
-		var lbl := "Stick (+2 Wood)" if gp.pickup_kind == "stick" else "Loose Stone (+2 Stone)"
-		_prompt_lbl.text = "[E / LMB] Pick up %s" % lbl
+		_prompt_lbl.text = "[E / LMB] Pick up %s" % gp.get_label_text()
 		return
 
 	if p._camera != null:
@@ -1463,7 +1462,7 @@ func refresh_player(p: Player) -> void:
 	for rk: String in _hud_res_counts:
 		var lbl: Label = _hud_res_counts[rk]
 		lbl.text = str(int(inv.get(rk, 0)))
-	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Bronze:%d  Arrows:%d" % [
+	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Bronze:%d  Arrows:%d  Yarrow:%d" % [
 		int(inv.get("wood", 0)),
 		int(inv.get("stone", 0)),
 		int(inv.get("hide", 0)),
@@ -1471,6 +1470,7 @@ func refresh_player(p: Player) -> void:
 		int(inv.get("tin", 0)),
 		int(inv.get("bronze", 0)),
 		int(inv.get("arrows", 0)),
+		int(inv.get("yarrow", 0)),
 	]
 	refresh_hotbar(p)
 	if _tech_panel.visible:

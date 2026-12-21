@@ -212,18 +212,16 @@ func _build_visuals() -> void:
 			_label.text = "Bush (Wood)"
 		else:
 			_label.text = GameConfig.RESOURCE_LABELS.get(resource_type, resource_type.capitalize())
-		# Label owners tick every frame to gate visibility on aim/range;
-		# MultiMesh trees have no label and keep process off unless depleted.
-		set_process(true)
 	_update_depleted_visuals()
 
 
 func _process(delta: float) -> void:
+	# Only runs while depleted (respawn timer). Label visibility is pushed
+	# by the local player's aim changes, not polled here.
 	if depleted and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
 			respawn_node()
-	_update_label_visibility()
 
 
 func _get_local_player() -> Node:
@@ -278,7 +276,7 @@ func set_depleted_state(is_depleted: bool, new_hp: int) -> void:
 	hp = new_hp
 	if depleted and respawn_timer <= 0.0:
 		respawn_timer = RESPAWN_SECONDS
-	set_process(depleted or _label != null)
+	set_process(depleted)
 	_update_depleted_visuals()
 
 
@@ -286,7 +284,7 @@ func respawn_node() -> void:
 	depleted = false
 	hp = max_hp
 	respawn_timer = 0.0
-	set_process(_label != null)
+	set_process(false)
 	_update_depleted_visuals()
 
 

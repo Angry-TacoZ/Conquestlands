@@ -641,22 +641,32 @@ func _compute_build_placement(struct_id: String) -> Dictionary:
 
 func _update_resource_aim() -> void:
 	# Reticle target for resource labels: whatever gatherable the centre
-	# ray hits within 10 m this physics frame (null when nothing aimed).
-	aimed_resource = null
-	if _camera == null or not is_inside_tree():
-		return
-	if world_ref != null and world_ref.has_method("is_ui_blocking_input") and bool(world_ref.call("is_ui_blocking_input")):
-		return
-	var space := get_world_3d().direct_space_state
-	var cam_pos := _camera.global_position
-	var cam_dir := -_camera.global_transform.basis.z
-	var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * 10.0, 4)
-	rq.exclude = [get_rid()]
-	var hit := space.intersect_ray(rq)
-	if not hit.is_empty():
-		var col = hit["collider"]
-		if col is GroundPickup or col is ResourceNode:
-			aimed_resource = col
+	# ray hits first within 10 m this physics frame (null when nothing
+	# aimed). The mask includes solid layers (terrain/village 1, bodies
+	# 2, gatherables 4, structures 8, territory/animals 16) so a resource
+	# behind a wall, hill, or building does not light up. Only the changed
+	# old/new targets get a label refresh (O(1), no per-node polling).
+	var prev_aimed = aimed_resource
+	var new_target: Object = null
+	if _camera != null and is_inside_tree():
+		var ui_blocking: bool = world_ref != null and world_ref.has_method("is_ui_blocking_input") and bool(world_ref.call("is_ui_blocking_input"))
+		if not ui_blocking:
+			var space := get_world_3d().direct_space_state
+			var cam_pos := _camera.global_position
+			var cam_dir := -_camera.global_transform.basis.z
+			var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * 10.0, 31)
+			rq.exclude = [get_rid()]
+			var hit := space.intersect_ray(rq)
+			if not hit.is_empty():
+				var col = hit["collider"]
+				if col is GroundPickup or col is ResourceNode:
+					new_target = col
+	aimed_resource = new_target
+	if prev_aimed != aimed_resource:
+		if prev_aimed != null and is_instance_valid(prev_aimed):
+			prev_aimed.call("_update_label_visibility")
+		if aimed_resource != null:
+			aimed_resource.call("_update_label_visibility")
 
 
 func _physics_process(delta: float) -> void:

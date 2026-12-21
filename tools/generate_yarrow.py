@@ -438,7 +438,8 @@ def main() -> None:
 
     leaf_mat = make_mat("YarrowLeaf", "5F7D4A", roughness=0.82, double_sided=True)
     stem_mat = make_mat("YarrowStem", "6E8A52", roughness=0.78)
-    petal_mat = make_mat("YarrowPetal", "F7F0DC", roughness=0.62, emission_hex="FFF3D0", emission_strength=0.35)
+    # No emissive: herbs stay moonlit-realistic at night on the 24 h cycle.
+    petal_mat = make_mat("YarrowPetal", "F7F0DC", roughness=0.62)
     center_mat = make_mat("YarrowCenter", "C79A2E", roughness=0.65)
     twine_mat = make_mat("BundleTwine", "8A6B48", roughness=0.92)
 
@@ -479,7 +480,9 @@ def main() -> None:
 
     bm_bstem, bm_bleaf = bmesh.new(), bmesh.new()
     bm_bpetal, bm_bcenter, bm_twine = bmesh.new(), bmesh.new(), bmesh.new()
-    build_bundle(rng, bm_bstem, bm_bleaf, bm_bpetal, bm_bcenter, bm_twine, Vector((2.2, 0.0, 0.0)))
+    # Bundle is built and exported centred on the origin; the x offset
+    # for .blend/preview layout is applied after export (see below).
+    build_bundle(rng, bm_bstem, bm_bleaf, bm_bpetal, bm_bcenter, bm_twine, Vector((0.0, 0.0, 0.0)))
     bundle_objects = [
         make_obj("BundleStems", bm_bstem, stem_mat, smooth=True),
         make_obj("BundleLeaves", bm_bleaf, leaf_mat),
@@ -495,6 +498,9 @@ def main() -> None:
 
     export_glb("yarrow_plant.glb", plant_objects)
     export_glb("yarrow_bundle.glb", bundle_objects)
+    # Layout offset for previews/.blend only (export above is origin-centred).
+    for obj in bundle_objects:
+        obj.location.x += 2.2
     render_previews(plant_objects, bundle_objects)
 
     bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH))

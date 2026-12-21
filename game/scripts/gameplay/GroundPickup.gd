@@ -34,6 +34,9 @@ func _ready() -> void:
 	if get_parent() != null and get_parent().get_parent() != null:
 		_world_ref = get_parent().get_parent()
 	_build_visuals()
+	# Label visibility is pushed by the local player's aim changes (O(1)
+	# notifications); _process only ticks while collected (respawn timer).
+	set_process(false)
 
 
 func setup(uid: String, kind: String, pos: Vector3, yaw: float = 0.0) -> void:
@@ -89,13 +92,16 @@ func _build_visuals() -> void:
 		_label.visibility_range_end_margin = 2.0
 		add_child(_label)
 	_label.position = Vector3(0, 1.55 if pickup_kind == "yarrow" else 0.85, 0)
-	if pickup_kind == "stick":
-		_label.text = "Stick (+%d Wood)" % amount
-	elif pickup_kind == "yarrow":
-		_label.text = "Yarrow (+%d)" % amount
-	else:
-		_label.text = "Loose Stone (+%d Stone)" % amount
+	_label.text = get_label_text()
 	_update_visuals()
+
+
+func get_label_text() -> String:
+	if pickup_kind == "stick":
+		return "Stick (+%d Wood)" % amount
+	if pickup_kind == "yarrow":
+		return "Yarrow (+%d)" % amount
+	return "Loose Stone (+%d Stone)" % amount
 
 
 func _process(delta: float) -> void:
@@ -103,7 +109,6 @@ func _process(delta: float) -> void:
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
 			respawn_pickup()
-	_update_label_visibility()
 
 
 func try_collect() -> Dictionary:
@@ -111,6 +116,7 @@ func try_collect() -> Dictionary:
 		return {"ok": false, "amount": 0, "resource": resource_type}
 	collected = true
 	respawn_timer = RESPAWN_SECONDS
+	set_process(true)
 	_update_visuals()
 	return {"ok": true, "amount": amount, "resource": resource_type, "kind": pickup_kind}
 
@@ -119,12 +125,14 @@ func set_collected_state(is_collected: bool) -> void:
 	collected = is_collected
 	if collected and respawn_timer <= 0.0:
 		respawn_timer = RESPAWN_SECONDS
+	set_process(collected)
 	_update_visuals()
 
 
 func respawn_pickup() -> void:
 	collected = false
 	respawn_timer = 0.0
+	set_process(false)
 	_update_visuals()
 
 

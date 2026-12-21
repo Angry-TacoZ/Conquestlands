@@ -297,7 +297,7 @@ func _test_survival_tools_and_pickups() -> void:
 			quad_counts[qkey] = int(quad_counts[qkey]) + 1
 			if gp_all.pickup_kind == "stick":
 				quad_sticks[qkey] = int(quad_sticks[qkey]) + 1
-			else:
+			elif gp_all.pickup_kind == "stone":
 				quad_stones[qkey] = int(quad_stones[qkey]) + 1
 	_assert_true(stick_count >= 90 and stone_count >= 90, "Balanced world-wide pickups (sticks=%d, stones=%d)" % [stick_count, stone_count])
 	_assert_true(yarrow_count >= 12, "World spawns >= 12 gatherable yarrow plants (actual=%d)" % yarrow_count)
@@ -464,6 +464,7 @@ func _test_survival_tools_and_pickups() -> void:
 				_assert_true(not gp._is_label_wanted(), "Yarrow label hidden beyond 10 m even with reticle on it")
 				p1.set("aimed_resource", null)
 				p1.global_position = yarrow_home
+				_assert_true(not gp.is_processing(), "Uncollected yarrow pickup does not poll _process for its label")
 			tested_yarrow = true
 		if tested_stick and tested_stone and tested_yarrow:
 			break
@@ -490,6 +491,7 @@ func _test_survival_tools_and_pickups() -> void:
 			_assert_true(not bush_node._is_label_wanted(), "Resource node label hidden beyond 10 m even with reticle on it")
 			p1.set("aimed_resource", null)
 			p1.global_position = bush_home
+			_assert_true(not bush_node.is_processing(), "Non-depleted resource node does not poll _process for its label")
 
 	world.queue_free()
 	await get_tree().process_frame

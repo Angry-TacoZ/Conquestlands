@@ -88,6 +88,7 @@ const STARTING_INVENTORY := {
 	"tin": 0,
 	"bronze": 0,
 	"arrows": 0,
+	"yarrow": 0,
 }
 
 const STARTING_TECH_POINTS: int = 2
