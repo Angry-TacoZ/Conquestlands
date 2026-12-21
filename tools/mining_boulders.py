@@ -6,6 +6,11 @@ import bmesh
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
+# Facet and seam colours in linear space.
+ORE = {
+    "copper": ((.92,.27,.078), (.69,.155,.045)),
+}
+
 # Across the top, down the front, along the bottom and up the far side.
 SEAM = [
     (0.11, 0.28, 1.68), (0.02, -0.13, 1.71), (0.10, -0.51, 1.6),
@@ -67,6 +72,32 @@ def lump(triangles, rng, center, size, tint):
     bm.free()
 
 
+def add_ore(obj, kind, side, surface, metal, rng):
+    tint, vein = ORE[kind]
+    ore = []
+    if side < 0:
+        vein_path = [(.27,.28),(.55,.43),(.74,.65),(.81,.94),(.74,1.14),(.6,1.29),(.47,1.41)]
+        deposits = [(.61,.50,.17),(.76,1.09,.18),(1.16,.46,.14),(.44,1.38,.085)]
+    else:
+        vein_path = [(.61,.79),(.72,.98),(.69,1.12),(.83,1.34)]
+        deposits = [(.27,.85,.092),(.69,1.04,.165),(1.32,.38,.118),(.61,1.21,.061),(.98,.68,.098)]
+    for sign in (-1,1):
+        path = [(side*x,0,z) for x,z in vein_path]
+        surface_line(ore,surface,path,(0,sign,0),.043,vein)
+        for x,z,r in deposits:
+            hit = surface.ray_cast(Vector((x*side,sign*3,z)), Vector((0,-sign,0)))[0]
+            if hit is not None:
+                lump(ore,rng,hit,(r,r*.81,r*1.23),tint)
+    for x,y in [(.55,.18),(.93,-.27),(.39,-.6)]:
+        hit = surface.ray_cast(Vector((x*side,y,3)),Vector((0,0,-1)))[0]
+        if hit is not None:
+            lump(ore,rng,hit,(.144,.118,.087),tint)
+    # The exposed cross-section has its own mineral vein.
+    surface_line(ore,surface,[(0,y,z) for y,z in [(-.6,.24),(-.24,.48),(-.12,.8),
+                 (.21,.92),(.09,1.17),(.26,1.43)]],(-side,0,0),.037,vein)
+    mesh_object(obj.name+"_ore",ore,metal,obj)
+
+
 def build_boulder(kind):
     root = bpy.data.objects.new(kind+"_node", None)
     bpy.context.collection.objects.link(root)
@@ -80,6 +111,12 @@ def build_boulder(kind):
     shader.inputs["Roughness"].default_value = 0.84
     material.node_tree.links.new(colors.outputs[0], shader.inputs["Base Color"])
     material.use_backface_culling = True
+    if kind in ORE:
+        metal = material.copy()
+        metal.name = kind+"_metal"
+        inputs = metal.node_tree.nodes.get("Principled BSDF").inputs
+        inputs["Metallic"].default_value = 0.48
+        inputs["Roughness"].default_value = 0.36
     for side, suffix in ((-1,"left"),(1,"right")):
         rng = random.Random(42+side)
         rings = [list(map(Vector, SEAM))]
@@ -109,6 +146,8 @@ def build_boulder(kind):
         obj = mesh_object(kind+"_"+suffix,rock,material,root)
         surface = BVHTree.FromPolygons([v.co for v in obj.data.vertices],
                                        [p.vertices[:] for p in obj.data.polygons])
+        if kind in ORE:
+            add_ore(obj,kind,side,surface,metal,rng)
         cracks = []
         for index, sign in [(4,-1),(6,-1),(14,1),(16,1)]:
             x,y,z = SEAM[index]

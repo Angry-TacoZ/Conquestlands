@@ -5,6 +5,9 @@ const SPLIT_TIME := 0.48
 const HOLD_TIME := 0.53
 const CLEAR_TIME := 0.32
 
+const ORE_COLORS := {"copper": Color("e98b4a")}
+
+var kind: String
 var model: Node3D
 var halves: Array[Node3D] = []
 var cracks: Array[Node3D] = []
@@ -13,7 +16,8 @@ var sequence: Tween
 var broken := false
 
 
-func _init(instance: Node3D, kind: String) -> void:
+func _init(instance: Node3D, resource: String) -> void:
+	kind = resource
 	model = instance
 	for suffix in ["left", "right"]:
 		var half := model.find_child(kind + "_" + suffix, true, false) as Node3D
@@ -62,9 +66,14 @@ func _scatter() -> void:
 	stone.rings = 2
 	stone.material = StandardMaterial3D.new()
 	stone.material.albedo_color = Color("78818d")
+	var ore := stone
+	if ORE_COLORS.has(kind):
+		ore = stone.duplicate()
+		ore.material = stone.material.duplicate()
+		ore.material.albedo_color = ORE_COLORS[kind]
 	for i in 12:
 		var chip := MeshInstance3D.new()
-		chip.mesh = stone
+		chip.mesh = ore if i % 3 == 0 else stone
 		chip.scale = Vector3(1.25, 0.67, 0.94) * (0.09 + (i % 4) * 0.034)
 		model.add_child(chip)
 		fragments.append(chip)

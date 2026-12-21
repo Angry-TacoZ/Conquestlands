@@ -1331,7 +1331,7 @@ def main() -> None:
         ("tree_birch.glb", lambda: build_tree_birch(mats)),
         ("tree_autumn.glb", lambda: build_tree_autumn(mats)),
         ("stone_node.glb", lambda: build_boulder("stone")),
-        ("copper_node.glb", lambda: build_boulder_cluster("copper_node", mats["copper"], mats["copper_crystal"], 22)),
+        ("copper_node.glb", lambda: build_boulder("copper")),
         ("tin_node.glb", lambda: build_boulder_cluster("tin_node", mats["tin"], mats["tin_crystal"], 33)),
         ("territory_node.glb", lambda: build_territory_node(mats)),
         ("wall_wood.glb", lambda: build_wall_wood(mats)),
