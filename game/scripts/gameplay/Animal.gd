@@ -3,6 +3,12 @@ class_name Animal
 
 const GRAVITY: float = 14.5
 
+# Ground travel per complete cycle, in metres.
+const DEER_WALK := 1.31
+const DEER_RUN := 3.64
+const RABBIT_HOP := 0.80
+const RABBIT_RUN := 1.54
+
 const SPECIES_DATA := {
 	"rabbit": {
 		"name": "Rabbit",
@@ -97,6 +103,8 @@ var _state_timer: float = 1.5
 var _move_dir: Vector3 = Vector3.ZERO
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_yaw: float = 0.0
+
+var _legs: Array[GaitLeg] = []
 var _anim_phase: float = 0.0
 var _idle_phase: float = 0.0
 var _remote_speed: float = 0.0
@@ -107,19 +115,56 @@ var _rig_body: Node3D
 var _body_rest_pos: Vector3 = Vector3.ZERO
 var _rig_neck_head: Node3D
 var _rig_tail: Node3D
-var _rig_leg_fl: Node3D
-var _rig_leg_fr: Node3D
-var _rig_leg_bl: Node3D
-var _rig_leg_br: Node3D
 var _rig_head: Node3D
 var _rig_ear_l: Node3D
 var _rig_ear_r: Node3D
-var _rig_hind_l: Node3D
-var _rig_hind_r: Node3D
-var _rig_front_l: Node3D
-var _rig_front_r: Node3D
 var _collider: CollisionShape3D
 var _label: Label3D
+
+
+## Planar leg rig. The upper and distal links stay parallel so their combined
+## length and the middle link form a solvable triangle. Godot forward is -Z.
+class GaitLeg:
+	var upper: Node3D
+	var shin: Node3D
+	var ankle: Node3D
+	var foot: Node3D
+	var outer_length: float
+	var middle_length: float
+	var rest_outer: float
+	var rest_middle: float
+	var rest_drop: float
+	var bend: float
+
+	func _init(root: Node3D) -> void:
+		upper = root
+		shin = upper.get_node(str(root.name) + "_shin")
+		ankle = shin.get_node(str(root.name) + "_ankle")
+		foot = ankle.get_node(str(root.name) + "_foot")
+		outer_length = shin.position.length() + foot.position.length()
+		middle_length = ankle.position.length()
+		rest_outer = atan2(-shin.position.z, -shin.position.y)
+		rest_middle = atan2(-ankle.position.z, -ankle.position.y)
+		rest_drop = -(shin.position.y + ankle.position.y + foot.position.y)
+		bend = signf(rest_outer)
+
+	func place(forward: float, drop: float, pitch: float, toe: float) -> void:
+		var span := clampf(Vector2(forward, drop).length(), absf(outer_length - middle_length) + 0.0001, outer_length + middle_length - 0.0001)
+		var direction := atan2(forward, drop)
+		var difference := outer_length * outer_length - middle_length * middle_length
+		var outer := direction + bend * acos(clampf((span * span + difference) / (2 * span * outer_length), -1, 1))
+		var middle := direction - bend * acos(clampf((span * span - difference) / (2 * span * middle_length), -1, 1))
+		var swing := outer - rest_outer
+		upper.rotation.x = swing - pitch
+		shin.rotation.x = middle - rest_middle - swing
+		ankle.rotation.x = -shin.rotation.x
+		foot.rotation.x = toe - swing
+
+	func settle(k: float) -> void:
+		upper.rotation.x *= 1.0 - k
+		shin.rotation.x *= 1.0 - k
+		ankle.rotation.x *= 1.0 - k
+		foot.rotation.x *= 1.0 - k
 
 
 func _ready() -> void:
@@ -178,20 +223,13 @@ func _build_visuals() -> void:
 	_mesh_holder = Node3D.new()
 	add_child(_mesh_holder)
 
+	_legs.clear()
 	_rig_body = null
 	_rig_neck_head = null
 	_rig_tail = null
-	_rig_leg_fl = null
-	_rig_leg_fr = null
-	_rig_leg_bl = null
-	_rig_leg_br = null
 	_rig_head = null
 	_rig_ear_l = null
 	_rig_ear_r = null
-	_rig_hind_l = null
-	_rig_hind_r = null
-	_rig_front_l = null
-	_rig_front_r = null
 
 	var model_path: String = str(d["model"])
 	if ResourceLoader.exists(model_path):
@@ -199,25 +237,22 @@ func _build_visuals() -> void:
 		if packed:
 			var inst := packed.instantiate()
 			_mesh_holder.add_child(inst)
+			var joints: Array[String] = []
 			if species == "rabbit":
+				joints = ["rabbit_front_l", "rabbit_front_r", "rabbit_hind_l", "rabbit_hind_r"]
 				_rig_body = inst.find_child("rabbit_body", true, false) as Node3D
 				_rig_head = inst.find_child("rabbit_head", true, false) as Node3D
 				_rig_ear_l = inst.find_child("rabbit_ear_l", true, false) as Node3D
 				_rig_ear_r = inst.find_child("rabbit_ear_r", true, false) as Node3D
 				_rig_tail = inst.find_child("rabbit_tail", true, false) as Node3D
-				_rig_hind_l = inst.find_child("rabbit_hind_l", true, false) as Node3D
-				_rig_hind_r = inst.find_child("rabbit_hind_r", true, false) as Node3D
-				_rig_front_l = inst.find_child("rabbit_front_l", true, false) as Node3D
-				_rig_front_r = inst.find_child("rabbit_front_r", true, false) as Node3D
 			elif species == "deer":
+				joints = ["deer_leg_fl", "deer_leg_fr", "deer_leg_bl", "deer_leg_br"]
 				_rig_body = inst.find_child("deer_body", true, false) as Node3D
 				_rig_neck_head = inst.find_child("deer_neck_head", true, false) as Node3D
 				_rig_tail = inst.find_child("deer_tail", true, false) as Node3D
-				_rig_leg_fl = inst.find_child("deer_leg_fl", true, false) as Node3D
-				_rig_leg_fr = inst.find_child("deer_leg_fr", true, false) as Node3D
-				_rig_leg_bl = inst.find_child("deer_leg_bl", true, false) as Node3D
-				_rig_leg_br = inst.find_child("deer_leg_br", true, false) as Node3D
 			if _rig_body:
+				for joint in joints:
+					_legs.append(GaitLeg.new(_rig_body.get_node(joint)))
 				_body_rest_pos = _rig_body.position
 
 	if not _collider:
@@ -351,12 +386,14 @@ func _physics_process(delta: float) -> void:
 	var is_auth: bool = in_preview or (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
 	if not is_auth:
 		if is_alive:
-			var dist: float = global_position.distance_to(_target_pos)
-			var inst_speed: float = dist / maxf(delta, 0.001)
-			_remote_speed = lerpf(_remote_speed, inst_speed, minf(1.0, delta * 8.0))
+			var previous := global_position
 			global_position = global_position.lerp(_target_pos, minf(1.0, delta * 10.0))
+			var travel := global_position - previous
+			var inst_speed := Vector2(travel.x, travel.z).length() / maxf(delta, 0.001)
+			_remote_speed = lerpf(_remote_speed, inst_speed, minf(1.0, delta * 8.0))
 			rotation.y = lerp_angle(rotation.y, _target_yaw, minf(1.0, delta * 10.0))
-			update_procedural_animation(delta, _remote_speed, _remote_speed > walk_speed * 1.45)
+			# Smooth the gait choice, but advance each stride by the displayed distance.
+			update_procedural_animation(delta, inst_speed, _remote_speed > walk_speed * 1.45)
 		return
 
 	if not is_alive:
@@ -524,7 +561,8 @@ func _physics_process(delta: float) -> void:
 		var target_yaw: float = atan2(-desired_dir.x, -desired_dir.z)
 		rotation.y = lerp_angle(rotation.y, target_yaw, minf(1.0, delta * 7.5))
 
-	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	var travel := get_position_delta()
+	var horiz_speed := Vector2(travel.x, travel.z).length() / maxf(delta, 0.001)
 	var is_running: bool = (_state == "flee" or _state == "chase")
 	update_procedural_animation(delta, horiz_speed, is_running)
 
@@ -532,12 +570,13 @@ func _physics_process(delta: float) -> void:
 func update_procedural_animation(delta: float, horiz_speed: float, is_running: bool) -> void:
 	if species == "rabbit" and _rig_body:
 		if horiz_speed > 0.2:
-			var rate: float = 3.6 if is_running else 2.3
+			var rate := horiz_speed / (RABBIT_RUN if is_running else RABBIT_HOP)
 			_anim_phase = fmod(_anim_phase + delta * rate, 1.0)
 			_apply_rabbit_hop_pose(_anim_phase, is_running)
 		else:
 			_idle_phase += delta
 			var k: float = minf(1.0, delta * 10.0)
+			_anim_phase = 0.0 # Start the next hop grounded.
 			var breathe: float = sin(_idle_phase * 2.5) * 0.006
 			_rig_body.position = _rig_body.position.lerp(_body_rest_pos + Vector3(0.0, breathe, 0.0), k)
 			_rig_body.rotation.x = lerpf(_rig_body.rotation.x, 0.0, k)
@@ -547,21 +586,16 @@ func update_procedural_animation(delta: float, horiz_speed: float, is_running: b
 				_rig_ear_l.rotation.x = lerpf(_rig_ear_l.rotation.x, sin(_idle_phase * 1.9) * 0.08, k)
 			if _rig_ear_r:
 				_rig_ear_r.rotation.x = lerpf(_rig_ear_r.rotation.x, sin(_idle_phase * 1.9 + 0.7) * 0.08, k)
-			if _rig_hind_l:
-				_rig_hind_l.rotation.x = lerpf(_rig_hind_l.rotation.x, 0.0, k)
-			if _rig_hind_r:
-				_rig_hind_r.rotation.x = lerpf(_rig_hind_r.rotation.x, 0.0, k)
-			if _rig_front_l:
-				_rig_front_l.rotation.x = lerpf(_rig_front_l.rotation.x, 0.0, k)
-			if _rig_front_r:
-				_rig_front_r.rotation.x = lerpf(_rig_front_r.rotation.x, 0.0, k)
+			for leg in _legs:
+				leg.settle(k)
 			if _rig_tail:
 				_rig_tail.rotation.x = lerpf(_rig_tail.rotation.x, 0.0, k)
 		return
 
 	if species == "deer" and _rig_body:
 		if horiz_speed > 0.2:
-			_anim_phase += delta * (8.2 if is_running else 4.8)
+			var rate := horiz_speed / (DEER_RUN if is_running else DEER_WALK)
+			_anim_phase = fmod(_anim_phase + TAU * delta * rate, TAU)
 			_apply_deer_gait_pose(_anim_phase, is_running)
 		else:
 			_idle_phase += delta
@@ -569,9 +603,8 @@ func update_procedural_animation(delta: float, horiz_speed: float, is_running: b
 			_rig_body.position = _rig_body.position.lerp(_body_rest_pos + Vector3(0.0, sin(_idle_phase * 1.8) * 0.012, 0.0), k)
 			_rig_body.rotation.x = lerpf(_rig_body.rotation.x, 0.0, k)
 			_rig_body.rotation.z = lerpf(_rig_body.rotation.z, 0.0, k)
-			for leg: Node3D in [_rig_leg_fl, _rig_leg_fr, _rig_leg_bl, _rig_leg_br]:
-				if leg:
-					leg.rotation.x = lerpf(leg.rotation.x, 0.0, k)
+			for leg in _legs:
+				leg.settle(k)
 			if _rig_neck_head:
 				_rig_neck_head.rotation.x = lerpf(_rig_neck_head.rotation.x, sin(_idle_phase * 1.4) * 0.07, k)
 				_rig_neck_head.rotation.y = lerpf(_rig_neck_head.rotation.y, sin(_idle_phase * 0.65) * 0.18, k)
@@ -596,99 +629,67 @@ func set_animation_pose(phase: float, is_running: bool) -> void:
 
 
 func _apply_rabbit_hop_pose(t: float, is_running: bool) -> void:
-	var lift_y: float = 0.0
-	var body_pitch: float = 0.0
-	var hind_ang: float = 0.0
-	var front_ang: float = 0.0
-	var ear_ang: float = 0.0
-	var tail_ang: float = 0.0
-
-	if t < 0.22:
-		# Gather / crouch preparing to spring
-		var u: float = t / 0.22
-		var crouch: float = sin(u * PI)
-		lift_y = -0.025 * crouch
-		body_pitch = -0.10 * crouch
-		hind_ang = 0.34 * crouch
-		front_ang = -0.18 * crouch
-	elif t < 0.82:
-		# Launch -> airborne hop arc -> reaching for touchdown
-		var u: float = (t - 0.22) / 0.60
-		var arc: float = sin(u * PI)
-		lift_y = arc * (0.48 if is_running else 0.30)
-		body_pitch = cos(u * PI) * (0.42 if is_running else 0.30)
-		hind_ang = lerpf(-0.88, 0.45, u)
-		front_ang = lerpf(-0.35, 0.62, u)
-		ear_ang = 0.42 * arc
-		tail_ang = 0.25 * arc
-	else:
-		# Land / absorb into next stride
-		var u: float = (t - 0.82) / 0.18
-		lift_y = 0.0
-		body_pitch = lerpf(-0.08, 0.0, u)
-		hind_ang = lerpf(0.28, 0.0, u)
-		front_ang = lerpf(0.20, 0.0, u)
-
-	_rig_body.position = _body_rest_pos + Vector3(0.0, lift_y, 0.0)
-	_rig_body.rotation.x = body_pitch
-	if _rig_head:
-		_rig_head.rotation.x = -body_pitch * 0.35
-	if _rig_ear_l:
-		_rig_ear_l.rotation.x = ear_ang
-	if _rig_ear_r:
-		_rig_ear_r.rotation.x = ear_ang
-	if _rig_hind_l:
-		_rig_hind_l.rotation.x = hind_ang
-	if _rig_hind_r:
-		_rig_hind_r.rotation.x = hind_ang
-	if _rig_front_l:
-		_rig_front_l.rotation.x = front_ang
-	if _rig_front_r:
-		_rig_front_r.rotation.x = front_ang
-	if _rig_tail:
-		_rig_tail.rotation.x = tail_ang
+	# Hind push, suspended extension, forepaw catch, then the hind feet gather.
+	var stride := RABBIT_RUN if is_running else RABBIT_HOP
+	# One pair supports the body on each side of the cycle boundary.
+	var contact := 0.16 / stride
+	var flight := clampf((t - contact) / (1.0 - 2.0 * contact), 0.0, 1.0)
+	var arc := 4.0 * flight * (1.0 - flight)
+	var crouch := maxf(0.0, 1.0 - minf(t, 1.0 - t) / contact)
+	var lift := arc * (0.305 if is_running else 0.142) - crouch * 0.011
+	_rig_body.position = _body_rest_pos + Vector3.UP * lift
+	_rig_body.rotation.x = sin(TAU * flight) * (0.23 if is_running else 0.15)
+	_rig_head.rotation.x = -_rig_body.rotation.x * 0.45
+	_rig_ear_l.rotation.x = 0.52 * arc - crouch * 0.09
+	_rig_ear_r.rotation.x = _rig_ear_l.rotation.x * 0.92
+	_rig_tail.rotation.x = 0.26 * arc
+	var extension := sin(TAU * flight)
+	var stretch := arc * (1.0 if is_running else 0.48)
+	for i in 4:
+		var hind := i >= 2
+		var start := 0.0 if hind else 1.0 - contact
+		var u := fposmod(t - start, 1.0)
+		var swing := clampf((u - contact) / (1.0 - contact), 0, 1)
+		var recovery := sin(PI * swing)
+		var leg := _legs[i]
+		var reach := 0.08 - stride * minf(u, contact)
+		if u > contact:
+			reach = -0.08 * cos(PI * swing)
+		# Keep the toes trailing after push-off before drawing the feet under the belly.
+		if hind:
+			reach -= 0.105 * arc
+		else:
+			reach += 0.061 * arc
+		var drop := leg.rest_drop + minf(lift, 0.0) - recovery * 0.035
+		drop += stretch * (0.065 + 0.048 * extension if hind else -0.028 * extension)
+		leg.place(reach, drop, _rig_body.rotation.x, -stretch * (0.93 if hind else 0.46))
 
 
 func _apply_deer_gait_pose(phase: float, is_running: bool) -> void:
-	if is_running:
-		# Energetic bounding gallop
-		var f_a: float = sin(phase) * 0.78
-		var f_b: float = sin(phase + 0.35) * 0.78
-		var b_a: float = sin(phase + PI) * 0.78
-		var b_b: float = sin(phase + PI + 0.35) * 0.78
-		if _rig_leg_fl:
-			_rig_leg_fl.rotation.x = f_a
-		if _rig_leg_fr:
-			_rig_leg_fr.rotation.x = f_b
-		if _rig_leg_bl:
-			_rig_leg_bl.rotation.x = b_a
-		if _rig_leg_br:
-			_rig_leg_br.rotation.x = b_b
-		_rig_body.position = _body_rest_pos + Vector3(0.0, maxf(0.0, sin(phase)) * 0.18, 0.0)
-		_rig_body.rotation.x = cos(phase) * 0.18
-		_rig_body.rotation.z = sin(phase) * 0.03
-		if _rig_neck_head:
-			_rig_neck_head.rotation.x = -0.18 + sin(phase) * 0.12
-			_rig_neck_head.rotation.y = 0.0
-		if _rig_tail:
-			_rig_tail.rotation.x = 0.38 + sin(phase * 2.0) * 0.18
-	else:
-		# Authentic 4-beat diagonal quadruped walk (FL + BR together, FR + BL opposite)
-		var swing_a: float = sin(phase) * 0.48
-		var swing_b: float = sin(phase + PI) * 0.48
-		if _rig_leg_fl:
-			_rig_leg_fl.rotation.x = swing_a
-		if _rig_leg_br:
-			_rig_leg_br.rotation.x = swing_a * 0.92
-		if _rig_leg_fr:
-			_rig_leg_fr.rotation.x = swing_b
-		if _rig_leg_bl:
-			_rig_leg_bl.rotation.x = swing_b * 0.92
-		_rig_body.position = _body_rest_pos + Vector3(0.0, absf(sin(phase)) * 0.055, 0.0)
-		_rig_body.rotation.x = cos(phase * 2.0) * 0.03
-		_rig_body.rotation.z = sin(phase) * 0.03
-		if _rig_neck_head:
-			_rig_neck_head.rotation.x = sin(phase * 2.0 - 0.6) * 0.11
-			_rig_neck_head.rotation.y = 0.0
-		if _rig_tail:
-			_rig_tail.rotation.x = sin(phase * 2.0) * 0.16
+	var t := fposmod(phase / TAU, 1.0)
+	var stride := DEER_RUN if is_running else DEER_WALK
+	var contact := 0.66 / stride
+	var bound := sin(PI * clampf((t - 0.65) / 0.35, 0.0, 1.0))
+	var lift := 0.148 * bound - 0.034 if is_running else -0.016 * pow(sin(phase), 2)
+	var pitch := -0.08 * sin(phase) if is_running else 0.018 * sin(phase * 2)
+	_rig_body.position = _body_rest_pos + Vector3.UP * lift
+	_rig_body.rotation.x = pitch
+	_rig_neck_head.rotation.x = -0.14 - pitch if is_running else sin(phase * 2 - 0.6) * 0.085
+	_rig_neck_head.rotation.y = 0.0
+	_rig_tail.rotation.x = (0.38 if is_running else 0.0) + sin(phase * 2) * 0.16
+	# Left/right fore, left/right hind. Stagger strikes as the trot opens into a gallop.
+	const GALLOP := [0.0, 0.085, 0.35, 0.435]
+	const WALK := [0.25, 0.75, 0.71, 0.21]
+	for i in 4:
+		var leg := _legs[i]
+		var u := fposmod(t - (GALLOP[i] if is_running else WALK[i]), 1.0)
+		var swing := clampf((u - contact) / (1.0 - contact), 0, 1)
+		var recovery := sin(PI * swing)
+		var reach := 0.33 - stride * minf(u, contact)
+		if u > contact:
+			reach = -0.33 * cos(PI * swing) - 0.065 * sin(TAU * swing)
+		# Subtract body motion from the foot target to pin the sole during stance.
+		var hip_shift := _rig_body.basis * leg.upper.position - leg.upper.position
+		var clearance := recovery * (0.197 if is_running else 0.102)
+		var drop := leg.rest_drop + lift + hip_shift.y - clearance
+		leg.place(reach + hip_shift.z, drop, pitch, -recovery * (0.91 if is_running else 0.55))

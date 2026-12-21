@@ -786,6 +786,43 @@ func _test_wildlife_and_forest() -> void:
 	NetworkManager.leave_game()
 
 
+func _check_footfalls(animal: Animal, running: bool) -> void:
+	var gait := animal.species + (" run" if running else " walk")
+	var min_height := INF
+	var max_clearance := 0.0
+	var min_bend := INF
+	var max_bend := -INF
+	var period := TAU if animal.species == "deer" else 1.0
+	for step in 200:
+		animal.set_animation_pose(period * step / 200.0, running)
+		var lowest := INF
+		for leg in animal._legs:
+			var foot := leg.foot as MeshInstance3D
+			var relative := animal.global_transform.affine_inverse() * foot.global_transform
+			var bounds := relative * foot.get_aabb()
+			lowest = minf(lowest, bounds.position.y)
+		min_height = minf(min_height, lowest)
+		max_clearance = maxf(max_clearance, lowest)
+		min_bend = minf(min_bend, animal._legs[0].shin.rotation.x)
+		max_bend = maxf(max_bend, animal._legs[0].shin.rotation.x)
+	_assert_true(absf(min_height) < 0.001, gait + " touches ground without penetrating")
+	_assert_true(max_bend - min_bend > 0.25, gait + " flexes the foreleg during recovery")
+	if animal.species == "deer" and not running:
+		_assert_true(max_clearance < 0.001, "Walking deer always has a supporting hoof")
+	else:
+		_assert_true(max_clearance > 0.04, gait + " has an airborne phase")
+
+	# During stance, moving the animal forward must leave its planted foot in place.
+	var deer := animal.species == "deer"
+	var leg := animal._legs[0 if deer else 2]
+	animal.set_animation_pose(PI * 0.5 if deer and not running else 0.0, running)
+	var pos := animal.to_local(leg.foot.global_position)
+	var speed := animal.run_speed if running else animal.walk_speed
+	animal.update_procedural_animation(0.05 / speed, speed, running)
+	var shift := animal.to_local(leg.foot.global_position) - pos
+	_assert_true(shift.distance_to(Vector3.BACK * 0.05) < 0.001, gait + " compensates for 5 cm of travel")
+
+
 func _test_animal_animations() -> void:
 	# 1. Verify exported articulated joint hierarchies exist with exact names (no .001 suffixes)
 	var deer_scene: PackedScene = load("res://assets/models/animal_deer.glb") as PackedScene
@@ -824,19 +861,25 @@ func _test_animal_animations() -> void:
 
 	_assert_true(deer != null and deer._rig_body != null, "Live deer has bound articulated rig")
 	if deer and deer._rig_body:
+		_check_footfalls(deer, false)
+		_check_footfalls(deer, true)
 		deer.set_animation_pose(PI * 0.5, false)
-		_assert_true(deer._rig_leg_fl.rotation.x > 0.35, "Deer walk swings front-left leg forward")
-		_assert_true(deer._rig_leg_fr.rotation.x < -0.35, "Deer walk swings front-right leg backward")
-		_assert_true(deer._rig_leg_br.rotation.x > 0.30, "Deer walk moves back-right leg diagonally with front-left")
+		_assert_true(deer._legs[0].upper.rotation.x > 0.35, "Deer walk swings front-left leg forward")
+		var right := deer._legs[1]
+		var extension := deer.to_local(right.foot.global_position) - deer.to_local(right.upper.global_position)
+		_assert_true(extension.z > 0.30, "Deer walk swings front-right leg backward")
+		_assert_true(deer._legs[3].upper.rotation.x > 0.30, "Deer walk moves back-right leg diagonally with front-left")
 		for _i in range(45):
 			deer.update_procedural_animation(0.05, 0.0, false)
-		_assert_true(absf(deer._rig_leg_fl.rotation.x) < 0.05, "Deer legs settle smoothly toward rest when idle")
+		_assert_true(absf(deer._legs[0].upper.rotation.x) < 0.05, "Deer legs settle smoothly toward rest when idle")
 
 	_assert_true(rabbit != null and rabbit._rig_body != null, "Live rabbit has bound articulated rig")
 	if rabbit and rabbit._rig_body:
+		_check_footfalls(rabbit, false)
+		_check_footfalls(rabbit, true)
 		rabbit.set_animation_pose(0.45, true)
 		_assert_true(rabbit._rig_body.position.y > rabbit._body_rest_pos.y + 0.25, "Rabbit hop apex lifts body clearly airborne")
-		_assert_true(absf(rabbit._rig_hind_l.rotation.x) > 0.20, "Rabbit hop swings hind legs dynamically")
+		_assert_true(absf(rabbit._legs[2].upper.rotation.x) > 0.20, "Rabbit hop swings hind legs dynamically")
 		_assert_true(rabbit._rig_ear_l.rotation.x > 0.20, "Rabbit hop sweeps ears back midair")
 		rabbit.set_animation_pose(0.10, false)
 		_assert_true(rabbit._rig_body.position.y <= rabbit._body_rest_pos.y + 0.01, "Rabbit crouch keeps body grounded before takeoff")

@@ -1,5 +1,7 @@
 """Generate all 27 Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
 
+Pass -- --wildlife-only to rebuild only the deer and rabbit GLBs and wildlife.blend.
+
 Outputs:
 - game/assets/models/*.glb (27 glTF Binary files)
 - art/blender/conquestlands_assets.blend
@@ -9,6 +11,7 @@ Outputs:
 """
 
 import math
+import sys
 from pathlib import Path
 import bpy
 import bmesh
@@ -691,6 +694,30 @@ def build_tree_autumn(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "tree_autumn", origin_at_z0=True)
 
 
+def articulated_leg(parent, name, x, profile, radii, fur, sole, foot_size, toe_offset):
+    """Four independent pivots. Profile pairs are forward distance and height."""
+    points = [Vector((x, y, z)) for y, z in profile]
+    for i, suffix in enumerate(("", "_shin", "_ankle")):
+        start, end = points[i:i + 2]
+        delta = end - start
+        tilt = math.atan2(delta.y, -delta.z)
+        radius = radii[i]
+        parts = [
+            create_mesh_part("segment", bm_cylinder(radii[i+1], radius, delta.length, 9),
+                             fur, (start + end) * 0.5, (tilt, 0, 0)),
+            create_mesh_part("joint", bm_icosphere(radius, 2), fur, start),
+        ]
+        if i == 0:
+            parts.append(create_mesh_part("muscle", bm_icosphere(radius, 2, (1, 1.22, 1.65)),
+                                          fur, start + delta * 0.33, (tilt, 0, 0)))
+        joint = join_parts_at_pivot(parts, name + suffix, start)
+        attach_child(joint, parent)
+        parent = joint
+    foot = create_mesh_part("sole", bm_beveled_box(*foot_size, foot_size[2] * 0.28),
+                            sole, points[-1] + Vector((0, toe_offset, 0)))
+    attach_child(join_parts_at_pivot([foot], name + "_foot", points[-1]), parent)
+
+
 def build_animal_rabbit(mats: dict) -> bpy.types.Object:
     """Articulated cottontail rabbit facing +Y (~0.58m long, ~0.48m tall) with hop rig."""
     root = make_empty_root("animal_rabbit", (0.0, 0.0, 0.0))
@@ -732,19 +759,15 @@ def build_animal_rabbit(mats: dict) -> bpy.types.Object:
     )
     attach_child(tail_obj, body_root)
 
-    # Hind legs pivoted at hip, front legs pivoted at shoulder (feet rest at exact z=0.0)
-    for sx, h_name, f_name in ((-0.115, "rabbit_hind_l", "rabbit_front_l"), (0.115, "rabbit_hind_r", "rabbit_front_r")):
-        hind_obj = join_parts_at_pivot([
-            create_mesh_part("hind_thigh", bm_icosphere(0.085, 1, (0.68, 1.28, 0.95)), mats["rabbit_fur"], (sx, -0.10, 0.11)),
-            create_mesh_part("hind_foot", bm_beveled_box(0.055, 0.155, 0.042, 0.015, 0.021), mats["rabbit_fur"], (sx, -0.01, 0.0)),
-        ], h_name, (sx, -0.09, 0.12))
-        attach_child(hind_obj, body_root)
-
-        front_obj = join_parts_at_pivot([
-            create_mesh_part("front_leg", bm_cylinder(0.026, 0.032, 0.14, 8, 0.07), mats["rabbit_fur"], (sx * 0.62, 0.15, 0.0)),
-            create_mesh_part("front_paw", bm_icosphere(0.032, 1, (0.90, 1.20, 0.60)), mats["fur_white"], (sx * 0.62, 0.17, 0.022)),
-        ], f_name, (sx * 0.62, 0.15, 0.13))
-        attach_child(front_obj, body_root)
+    for side, tag in ((-1, "l"), (1, "r")):
+        articulated_leg(body_root, "rabbit_hind_" + tag, side * 0.115,
+                        [(-0.09, 0.15), (-0.015, 0.095), (-0.15, 0.066), (-0.09, 0.022)],
+                        (0.056, 0.038, 0.023, 0.018), mats["rabbit_fur"], mats["rabbit_fur"],
+                        (0.059, 0.146, 0.044), 0.045)
+        articulated_leg(body_root, "rabbit_front_" + tag, side * 0.072,
+                        [(0.15, 0.16), (0.121, 0.105), (0.179, 0.073), (0.15, 0.018)],
+                        (0.031, 0.023, 0.018, 0.014), mats["rabbit_fur"], mats["fur_white"],
+                        (0.049, 0.076, 0.036), 0.016)
 
     return root
 
@@ -770,16 +793,12 @@ def build_animal_deer(mats: dict) -> bpy.types.Object:
     )
     attach_child(tail_obj, body_obj)
 
-    # 4 slender two-segment legs with dark hooves pivoted at shoulder/hip
-    for sx, x_tag in ((-0.16, "l"), (0.16, "r")):
-        for sy, is_rear, y_tag in ((0.38, False, "f"), (-0.36, True, "b")):
-            up_tilt = 0.08 if is_rear else -0.05
-            leg_obj = join_parts_at_pivot([
-                create_mesh_part("upper_leg", bm_cylinder(0.052, 0.088, 0.42, 8, 0.0), mats["deer_fur"], (sx, sy, 0.56), (up_tilt, 0.0, 0.0)),
-                create_mesh_part("lower_leg", bm_cylinder(0.036, 0.050, 0.38, 8, 0.0), mats["deer_fur"], (sx, sy + (0.02 if is_rear else -0.01), 0.22)),
-                create_mesh_part("hoof", bm_cylinder(0.044, 0.036, 0.07, 8, 0.035), mats["animal_eye"], (sx, sy + (0.02 if is_rear else -0.01), 0.0)),
-            ], f"deer_leg_{y_tag}{x_tag}", (sx, sy, 0.76))
-            attach_child(leg_obj, body_obj)
+    for sx, tag in ((-0.16, "l"), (0.16, "r")):
+        for y, bend, end in ((0.38, -1, "f"), (-0.36, 1, "b")):
+            articulated_leg(body_obj, "deer_leg_" + end + tag, sx,
+                            [(y, 0.76), (y + bend * 0.08, 0.54), (y - bend * (0.08 * 0.28 / 0.22), 0.32), (y, 0.04)],
+                            (0.096 if bend > 0 else 0.082, 0.052, 0.041, 0.029),
+                            mats["deer_fur"], mats["animal_eye"], (0.088, 0.125, 0.08), 0.012)
 
     # Angled graceful neck + head + muzzle + ears + connected forked antlers pivoted at chest base
     nh_parts = [
@@ -1315,6 +1334,23 @@ def main() -> None:
         ("wall_wood.glb", lambda: build_wall_wood(mats)),
         ("wall_bronze_stone.glb", lambda: build_wall_bronze_stone(mats)),
     ]
+
+    if "--wildlife-only" in sys.argv:
+        for filename, fn in builders:
+            if filename in ("animal_rabbit.glb", "animal_deer.glb"):
+                animal = fn()
+                export_glb(animal, filename)
+                if filename == "animal_rabbit.glb":
+                    animal.location.x = 0.78
+        bpy.ops.object.select_all(action="DESELECT")
+        for area in bpy.context.screen.areas:
+            if area.type == "VIEW_3D":
+                space = area.spaces.active
+                space.region_3d.view_distance = 3.4
+                space.region_3d.view_location = (0.3, 0.0, 0.74)
+                space.shading.color_type = "MATERIAL"
+        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH.with_name("wildlife.blend")))
+        return
 
     objs_by_name = {}
     for filename, fn in builders:
