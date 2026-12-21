@@ -431,10 +431,14 @@ func _build_ui() -> void:
 	lobby_plate.add_child(lobby_row)
 	lobby_row.add_child(_label("LOBBY", 15, Color(0.95, 0.82, 0.45), "display", HORIZONTAL_ALIGNMENT_LEFT))
 	_red_label = _label("Crimson: —", 13, Color(0.99, 0.58, 0.52), "bold", HORIZONTAL_ALIGNMENT_LEFT)
-	_red_label.custom_minimum_size = Vector2(190, 0)
+	_red_label.custom_minimum_size = Vector2(140, 0)
+	_red_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_red_label.clip_text = true
 	lobby_row.add_child(_red_label)
 	_blue_label = _label("Cobalt: —", 13, Color(0.55, 0.78, 1.0), "bold", HORIZONTAL_ALIGNMENT_LEFT)
-	_blue_label.custom_minimum_size = Vector2(190, 0)
+	_blue_label.custom_minimum_size = Vector2(140, 0)
+	_blue_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_blue_label.clip_text = true
 	lobby_row.add_child(_blue_label)
 	_switch_btn = _frame_button("Switch Team", 34.0)
 	_switch_btn.custom_minimum_size = Vector2(128, 34)
@@ -657,6 +661,7 @@ func _on_switch_pressed() -> void:
 func _on_leave_pressed() -> void:
 	AudioManager.play_sfx_2d("ui_click", -6.0)
 	NetworkManager.leave_game()
+	_refresh_lobby()
 
 
 func _on_conn_ok() -> void:
@@ -705,6 +710,8 @@ func _refresh_lobby() -> void:
 			int(float(s.get("match_duration_sec", 600.0)) / 60.0),
 			NetworkManager.players.size(),
 		]
+	else:
+		_status_label.text = "Not connected. Host or Join a match."
 
 
 func _capture_sequence() -> void:
@@ -753,11 +760,13 @@ func _start_live_world() -> void:
 	if ws == null:
 		return
 	var w: World = ws.instantiate()
+	w.preview_mode = true
 	add_child(w)
 	_live_world = w
 	if w.hud:
 		w.hud.visible = false
 	w.set_time_of_day_hours(12.0, true)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_build_tour_stops()
 	var cam := Camera3D.new()
 	cam.name = "MenuOrbitCamera"
