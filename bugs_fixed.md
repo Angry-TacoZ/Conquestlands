@@ -16,8 +16,9 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-010` | 2026-12-20 | `0e63f45` | SSAO/SSIL A/B trunk test shots framed the rippling river instead of a tree base | `_find_sunlit_edge_tree()` checked canopy directly at the trunk center (`> 0.52`), falling back to riverbank | Fixed & Verified |
 | `BUG-011` | 2026-12-20 | `d1000f1` | Grass stopped abruptly in a straight line at the `±500 m` playable border | `_is_clutter_excluded()` and `_build_horizon_grass_layer()` stopped at `±495–496 m` while Terrain3D extended to `±640 m` | Fixed & Verified |
 | `BUG-012` | 2026-12-20 | `8bb2ec8` | `HUD.gd` failed to parse & out-of-tree `Player.grant_xp()` crashed on `null` multiplayer | New `TalentTreeView` class wasn't in class cache yet; `push_player_state()` assumed `multiplayer != null` | Fixed & Verified |
-| `BUG-013` | 2026-12-20 | *Pending* | Remote teammates and enemies were invisible to other players in multiplayer | `Player._build_rig()` put **all** players' `_tp_root` meshes on Visual Layer 2, while cameras use `cull_mask = 5` (Layers 1 + 3 only) | Fixed & Verified |
-| `BUG-014` | 2026-12-20 | *Pending* | Decorative gray trail pebbles next to `Loose Stone (+2 Stone)` looked like uncollectible pickups | `TrailPebbleClutter` reused bright gray stone shading at `0.65–1.35×` scale right along dirt paths | Fixed & Verified |
+| `BUG-013` | 2026-12-20 | `ee8d08b` | Remote teammates and enemies were invisible to other players in multiplayer | `Player._build_rig()` put **all** players' `_tp_root` meshes on Visual Layer 2, while cameras use `cull_mask = 5` (Layers 1 + 3 only) | Fixed & Verified |
+| `BUG-014` | 2026-12-20 | `ee8d08b` | Decorative gray trail pebbles next to `Loose Stone (+2 Stone)` looked like uncollectible pickups | `TrailPebbleClutter` reused bright gray stone shading at `0.65–1.35×` scale right along dirt paths | Fixed & Verified |
+| `BUG-015` | 2026-12-20 | *Planned* | Spawn pad bricks shimmer/alias at 1440p with no visible improvement from Low to High AA | 27 non-icon 3D textures have `mipmaps/generate=false`, `StandardMaterial3D` defaults to non-anisotropic filter `3` (ignoring viewport AF), and High AA (`2x MSAA` only) does not antialias interior texture patterns | Confirmed — Planned Fix |
 
 ---
 
@@ -40,12 +41,17 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Fix:** Extended clutter bounds to `TERRAIN_VISUAL_HALF_EXTENT = 634.0` (while keeping collision walls at `±500 m`), excluded bare alpine peaks above `42 m`, expanded horizon grass to a `20×20` grid, and faded `sample_canopy()` linearly to `0.0` outside forest bounds.
 - **Verification:** Off-screen screenshot looking west past `x = -500 m` showed continuous rolling grass (`51,685` outer instances); `test_runner.tscn` **647/647** passed.
 
-### `BUG-013` — Remote players invisible in multiplayer
+### `BUG-013` — Remote players invisible in multiplayer (`ee8d08b`)
 - **Files:** `game/scripts/gameplay/Player.gd`, `game/scripts/gameplay/SurvivorRig.gd`
 - **Fix:** In `_update_local_or_remote_setup()`, remote players now render `_tp_rig` on **Visual Layer 1** (`SHADOW_CASTING_SETTING_ON`, nameplate visible), while the local player's `_tp_rig` stays on Visual Layer 1 with **`SHADOW_CASTING_SETTING_SHADOWS_ONLY`** (casts full-body shadows without blocking the first-person camera).
 - **Verification:** Unit tests assert remote `layers == 1`, `SHADOW_CASTING_SETTING_ON`, `nameplate.visible == true`, and local `SHADOW_CASTING_SETTING_SHADOWS_ONLY`, `nameplate.visible == false`.
 
-### `BUG-014` — Trail pebbles confused with collectible `Loose Stone`
+### `BUG-014` — Trail pebbles confused with collectible `Loose Stone` (`ee8d08b`)
 - **Files:** `game/scripts/gameplay/World.gd`
 - **Fix:** Assigned dedicated warm earthy gravel material (`_pebble_mat`: `Color(0.54, 0.44, 0.34)`, roughness `0.92`) and scaled `TrailPebbleClutter` down to flat road gravel (`0.24–0.44` horizontal, `0.28–0.42×` vertical, sunk `0.018 m` into dirt) so pebbles blend visually with the dirt trail instead of reading like gray collectible rock piles.
 - **Verification:** Visual close-up screenshot (`trail_rocks_fixed.png`) + unit test confirming gravel material & compact scale bounds (`x <= 0.50`, `y <= 0.25`).
+
+### `BUG-015` — Spawn pad 1440p texture aliasing & bypassed anisotropic filtering (*Planned*)
+- **Files:** `game/assets/textures/*.import` (25 files), `game/assets/models/cosmo_trees/bark_birch.png.import`, `game/assets/models/cosmo_trees/branchlet_autumn.png.import`, `game/scripts/gameplay/World.gd`, `game/scripts/autoload/GraphicsManager.gd`, and runtime `StandardMaterial3D` / `.glb` materials.
+- **Confirmed Root Cause:** Missing mipmaps (`HAS_MIP=false` on `stone_brick.png` and 26 other non-icon 3D textures), `StandardMaterial3D.texture_filter` defaulting to `3` (`LINEAR_WITH_MIPMAPS`) instead of `5` (`LINEAR_WITH_MIPMAPS_ANISOTROPIC`), and High AA using `2x MSAA` only (which does not filter interior texture detail). `stone_brick.png` also carries a top-edge riveted wall-trim band that repeats as thin orange stripes across the flat pad.
+- **Planned Fix:** See `iteration_log.md` → `## Planned Fixes & Backlog`.

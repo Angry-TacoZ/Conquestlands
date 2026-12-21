@@ -26,4 +26,24 @@ Chronological log of iterative improvements, design decisions, and major passes 
 | 20 | `f45d4a6` | Match Pacing | Raised default match time limit to **1 hour (`60 min` / `3600 s`)** with launcher options `15 / 30 / 60 min`. |
 | 21 | `d1000f1` | World Border | Extended near/mid clutter and `20×20` horizon grass across the `±634 m` outer visual terrain skirt while keeping collision walls at `±500 m`. |
 | 22 | `8bb2ec8` | XP & Talent Tree | Replaced the 45-second passive TP timer (and raw `+1 TP` drops) with gameplay **XP → Level → TP** progression (`Lv.1→2 = 100 XP`, `+50 XP/level`), added `Ore Prospecting` and `Timber & Stone Masonry` Tier 1 branch roots, enforced `Tier N = N TP` and Tier-1 branch gating, and built the visual branching **`TalentTreeView`** modal (`[T]`) + bottom-left XP bar. |
-| 23 | *Pending* | Player Body, Rig & Docs | Built reusable articulated `SurvivorRig` with live 3D armor pieces (Head/Chest/Legs/Feet/Wrists across Hide/Leather/Bronze) and held Weapon/Off-Hand models; fixed remote-player visibility bug; added animated **first-person look-down legs/feet** and **arms/fists** (alternating punches + loose-resource grab); added live draggable **3D `SURVIVOR` preview** in `[Tab]`; toned down `TrailPebbleClutter` into tiny earthy road gravel; created `bugs_fixed.md` and `iteration_log.md`. |
+| 23 | `ee8d08b` | Player Body, Rig & Docs | Built reusable articulated `SurvivorRig` with live 3D armor pieces (Head/Chest/Legs/Feet/Wrists across Hide/Leather/Bronze) and held Weapon/Off-Hand models; fixed remote-player visibility bug; added animated **first-person look-down legs/feet** and **arms/fists** (alternating punches + loose-resource grab); added live draggable **3D `SURVIVOR` preview** in `[Tab]`; toned down `TrailPebbleClutter` into tiny earthy road gravel; created `bugs_fixed.md` and `iteration_log.md`. |
+
+---
+
+## Planned Fixes & Backlog
+
+Items confirmed during investigation and queued for upcoming PRs. Once implemented and verified, move each item into the chronological table above (and update its matching entry in `bugs_fixed.md` if applicable).
+
+### Planned: Spawn Pad 1440p Texture Aliasing, Missing Mipmaps, Anisotropic Filtering & High AA Tier (`BUG-015`)
+- **Status:** Confirmed & planned (logged 2026-12-20; not yet implemented).
+- **Confirmed findings:**
+  - All 25 PNGs in `game/assets/textures/` (including `stone_brick.png` and `stone_brick_normal.png`, verified at runtime as `512×512`, `HAS_MIP=false`) plus `bark_birch.png` and `branchlet_autumn.png` in `game/assets/models/cosmo_trees/` have `mipmaps/generate=false`, causing grazing-angle stair-stepping/Moiré shimmer on thin mortar lines and making `texture_mipmap_bias` ineffective on those textures.
+  - `StandardMaterial3D.texture_filter` defaults to `3` (`TEXTURE_FILTER_LINEAR_WITH_MIPMAPS`), so `GraphicsManager`'s `viewport.anisotropic_filtering_level` (`Off / 4x / 16x`) does **not** apply to `camp_mat`, other runtime `StandardMaterial3D`s, or imported `.glb` materials (only Terrain3D and `bark_*.tres` explicitly opt into anisotropic filtering; `bark_birch` still lacks mipmaps).
+  - High AA currently uses `2x MSAA` only (`FXAA` and `TAA` disabled). MSAA smooths polygon edges/silhouettes but does not antialias interior texture patterns inside flat surfaces like the spawn pad cap, explaining why Low and High look nearly identical on the bricks.
+  - `stone_brick.png` also includes a top-edge riveted wall-trim band that tiles as repeating orange lines across the flat spawn-pad floor, amplifying grazing-angle texture aliasing.
+- **Planned implementation steps:**
+  1. Enable `mipmaps/generate=true` and re-import all 27 non-icon 3D textures (25 in `game/assets/textures/` plus `bark_birch.png` and `branchlet_autumn.png` in `game/assets/models/cosmo_trees/`).
+  2. Opt 3D `StandardMaterial3D`s (`camp_mat` and runtime/gameplay materials plus imported `.glb` materials where appropriate) into `BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC` so `Texture Quality` `Off / 4x / 16x` anisotropic filtering applies across the whole scene.
+  3. Strengthen the High AA tier (choose between `4x MSAA`, `2x MSAA + FXAA`, or `4x MSAA + TAA`) so High visibly outperforms Low and Medium on both polygon edges and sub-pixel specular/foliage shimmer.
+  4. Optionally separate the flat floor stone texture from the riveted trim band on `stone_brick.png`.
+  5. Verify with 1440p before/after screenshots on the spawn pad (Low vs. Medium vs. High AA and Texture Quality), unit tests (`res://tests/test_runner.tscn`), ENet loopback, and Windows export smoke-boot.

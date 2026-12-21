@@ -4,7 +4,7 @@ Real 2-process headless ENet multiplayer loopback verification for Conquestlands
 Spawns a Host process and a Client process over 127.0.0.1 and verifies handshake + world load.
 #>
 param(
-    [string]$GodotConsole = "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe",
+    [string]$GodotConsole = (Join-Path $env:LOCALAPPDATA "Godot48\Godot_v4.8-stable_win64_console.exe"),
     [int]$Port = 7799
 )
 

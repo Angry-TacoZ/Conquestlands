@@ -1,6 +1,6 @@
 [CmdletBinding(PositionalBinding = $false)]
 param(
-    [string]$Executable = "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64_console.exe",
+    [string]$Executable = (Join-Path $env:LOCALAPPDATA "Godot48\Godot_v4.8-stable_win64_console.exe"),
     [string]$ProjectPath = "",
     [Parameter(ValueFromRemainingArguments = $true)]
     [string[]]$PassArgs

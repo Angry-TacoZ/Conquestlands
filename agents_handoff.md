@@ -1,0 +1,12 @@
+# Conquestlands — Cross-Agent Handoff Log
+
+Shared continuity ledger for **all agent families** (Antigravity, Codex, Claude Code, Gemini CLI, Cursor, etc.).
+
+## How to Use
+- **On session start:** Read `AGENTS.md` and the latest entries below, then check `git status` and `git log -n 3 --oneline`.
+- **On every completed turn:** Append **one concise line** at the bottom noting anything important for the next agent picking up from the last commit.
+- **Format:** `- YYYY-MM-DD | <AgentFamily> | <branch>@<ref> | <one-line status, caveats, and next priority>`
+- Keep entries privacy-clean (no personal paths, usernames, secrets, or local IPs).
+
+## Log
+- 2026-12-20 | Antigravity | docs/agent-handoff-and-aa-plan (PR #1 over main@ee8d08b) | Initialized public GitHub repo Angry-TacoZ/Conquestlands & Draft PR #1 (docs, portable $env:LOCALAPPDATA tool paths, handoff protocol); main@ee8d08b passed 688/688 tests & ENet loopback (note: spear upright tilt in [Tab] not re-screenshotted); next planned fix is BUG-015 (enable mipmaps on 27 3D textures, opt StandardMaterial3D into anisotropic filtering, strengthen High AA).

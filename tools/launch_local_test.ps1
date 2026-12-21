@@ -4,7 +4,7 @@ Launches two side-by-side Godot 4.8 Conquestlands windows for local 1v1 multipla
 and prints this PC's LAN IPv4 addresses for 2-PC testing.
 #>
 param(
-    [string]$GodotExe = "C:\Users\angry\AppData\Local\Godot48\Godot_v4.8-stable_win64.exe"
+    [string]$GodotExe = (Join-Path $env:LOCALAPPDATA "Godot48\Godot_v4.8-stable_win64.exe")
 )
 
 $ErrorActionPreference = "Stop"
