@@ -19,6 +19,7 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-013` | 2026-12-20 | `ee8d08b` | Remote teammates and enemies were invisible to other players in multiplayer | `Player._build_rig()` put **all** players' `_tp_root` meshes on Visual Layer 2, while cameras use `cull_mask = 5` (Layers 1 + 3 only) | Fixed & Verified |
 | `BUG-014` | 2026-12-20 | `ee8d08b` | Decorative gray trail pebbles next to `Loose Stone (+2 Stone)` looked like uncollectible pickups | `TrailPebbleClutter` reused bright gray stone shading at `0.65–1.35×` scale right along dirt paths | Fixed & Verified |
 | `BUG-015` | 2026-12-20 | *Planned* | Spawn pad bricks shimmer/alias at 1440p with no visible improvement from Low to High AA | 27 non-icon 3D textures have `mipmaps/generate=false`, `StandardMaterial3D` defaults to non-anisotropic filter `3` (ignoring viewport AF), and High AA (`2x MSAA` only) does not antialias interior texture patterns | Confirmed — Planned Fix |
+| `BUG-016` | 2026-12-20 | `b7e4200` | Multiplayer launches truncate project paths containing spaces | PowerShell joins `Start-Process` arguments without preserving the project path as one argument. | Fixed & Verified |
 
 ---
 
@@ -55,3 +56,8 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Files:** `game/assets/textures/*.import` (25 files), `game/assets/models/cosmo_trees/bark_birch.png.import`, `game/assets/models/cosmo_trees/branchlet_autumn.png.import`, `game/scripts/gameplay/World.gd`, `game/scripts/autoload/GraphicsManager.gd`, and runtime `StandardMaterial3D` / `.glb` materials.
 - **Confirmed Root Cause:** Missing mipmaps (`HAS_MIP=false` on `stone_brick.png` and 26 other non-icon 3D textures), `StandardMaterial3D.texture_filter` defaulting to `3` (`LINEAR_WITH_MIPMAPS`) instead of `5` (`LINEAR_WITH_MIPMAPS_ANISOTROPIC`), and High AA using `2x MSAA` only (which does not filter interior texture detail). `stone_brick.png` also carries a top-edge riveted wall-trim band that repeats as thin orange stripes across the flat pad.
 - **Planned Fix:** See `iteration_log.md` → `## Planned Fixes & Backlog`.
+
+### `BUG-016` — Multiplayer launch paths containing spaces (`b7e4200`)
+- **Files** — `tools/launch_local_test.ps1` and `tools/test_multiplayer_loopback.ps1`.
+- **Fix** — Quote the project path for both processes in each launcher. Give each loopback run its own log directory and require both peers to confirm world load.
+- **Verification** — Both peers exited 1 on the spaced path before the fix. Afterward, both reported world load and exited 0 with and without spaces. Each GUI launch produced two responsive Conquestlands windows. A zero-exit stub without world load messages correctly failed verification.
