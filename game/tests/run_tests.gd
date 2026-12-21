@@ -1414,6 +1414,8 @@ func _test_world_territory_building_combat_scoring() -> void:
 	_assert_true(target_p.level == 2 and target_p.xp == 20 and target_p.tech_points == 3, "Enemy elimination grants 120 XP (Lv.1->2, +1 TP, 20 XP remainder)")
 
 	# 4. Scoring & Win Condition (Point Cap + Timer Expiry)
+	_assert_eq(GameConfig.DEFAULT_POINT_CAP, 5000, "GameConfig.DEFAULT_POINT_CAP is 5000")
+	_assert_eq(world.point_cap, 5000, "World initializes default point_cap to 5000")
 	world.point_cap = 3
 	world.scores = {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
 	world.match_over = false
