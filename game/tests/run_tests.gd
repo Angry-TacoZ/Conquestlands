@@ -54,11 +54,24 @@ func _run_all() -> void:
 
 
 func _test_audio_manager() -> void:
-	_assert_eq(AudioManager.SFX_IDS.size(), 16, "AudioManager defines all 16 SFX IDs")
+	_assert_eq(AudioManager.SFX_IDS.size(), 20, "AudioManager defines all 20 SFX IDs")
 	for sfx_id: String in AudioManager.SFX_IDS:
 		var has_stream := AudioManager.sfx_streams.has(sfx_id) and AudioManager.sfx_streams[sfx_id] is AudioStream
 		_assert_true(has_stream, "AudioManager loaded SFX stream: " + sfx_id)
 
+	for cue: String in ["chop_wood", "mine_ore", "punch", "metal_clang", "build_place", "bear_warning", "deer_call"]:
+		var clip := AudioManager.sfx_streams.get(cue) as AudioStreamMP3
+		_assert_true(clip != null and not clip.loop and clip.get_length() > 0, "One-shot MP3: " + cue)
+	var theme := AudioManager._load_music_stream("menu_theme") as AudioStreamMP3
+	_assert_true(theme != null and theme.loop, "Supplied menu track loops")
+	for weapon: String in ["bronze_axe", "bronze_pickaxe", "bronze_spear"]:
+		_assert_eq(World.impact_sfx(weapon, true), "metal_clang", weapon + " vs structure")
+		_assert_eq(World.impact_sfx(weapon, false, true), "metal_clang", weapon + " vs armor")
+		_assert_eq(World.impact_sfx(weapon, false), "hit_flesh", weapon + " vs flesh")
+	_assert_eq(World.impact_sfx("hands", false), "punch", "Unarmed hit")
+	_assert_eq(World.impact_sfx("stone_axe", true), "hit_structure", "Stone vs structure")
+	_assert_eq(World.impact_sfx("spear", false, true), "hit_flesh", "Nonmetal vs armor")
+	_assert_eq(World.impact_sfx("", false, true), "hit_flesh", "No melee weapon supplied")
 	var orig_sfx := AudioManager.sfx_volume
 	var orig_mus := AudioManager.music_volume
 	AudioManager.set_sfx_volume(1.5, false)

@@ -2333,13 +2333,13 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			sync_resource_node.rpc(col.node_uid, col.depleted, col.hp)
 	elif col is Player:
 		if col.team != attacker.team and not col.is_dead:
-			apply_damage_to_player(col.peer_id, dmg, attacker.peer_id)
+			apply_damage_to_player(col.peer_id, dmg, attacker.peer_id, weapon_id)
 	elif col is Animal:
 		if col.is_alive:
-			apply_damage_to_animal(col.animal_uid, dmg, attacker.peer_id)
+			apply_damage_to_animal(col.animal_uid, dmg, attacker.peer_id, weapon_id)
 	elif col is Structure:
 		if col.owner_team != attacker.team:
-			apply_damage_to_structure(col.struct_uid, struct_dmg, attacker.peer_id)
+			apply_damage_to_structure(col.struct_uid, struct_dmg, attacker.peer_id, weapon_id)
 
 
 func server_handle_fire_bow(shooter: Player, origin: Vector3, dir: Vector3) -> void:
@@ -2435,14 +2435,22 @@ func server_handle_smelt_bronze(p: Player) -> void:
 		p.notify_toast.rpc_id(p.peer_id, res["reason"])
 
 
-func apply_damage_to_animal(animal_uid: String, damage: int, attacker_peer: int) -> Dictionary:
+static func impact_sfx(weapon_id: String, structure: bool, armored: bool = false) -> String:
+	if (structure or armored) and weapon_id in ["bronze_axe", "bronze_pickaxe", "bronze_spear"]:
+		return "metal_clang"
+	if structure:
+		return "hit_structure"
+	return "punch" if weapon_id == "hands" else "hit_flesh"
+
+
+func apply_damage_to_animal(animal_uid: String, damage: int, attacker_peer: int, weapon_id: String = "") -> Dictionary:
 	if not animals.has(animal_uid):
 		return {"killed": false, "hide_yield": 0}
 	var an: Animal = animals[animal_uid]
 	if not an.is_alive:
 		return {"killed": false, "hide_yield": 0}
 	var res: Dictionary = an.apply_damage(damage, attacker_peer)
-	_emit_world_sfx("hit_flesh", an.global_position + Vector3(0, 0.7, 0), -1.0)
+	_emit_world_sfx(impact_sfx(weapon_id, false), an.global_position + Vector3(0, 0.7, 0), -1.0)
 	if an.behavior == "aggressive" and attacker_peer > 0:
 		_trigger_combat_for_peer(attacker_peer, 12.0)
 	if bool(res.get("killed", false)):
@@ -2460,7 +2468,7 @@ func apply_damage_to_animal(animal_uid: String, damage: int, attacker_peer: int)
 	return res
 
 
-func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: int) -> void:
+func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: int, weapon_id: String = "") -> void:
 	if not players.has(target_peer):
 		return
 	var target: Player = players[target_peer]
@@ -2469,7 +2477,7 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 	var reduction: float = target.get_total_armor_reduction()
 	var final_dmg := maxi(1, int(round(float(raw_damage) * (1.0 - reduction))))
 	target.hp = maxi(0, target.hp - final_dmg)
-	_emit_world_sfx("hit_flesh", target.global_position + Vector3(0, 1.1, 0), 0.0)
+	_emit_world_sfx(impact_sfx(weapon_id, false, reduction > 0.0), target.global_position + Vector3(0, 1.1, 0), 0.0)
 	_trigger_combat_for_peer(target_peer, 12.0)
 	if attacker_peer > 0:
 		_trigger_combat_for_peer(attacker_peer, 12.0)
@@ -2488,19 +2496,20 @@ func apply_damage_to_player(target_peer: int, raw_damage: int, attacker_peer: in
 	target.push_player_state()
 
 
-func apply_damage_to_structure(struct_uid: String, damage: int, attacker_peer: int = 0) -> bool:
+func apply_damage_to_structure(struct_uid: String, damage: int, attacker_peer: int = 0, weapon_id: String = "") -> bool:
 	if not structures.has(struct_uid):
 		return false
 	var s: Structure = structures[struct_uid]
 	var s_pos := s.global_position + Vector3(0, 1.2, 0)
 	var def_team := s.owner_team
 	var destroyed := s.apply_damage(damage)
+	var impact := impact_sfx(weapon_id, true)
+	if not destroyed or impact == "metal_clang":
+		_emit_world_sfx(impact, s_pos, -1.0)
 	if destroyed:
 		structures.erase(struct_uid)
 		s.queue_free()
 		_emit_world_sfx("structure_destroy", s_pos, 1.0)
-	else:
-		_emit_world_sfx("hit_structure", s_pos, -1.0)
 	if attacker_peer > 0:
 		_trigger_combat_for_peer(attacker_peer, 12.0)
 	_trigger_combat_for_team_near(def_team, s_pos, 28.0, 12.0)

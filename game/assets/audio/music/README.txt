@@ -2,7 +2,7 @@ CONQUESTLANDS — DROP-IN MUSIC GUIDE (Google Flow / Lyria)
 
 Supported filenames in this folder (game/assets/audio/music/; .ogg, .mp3, or .wav):
 
-  menu_theme.ogg      (Main Menu & Lobby loop)
+  menu_theme.mp3      [INSTALLED] Main Menu & Lobby loop
   explore_theme.ogg   [INSTALLED] Calm out-of-combat gathering/building loop
   combat_theme.ogg    [INSTALLED] Dynamic battle music triggered when attacking or under attack
   victory_theme.ogg   (Match Complete screen music)
