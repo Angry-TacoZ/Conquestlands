@@ -209,3 +209,31 @@ Static pixel deltas at `1280×720` (`tree=(-114.3, 39.2)`, `canopy=0.67`, `cam_c
 | SSAO Off / SSIL Off | SSAO High / SSIL Off | SSAO High / SSIL High |
 | :---: | :---: | :---: |
 | ![SSAO off SSIL off](art/previews/comparisons/tier_separation_pass/ab_ssao_off_ssil_off.png) | ![SSAO high SSIL off](art/previews/comparisons/tier_separation_pass/ab_ssao_high_ssil_off.png) | ![SSAO high SSIL high](art/previews/comparisons/tier_separation_pass/ab_ssao_high_ssil_high.png) |
+
+## BUG-015
+
+Godot 4.8 Forward+, 2560×1440, fixed camera poses and seed 15015. Each pair shows a 960×320 native-resolution crop. Only AA and Texture Quality change together across tiers. Vegetation and lighting can move between frames. Compare the mortar near the far rim, plank grain and distant foliage. Fine edges soften with FXAA. The orange trim remains part of the stone texture.
+
+| View | Before (`a18089b`) | After (`01a03f7`) |
+| --- | --- | --- |
+| Pad Low | ![Before Pad Low](art/previews/bug-015/before_pad_0.png) | ![After Pad Low](art/previews/bug-015/after_pad_0.png) |
+| Pad Medium | ![Before Pad Medium](art/previews/bug-015/before_pad_1.png) | ![After Pad Medium](art/previews/bug-015/after_pad_1.png) |
+| Pad High | ![Before Pad High](art/previews/bug-015/before_pad_2.png) | ![After Pad High](art/previews/bug-015/after_pad_2.png) |
+| Bridge High | ![Before Bridge High](art/previews/bug-015/before_bridge_2.png) | ![After Bridge High](art/previews/bug-015/after_bridge_2.png) |
+| Forest High | ![Before Forest High](art/previews/bug-015/before_forest_2.png) | ![After Forest High](art/previews/bug-015/after_forest_2.png) |
+| Vista High | ![Before Vista High](art/previews/bug-015/before_vista_2.png) | ![After Vista High](art/previews/bug-015/after_vista_2.png) |
+
+On High, a 16-frame horizontal slide of 2 mm per frame produced a mean absolute grayscale change of 1.529 before and 1.271 after on an 8-bit scale. [Per-step results](art/previews/bug-015/pad-motion.csv) use the 1600×320 region at (480, 560), converted with Pillow to L and differenced between consecutive frames. This includes genuine motion and smoothing. It cannot isolate aliasing or prove that all shimmer is gone.
+
+The [original audit](art/previews/bug-015/mipmap-audit-02b0459.csv) at `02b0459` matches the `a18089b` baseline for dimensions, level counts and scene references. The [new audit](art/previews/bug-015/mipmap-audit-01a03f7.csv) has 247 complete chains, 59 icons and 32 terrain data maps. The original 27 missing chains were the only changes in coverage. Counts represent unique referencing model scenes, excluding materials created in code.
+
+### Reproduction
+
+Use separate imported checkouts. Copy the harness `game/tests/capture_graphics_tiers.gd` and `tools/audit_mipmaps.gd` from `3e5c87a` into each checkout before running these PowerShell commands. The baseline should report 27 missing chains and 119 non-anisotropic material texture references. The candidate should exit zero. Inspect `build/mipmap-audit.csv` and `build/mip-check/`.
+
+```powershell
+& ./tools/run_godot_bg.ps1 -PassArgs @('--script', "$PWD/tools/audit_mipmaps.gd")
+$check = @('--resolution', '2560x1440', 'res://tests/capture_graphics_tiers.tscn', '--', '--mip-check')
+& ./tools/run_godot_bg.ps1 -PassArgs $check
+& ./tools/run_godot_bg.ps1 -PassArgs ($check + '--pad-motion')
+```

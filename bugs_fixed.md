@@ -18,7 +18,7 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-012` | 2026-12-20 | `8bb2ec8` | `HUD.gd` failed to parse & out-of-tree `Player.grant_xp()` crashed on `null` multiplayer | New `TalentTreeView` class wasn't in class cache yet; `push_player_state()` assumed `multiplayer != null` | Fixed & Verified |
 | `BUG-013` | 2026-12-20 | `ee8d08b` | Remote teammates and enemies were invisible to other players in multiplayer | `Player._build_rig()` put **all** players' `_tp_root` meshes on Visual Layer 2, while cameras use `cull_mask = 5` (Layers 1 + 3 only) | Fixed & Verified |
 | `BUG-014` | 2026-12-20 | `ee8d08b` | Decorative gray trail pebbles next to `Loose Stone (+2 Stone)` looked like uncollectible pickups | `TrailPebbleClutter` reused bright gray stone shading at `0.65–1.35×` scale right along dirt paths | Fixed & Verified |
-| `BUG-015` | 2026-12-20 | *Planned* | Spawn pad bricks shimmer/alias at 1440p with no visible improvement from Low to High AA | 27 non-icon 3D textures have `mipmaps/generate=false`, `StandardMaterial3D` defaults to non-anisotropic filter `3` (ignoring viewport AF), and High AA (`2x MSAA` only) does not antialias interior texture patterns | Confirmed — Planned Fix |
+| `BUG-015` | 2026-12-20 | `01a03f7` | Spawn pad bricks shimmer/alias at 1440p with no visible improvement from Low to High AA | 27 non-icon 3D textures have `mipmaps/generate=false`, `StandardMaterial3D` defaults to non-anisotropic filter `3` (ignoring viewport AF), and High AA (`2x MSAA` only) does not antialias interior texture patterns | Fixed & Verified |
 | `BUG-016` | 2026-12-20 | `b7e4200` | Multiplayer launches truncate project paths containing spaces | PowerShell joins `Start-Process` arguments without preserving the project path as one argument. | Fixed & Verified |
 
 ---
@@ -52,10 +52,11 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Fix:** Assigned dedicated warm earthy gravel material (`_pebble_mat`: `Color(0.54, 0.44, 0.34)`, roughness `0.92`) and scaled `TrailPebbleClutter` down to flat road gravel (`0.24–0.44` horizontal, `0.28–0.42×` vertical, sunk `0.018 m` into dirt) so pebbles blend visually with the dirt trail instead of reading like gray collectible rock piles.
 - **Verification:** Visual close-up screenshot (`trail_rocks_fixed.png`) + unit test confirming gravel material & compact scale bounds (`x <= 0.50`, `y <= 0.25`).
 
-### `BUG-015` — Spawn pad 1440p texture aliasing & bypassed anisotropic filtering (*Planned*)
+### `BUG-015` — Spawn pad 1440p texture aliasing & bypassed anisotropic filtering (`01a03f7`)
 - **Files:** `game/assets/textures/*.import` (25 files), `game/assets/models/cosmo_trees/bark_birch.png.import`, `game/assets/models/cosmo_trees/branchlet_autumn.png.import`, `game/scripts/gameplay/World.gd`, `game/scripts/autoload/GraphicsManager.gd`, and runtime `StandardMaterial3D` / `.glb` materials.
 - **Confirmed Root Cause:** Missing mipmaps (`HAS_MIP=false` on `stone_brick.png` and 26 other non-icon 3D textures), `StandardMaterial3D.texture_filter` defaulting to `3` (`LINEAR_WITH_MIPMAPS`) instead of `5` (`LINEAR_WITH_MIPMAPS_ANISOTROPIC`), and High AA using `2x MSAA` only (which does not filter interior texture detail). `stone_brick.png` also carries a top-edge riveted wall-trim band that repeats as thin orange stripes across the flat pad.
-- **Planned Fix:** See `iteration_log.md` → `## Planned Fixes & Backlog`.
+- **Fix** — Generated the 27 missing mip chains. Enabled viewport-controlled anisotropy in `World.gd` and in 27 textured GLBs via `game/tools/import_model_materials.gd`. High now combines 2× MSAA and FXAA in `GraphicsManager.gd`. The decorative trim is unchanged.
+- **Verification** — `tools/audit_mipmaps.gd` reported zero failures across 338 rows. `game/tests/run_tests.gd` passed 689 checks. Both peers loaded the world, and the Windows export booted. See [captures](visual_comparisons.md#bug-015) and [timings](benchmarks.md#bug-015) for tradeoffs. Existing Terrain3D camera and export errors and shutdown resource diagnostics remain.
 
 ### `BUG-016` — Multiplayer launch paths containing spaces (`b7e4200`)
 - **Files** — `tools/launch_local_test.ps1` and `tools/test_multiplayer_loopback.ps1`.
