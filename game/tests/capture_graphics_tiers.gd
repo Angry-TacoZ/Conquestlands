@@ -10,6 +10,8 @@ func _ready() -> void:
 
 func _run() -> void:
 	PerfTestUtil.uncap_framerate("GFX_BENCH")
+	if "--mip-check" in OS.get_cmdline_user_args():
+		seed(15015)
 	var orig_settings: Dictionary = GraphicsManager.settings.duplicate(true)
 	GraphicsManager.apply_preset(GraphicsManager.QUALITY_HIGH, false)
 
@@ -40,6 +42,11 @@ func _run() -> void:
 
 	var out_dir: String = ProjectSettings.globalize_path("res://../art/previews")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+
+	if "--mip-check" in OS.get_cmdline_user_args():
+		var success := await _capture_mipmaps(world, cam)
+		get_tree().quit(0 if success else 1)
+		return
 
 	var tiers: Array[Array] = [
 		[GraphicsManager.QUALITY_LOW, "gfx_low.png", "LOW"],
@@ -323,3 +330,36 @@ func _nudge_clear_of_forest(eco: ForestEcosystem, target: Vector2, min_d: float 
 		if not moved:
 			break
 	return p
+
+
+# Keep unrelated settings on High. Use identical poses for every AA/texture pair.
+func _capture_mipmaps(world: World, cam: Camera3D) -> bool:
+	var output := ProjectSettings.globalize_path("res://../build/mip-check")
+	DirAccess.make_dir_recursive_absolute(output)
+	var camp := Vector3(-GameConfig.CAMP_X, world.get_terrain_height(-GameConfig.CAMP_X, GameConfig.CAMP_Z), GameConfig.CAMP_Z)
+	var bridge := world.get_node("CitadelBridge_West").get_child(0) as MeshInstance3D
+	var forest := _nudge_clear_of_forest(world.forest_ecosystem, Vector2(135, -175))
+	var eye := Vector3(forest.x, world.get_terrain_height(forest.x, forest.y) + 1.7, forest.y)
+	var views := {
+		"pad": [camp + Vector3(-4, 1.85, 1), camp + Vector3(1, 0.22, 1)],
+		"bridge": [bridge.global_position + Vector3(0, 1.7, 0), bridge.global_position + Vector3(10, 0.6, 0)],
+		"forest": [eye, eye + Vector3(28, 0, -36)],
+		"vista": [cam.global_position, Vector3(18, 18, 16)],
+	}
+	for view in views:
+		cam.global_position = views[view][0]
+		cam.look_at(views[view][1])
+		world.force_refresh_clutter_around(cam.global_position)
+		for tier in range(3):
+			GraphicsManager.settings["aa"] = tier
+			GraphicsManager.settings["textures"] = tier
+			GraphicsManager.apply_global_render_settings()
+			var stats := await PerfTestUtil.measure_steady_fps(get_tree())
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			var name_tag := "%s_%d" % [view, tier]
+			if img.get_size() != Vector2i(2560, 1440) or img.save_png(output.path_join(name_tag + ".png")) != OK:
+				push_error("Expected a writable 2560x1440 capture")
+				return false
+			print("MIP ", name_tag, " ", JSON.stringify(stats))
+	return true
