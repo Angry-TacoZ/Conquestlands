@@ -237,9 +237,9 @@ func _on_connection_failed() -> void:
 func _on_server_disconnected() -> void:
 	leave_game()
 	server_disconnected.emit()
-	if get_tree().current_scene and get_tree().current_scene.scene_file_path != "res://scenes/main_menu.tscn":
+	if get_tree().current_scene and get_tree().current_scene.scene_file_path != "res://scenes/main_menu_live.tscn":
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		get_tree().change_scene_to_file("res://scenes/main_menu_live.tscn")
 
 
 @rpc("any_peer", "reliable")

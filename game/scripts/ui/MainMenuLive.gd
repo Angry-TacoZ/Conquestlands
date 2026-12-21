@@ -1,7 +1,7 @@
 extends Node3D
-## DRAFT v1 main menu: restyles the existing lobby flow with the in-game HUD
-## design language (Cinzel/Alegreya, carved-oak 9-slice plates, gold trim).
-## Flow handlers mirror MainMenu.gd. Not wired as the launch scene yet.
+## Live main menu: lobby flow restyled with the in-game HUD design
+## language (Cinzel/Alegreya, carved-oak 9-slice plates, gold trim)
+## over a live preview world. Flow handlers mirror the former MainMenu.gd.
 
 var _font_display: Font
 var _font_body: Font
@@ -37,6 +37,8 @@ var _sfx_slider: HSlider
 var _sfx_pct_lbl: Label
 var _join_pending: bool = false
 var _join_pending_text: String = ""
+var _graphics_modal: PanelContainer
+var _graphics_settings_panel: GraphicsSettingsPanel
 var _live_world: World
 var _live_cam: Camera3D
 var _live_center: Vector3 = Vector3.ZERO
@@ -534,6 +536,7 @@ func _build_join_panel(holder: Control) -> void:
 
 func _build_options_panel(holder: Control) -> void:
 	var vb := _make_content_panel(holder, "options")
+	_graphics_modal = _panels["options"] as PanelContainer
 	_panel_header(vb, "OPTIONS")
 	var scroll := ScrollContainer.new()
 	scroll.name = "OptionsScroll"
@@ -545,6 +548,7 @@ func _build_options_panel(holder: Control) -> void:
 	inner.add_theme_constant_override("separation", 12)
 	scroll.add_child(inner)
 	var gfx_panel := GraphicsSettingsPanel.new()
+	_graphics_settings_panel = gfx_panel
 	gfx_panel.name = "GraphicsSettingsPanel"
 	gfx_panel.custom_minimum_size = Vector2(0, 376)
 	inner.add_child(gfx_panel)
@@ -764,8 +768,14 @@ func _capture_sequence() -> void:
 
 
 func _start_live_world() -> void:
-	for i in range(3):
-		await get_tree().process_frame
+	if NetworkManager.autotest_mp:
+		return
+	get_tree().create_timer(0.05).timeout.connect(_load_preview_world)
+
+
+func _load_preview_world() -> void:
+	if not is_inside_tree():
+		return
 	var ws := load("res://scenes/world.tscn") as PackedScene
 	if ws == null:
 		return
