@@ -726,6 +726,55 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_tech_tree()
 		_assert_eq(world.hud._talent_tree_view._node_cards.size(), TechTree.TECHS.size(), "TalentTreeView renders all %d talent nodes" % TechTree.TECHS.size())
 
+		# Player body, FP arms/legs, remote visibility bug fix, punch/grab/walk animations & 3D Tab Survivor preview
+		var lp: Player = world.local_player
+		_assert_true(lp._fp_legs_root != null and lp._fp_legs_rig != null and lp._fp_right_arm != null and lp._fp_left_arm != null, "Local player creates FP look-down legs and both FP arms")
+		_assert_eq(int(lp._fp_legs_rig.left_hip.get_child(0).layers), 4, "FP look-down legs render on Visual Layer 3 (mask=4)")
+		_assert_eq(int(lp._fp_right_arm.get_child(0).layers), 4, "FP right arm renders on Visual Layer 3 (mask=4)")
+		_assert_eq(int(lp._fp_left_arm.get_child(0).layers), 4, "FP left arm renders on Visual Layer 3 (mask=4)")
+		_assert_eq(int(lp._tp_rig.torso_pivot.get_child(0).cast_shadow), GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "Local player TP body casts SHADOWS_ONLY")
+		_assert_true(not lp._nameplate.visible, "Local player nameplate is hidden")
+
+		var remote_p: Player = load("res://scenes/player.tscn").instantiate()
+		world.add_child(remote_p)
+		remote_p.configure(2, "RemoteRival", GameConfig.TEAM_BLUE, Vector3(10, 15, 10), world)
+		await get_tree().process_frame
+		_assert_eq(int(remote_p._tp_rig.torso_pivot.get_child(0).layers), 1, "Remote player TP body renders on Visual Layer 1 (bug fix)")
+		_assert_eq(int(remote_p._tp_rig.torso_pivot.get_child(0).cast_shadow), GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "Remote player TP body casts normal shadows")
+		_assert_true(remote_p._nameplate.visible, "Remote player nameplate is visible")
+		remote_p.queue_free()
+
+		# Alternating punch, grab & stride animation checks
+		var start_side: int = lp._punch_side
+		lp._start_punch_anim()
+		_assert_true(absf(lp._punch_anim - 1.0) < 0.01 and lp._punch_side == -start_side, "First unarmed punch starts anim and flips side")
+		lp._start_punch_anim()
+		_assert_true(lp._punch_side == start_side, "Second unarmed punch alternates back to opposite fist")
+		lp._start_grab_anim()
+		_assert_true(absf(lp._grab_anim - 1.0) < 0.01, "Resource grab triggers grab animation")
+		var old_phase: float = lp._stride_phase
+		lp._animate_body(0.15, Vector3(0.0, 0.0, -Player.MOVE_SPEED), true)
+		_assert_true(lp._stride_phase > old_phase and lp._fp_legs_rig.left_hip.rotation.x * lp._fp_legs_rig.right_hip.rotation.x < 0.0, "Stride animation advances phase and swings legs in opposite directions")
+
+		# 3D [Tab] Survivor preview reflects all 7 equipped slots live
+		_assert_true(world.hud._inv_preview_vp != null and world.hud._inv_preview_vp.own_world_3d and world.hud._inv_preview_rig != null, "HUD [Tab] creates isolated 3D SubViewport Survivor preview")
+		lp.equipment = {
+			"head": "bronze_helm",
+			"chest": "bronze_cuirass",
+			"legs": "bronze_greaves",
+			"feet": "bronze_boots",
+			"wrists": "bronze_vambraces",
+			"weapon": "bronze_spear",
+			"off_hand": "bronze_buckler",
+		}
+		world.hud._rebuild_inventory_panel()
+		_assert_eq(world.hud._inv_preview_rig.active_visual_slots.size(), 7, "3D Survivor preview updates all 7 equipped slots visually")
+
+		# Trail pebbles use compact earthy gravel material distinct from Loose Stone pickups
+		_assert_true(world._pebble_mat != null, "World creates dedicated earthy gravel material for trail pebbles")
+		var peb_s: Vector3 = world._last_pebble_scale
+		_assert_true(peb_s == Vector3.ZERO or (peb_s.x <= 0.50 and peb_s.y <= 0.25), "Trail pebbles scaled down to flat road gravel (actual=%s)" % [peb_s])
+
 		_assert_true(world.hud._perf_panel != null, "HUD creates F3 performance overlay panel")
 		_assert_true(world.hud._perf_panel.visible, "Performance overlay starts visible on launch")
 		_assert_true(world.hud._perf_lbl.text.contains("FPS:"), "Performance overlay displays FPS readout")

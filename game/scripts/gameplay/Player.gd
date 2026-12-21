@@ -1,6 +1,8 @@
 extends CharacterBody3D
 class_name Player
 
+const SurvivorRigScript = preload("res://scripts/gameplay/SurvivorRig.gd")
+
 const MOVE_SPEED: float = 7.6
 const SPRINT_SPEED: float = 12.8
 const JUMP_VELOCITY: float = 5.2
@@ -38,16 +40,29 @@ var build_yaw: float = 0.0
 var _pitch: float = 0.0
 var _attack_cooldown: float = 0.0
 var _swing_anim: float = 0.0
+var _punch_anim: float = 0.0
+var _punch_side: int = 1
+var _grab_anim: float = 0.0
+var _grab_side: int = 1
+var _stride_phase: float = 0.0
+var _stride_blend: float = 0.0
+var _air_blend: float = 0.0
+var _tp_action_anim: float = 0.0
+var _tp_action_code: int = 0
+var _remote_prev_pos: Vector3 = Vector3.ZERO
 var _bob_phase: float = 0.0
 var _step_accum: float = 0.0
 var _net_send_accum: float = 0.0
 var _target_pos: Vector3 = Vector3.ZERO
 var _target_yaw: float = 0.0
 var _target_pitch: float = 0.0
+var _last_visual_equip_key: String = ""
 
 var _head: Node3D
 var _camera: Camera3D
 var _vm_pivot: Node3D
+var _fp_right_arm: Node3D
+var _fp_right_bracer: MeshInstance3D
 var _vm_stone_axe: Node3D
 var _vm_bronze_axe: Node3D
 var _vm_stone_pick: Node3D
@@ -56,9 +71,14 @@ var _vm_spear: Node3D
 var _vm_bronze_spear: Node3D
 var _vm_bow: Node3D
 var _offhand_pivot: Node3D
+var _fp_left_arm: Node3D
+var _fp_left_bracer: MeshInstance3D
 var _vm_wood_shield: Node3D
 var _vm_bronze_buckler: Node3D
+var _fp_legs_root: Node3D
+var _fp_legs_rig: Node3D
 var _tp_root: Node3D
+var _tp_rig: Node3D
 var _nameplate: Label3D
 var _ghost_root: Node3D
 var _ghost_mesh: Node3D
@@ -140,6 +160,10 @@ func _build_rig() -> void:
 	_vm_pivot = Node3D.new()
 	_vm_pivot.position = Vector3(0.32, -0.28, -0.48)
 	_camera.add_child(_vm_pivot)
+	var r_arm_built := _build_fp_arm(1.0)
+	_fp_right_arm = r_arm_built["root"]
+	_fp_right_bracer = r_arm_built["bracer"]
+	_vm_pivot.add_child(_fp_right_arm)
 
 	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
 	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
@@ -152,47 +176,39 @@ func _build_rig() -> void:
 	_offhand_pivot = Node3D.new()
 	_offhand_pivot.position = Vector3(-0.36, -0.26, -0.46)
 	_camera.add_child(_offhand_pivot)
+	var l_arm_built := _build_fp_arm(-1.0)
+	_fp_left_arm = l_arm_built["root"]
+	_fp_left_bracer = l_arm_built["bracer"]
+	_offhand_pivot.add_child(_fp_left_arm)
 	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 
-	# Third-person body (Layer 2)
-	_tp_root = Node3D.new()
-	add_child(_tp_root)
-	var tp_path := "res://assets/models/player_character.glb"
-	if ResourceLoader.exists(tp_path):
-		var packed := load(tp_path) as PackedScene
-		if packed:
-			var inst := packed.instantiate()
-			_tp_root.add_child(inst)
-	var team_badge := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = Vector3(0.28, 0.075, 0.28)
-	team_badge.mesh = box
-	team_badge.position = Vector3(0, 1.60, -0.012)
-	var badge_mat := StandardMaterial3D.new()
-	badge_mat.albedo_color = GameConfig.get_team_color(team)
-	badge_mat.emission_enabled = true
-	badge_mat.emission = badge_mat.albedo_color
-	badge_mat.emission_energy_multiplier = 0.85
-	team_badge.material_override = badge_mat
-	_tp_root.add_child(team_badge)
+	# First-person look-down lower body (Layer 3 / mask=4, shadows off so _tp_rig casts real shadow)
+	_fp_legs_root = Node3D.new()
+	_fp_legs_root.name = "FirstPersonLegs"
+	_fp_legs_root.position = Vector3(0.0, 0.0, 0.22)
+	add_child(_fp_legs_root)
+	_fp_legs_rig = SurvivorRigScript.new()
+	_fp_legs_rig.build(true)
+	_fp_legs_rig.set_team(team)
+	_fp_legs_rig.set_render_layer_and_shadows(4, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_fp_legs_root.add_child(_fp_legs_rig)
 
-	var cape_sash := MeshInstance3D.new()
-	var sash_box := BoxMesh.new()
-	sash_box.size = Vector3(0.30, 0.28, 0.04)
-	cape_sash.mesh = sash_box
-	cape_sash.position = Vector3(0, 1.04, 0.27)
-	cape_sash.material_override = badge_mat
-	_tp_root.add_child(cape_sash)
+	# Articulated Third-Person Body (Layer 1 for remote visibility; SHADOWS_ONLY for local player shadow)
+	_tp_root = Node3D.new()
+	_tp_root.name = "ThirdPersonBody"
+	add_child(_tp_root)
+	_tp_rig = SurvivorRigScript.new()
+	_tp_rig.build(false)
+	_tp_rig.set_team(team)
+	_tp_root.add_child(_tp_rig)
 
 	_nameplate = Label3D.new()
-	_nameplate.position = Vector3(0, 2.05, 0)
+	_nameplate.position = Vector3(0, 2.08, 0)
 	_nameplate.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_nameplate.font_size = 36
 	_nameplate.outline_size = 6
 	_tp_root.add_child(_nameplate)
-
-	_set_layer_recursive(_tp_root, 2)
 
 	# Build ghost preview in world space
 	_ghost_root = Node3D.new()
@@ -230,23 +246,148 @@ func _set_layer_recursive(node: Node, mask: int) -> void:
 		_set_layer_recursive(child, mask)
 
 
+func _build_fp_arm(side_sign: float) -> Dictionary:
+	var arm_root := Node3D.new()
+	var skin_mat := StandardMaterial3D.new()
+	skin_mat.albedo_color = Color(0.84, 0.67, 0.54)
+	skin_mat.roughness = 0.78
+
+	# Forearm angling smoothly from off-screen lower corner up to the wrist/fist
+	var forearm := MeshInstance3D.new()
+	var f_cyl := CylinderMesh.new()
+	f_cyl.top_radius = 0.046
+	f_cyl.bottom_radius = 0.060
+	f_cyl.height = 0.42
+	f_cyl.radial_segments = 10
+	forearm.mesh = f_cyl
+	forearm.material_override = skin_mat
+	forearm.position = Vector3(0.055 * side_sign, -0.10, 0.19)
+	forearm.rotation = Vector3(-1.12, 0.25 * side_sign, 0.0)
+	arm_root.add_child(forearm)
+
+	# Wrist bracer overlay (swaps material & visibility based on equipped wrists slot)
+	var bracer := MeshInstance3D.new()
+	var b_cyl := CylinderMesh.new()
+	b_cyl.top_radius = 0.056
+	b_cyl.bottom_radius = 0.064
+	b_cyl.height = 0.20
+	b_cyl.radial_segments = 10
+	bracer.mesh = b_cyl
+	bracer.position = Vector3(0.032 * side_sign, -0.06, 0.105)
+	bracer.rotation = Vector3(-1.12, 0.25 * side_sign, 0.0)
+	bracer.visible = false
+	arm_root.add_child(bracer)
+
+	# Sculpted fist (palm + knuckle ridge + thumb)
+	var fist := MeshInstance3D.new()
+	var palm_box := BoxMesh.new()
+	palm_box.size = Vector3(0.095, 0.095, 0.115)
+	fist.mesh = palm_box
+	fist.material_override = skin_mat
+	fist.position = Vector3(0.0, -0.01, -0.01)
+	arm_root.add_child(fist)
+
+	var thumb := MeshInstance3D.new()
+	var t_box := BoxMesh.new()
+	t_box.size = Vector3(0.042, 0.048, 0.072)
+	thumb.mesh = t_box
+	thumb.material_override = skin_mat
+	thumb.position = Vector3(-0.048 * side_sign, 0.025, -0.025)
+	thumb.rotation = Vector3(0.0, -0.35 * side_sign, 0.0)
+	arm_root.add_child(thumb)
+
+	_set_layer_recursive(arm_root, 4)
+	_set_shadow_mode_recursive(arm_root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	return {"root": arm_root, "bracer": bracer}
+
+
+func _set_shadow_mode_recursive(node: Node, shadow_mode: int) -> void:
+	if node is GeometryInstance3D:
+		node.cast_shadow = shadow_mode
+	for child in node.get_children():
+		_set_shadow_mode_recursive(child, shadow_mode)
+
+
+func is_unarmed() -> bool:
+	if is_dead:
+		return false
+	if active_slot == 0 and axe_tier_id == "":
+		return true
+	if active_slot == 1 and pick_tier_id == "":
+		return true
+	if active_slot == 2 and spear_tier_id == "":
+		return true
+	if active_slot == 3 and not has_bow:
+		return true
+	return false
+
+
 func _update_local_or_remote_setup() -> void:
 	var local := is_local_player()
 	if _camera:
 		_camera.current = local and not NetworkManager.autotest_mp
 	if _vm_pivot:
-		_vm_pivot.visible = local
+		_vm_pivot.visible = local and not is_dead
 	if _offhand_pivot:
-		_offhand_pivot.visible = local
+		_offhand_pivot.visible = local and not is_dead
+	if _fp_legs_root:
+		_fp_legs_root.visible = local and not is_dead
+	if _tp_rig:
+		_tp_rig.set_team(team)
+		if local:
+			_tp_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY)
+		else:
+			_tp_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	if _fp_legs_rig:
+		_fp_legs_rig.set_team(team)
 	if _nameplate:
 		_nameplate.text = player_name
 		_nameplate.modulate = GameConfig.get_team_color(team).lightened(0.2)
+		_nameplate.layers = 1
+		_nameplate.visible = not local
+	_remote_prev_pos = global_position
 	_refresh_viewmodel_visibility()
+
+
+func _sync_rig_equipment() -> void:
+	if _tp_rig:
+		_tp_rig.apply_equipment(equipment)
+	if _fp_legs_rig:
+		_fp_legs_rig.apply_equipment(equipment)
+	var wrist_id: String = str(equipment.get("wrists", ""))
+	var w_col: Color = Color(0.62, 0.45, 0.27)
+	var w_rough: float = 0.86
+	var w_metal: float = 0.0
+	var show_w: bool = wrist_id != ""
+	if wrist_id.begins_with("leather_"):
+		w_col = Color(0.34, 0.21, 0.12)
+		w_rough = 0.72
+	elif wrist_id.begins_with("bronze_"):
+		w_col = Color(0.78, 0.56, 0.25)
+		w_rough = 0.34
+		w_metal = 0.75
+	for br: MeshInstance3D in [_fp_right_bracer, _fp_left_bracer]:
+		if br == null:
+			continue
+		br.visible = show_w
+		if show_w:
+			var bm := StandardMaterial3D.new()
+			bm.albedo_color = w_col
+			bm.roughness = w_rough
+			bm.metallic = w_metal
+			br.material_override = bm
 
 
 func _refresh_viewmodel_visibility() -> void:
 	if not _vm_pivot:
 		return
+	var local := is_local_player()
+	_vm_pivot.visible = local and not is_dead
+	if _offhand_pivot:
+		_offhand_pivot.visible = local and not is_dead
+	if _fp_legs_root:
+		_fp_legs_root.visible = local and not is_dead
+
 	_vm_stone_axe.visible = (active_slot == 0) and (axe_tier_id == "stone_axe") and not is_dead
 	_vm_bronze_axe.visible = (active_slot == 0) and (axe_tier_id == "bronze_axe") and not is_dead
 	_vm_stone_pick.visible = (active_slot == 1) and (pick_tier_id == "stone_pickaxe") and not is_dead
@@ -255,10 +396,16 @@ func _refresh_viewmodel_visibility() -> void:
 	_vm_bronze_spear.visible = (active_slot == 2) and (spear_tier_id == "bronze_spear") and not is_dead
 	_vm_bow.visible = (active_slot == 3) and has_bow and not is_dead
 	var off_hand: String = str(equipment.get("off_hand", ""))
+	var has_shield: bool = (off_hand == "wood_shield" or off_hand == "bronze_buckler") and (active_slot != 3) and not is_dead
 	if _vm_wood_shield:
 		_vm_wood_shield.visible = (off_hand == "wood_shield") and (active_slot != 3) and not is_dead
 	if _vm_bronze_buckler:
 		_vm_bronze_buckler.visible = (off_hand == "bronze_buckler") and (active_slot != 3) and not is_dead
+	if _fp_right_arm:
+		_fp_right_arm.visible = not is_dead
+	if _fp_left_arm:
+		_fp_left_arm.visible = not is_dead and (is_unarmed() or has_shield or (active_slot == 3 and has_bow) or _grab_anim > 0.01 or _punch_anim > 0.01)
+	_sync_rig_equipment()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -296,6 +443,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.is_action_pressed("rotate_build"):
 			build_yaw = wrapf(build_yaw + PI * 0.25, 0.0, TAU)
 		elif event.is_action_pressed("interact"):
+			if world_ref != null and world_ref.get_nearest_ground_pickup(global_position, 3.6) != null:
+				_start_grab_anim()
 			request_interact.rpc_id(1)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -379,11 +528,69 @@ func _perform_primary_action() -> void:
 
 	var stats := TechTree.get_weapon_stats(weapon_id)
 	_attack_cooldown = float(stats["cooldown"])
-	_swing_anim = 1.0
-	AudioManager.play_sfx_2d("swing_whoosh", -6.0, 0.1)
 	var cam_pos := _camera.global_position
 	var cam_dir := -_camera.global_transform.basis.z
+	var aiming_pickup: bool = false
+	var space := get_world_3d().direct_space_state
+	var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * float(stats["range"]), 4)
+	rq.exclude = [get_rid()]
+	var hit := space.intersect_ray(rq)
+	if not hit.is_empty() and hit["collider"] is GroundPickup:
+		aiming_pickup = true
+
+	if aiming_pickup:
+		_start_grab_anim()
+		if multiplayer.has_multiplayer_peer():
+			play_action_anim.rpc(4)
+	elif weapon_id == "hands":
+		_start_punch_anim()
+		if multiplayer.has_multiplayer_peer():
+			play_action_anim.rpc(1 if _punch_side > 0 else 2)
+		AudioManager.play_sfx_2d("swing_whoosh", -6.0, 0.14)
+	else:
+		_swing_anim = 1.0
+		_tp_action_anim = 1.0
+		_tp_action_code = 3
+		if multiplayer.has_multiplayer_peer():
+			play_action_anim.rpc(3)
+		AudioManager.play_sfx_2d("swing_whoosh", -6.0, 0.1)
 	request_melee_or_harvest.rpc_id(1, cam_pos, cam_dir, weapon_id)
+
+
+func _start_punch_anim() -> void:
+	_punch_side = -_punch_side
+	_punch_anim = 1.0
+	_tp_action_anim = 1.0
+	_tp_action_code = 1 if _punch_side > 0 else 2
+	if _fp_left_arm and not is_dead:
+		_fp_left_arm.visible = true
+
+
+func _start_grab_anim() -> void:
+	_grab_anim = 1.0
+	_grab_side = 1 if is_unarmed() else -1
+	_tp_action_anim = 1.0
+	_tp_action_code = 4
+	if _fp_left_arm and not is_dead:
+		_fp_left_arm.visible = true
+
+
+func trigger_grab_anim_net() -> void:
+	if is_inside_tree() and multiplayer != null and multiplayer.has_multiplayer_peer():
+		play_action_anim.rpc(4)
+	elif is_local_player():
+		_start_grab_anim()
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func play_action_anim(anim_code: int) -> void:
+	var sender := multiplayer.get_remote_sender_id()
+	if sender != peer_id and sender != 1:
+		return
+	_tp_action_code = anim_code
+	_tp_action_anim = 1.0
+	if is_local_player() and anim_code == 4 and _grab_anim <= 0.1:
+		_start_grab_anim()
 
 
 func _compute_build_placement(struct_id: String) -> Dictionary:
@@ -418,31 +625,125 @@ func _physics_process(delta: float) -> void:
 	if _attack_cooldown > 0.0:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 
+	var anim_vel: Vector3 = Vector3.ZERO
+	var anim_floor: bool = true
 	if is_local_player():
 		_process_local_movement(delta)
 		_update_build_ghost()
+		anim_vel = velocity
+		anim_floor = is_on_floor()
 	else:
+		var prev_p: Vector3 = global_position
 		global_position = global_position.lerp(_target_pos, minf(1.0, delta * 14.0))
 		rotation.y = lerp_angle(rotation.y, _target_yaw, minf(1.0, delta * 14.0))
 		if _head:
 			_head.rotation.x = lerpf(_head.rotation.x, _target_pitch, minf(1.0, delta * 14.0))
+		anim_vel = (global_position - prev_p) / maxf(delta, 0.001)
+		anim_floor = absf(anim_vel.y) < 1.2
 
+	_animate_body(delta, anim_vel, anim_floor)
+
+
+func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
+	var local_vel: Vector3 = global_transform.basis.inverse() * move_vel
+	var horiz: float = Vector2(local_vel.x, local_vel.z).length()
+	var fwd_sign: float = -1.0 if local_vel.z > 0.6 else 1.0
+	var target_blend: float = clampf(horiz / MOVE_SPEED, 0.0, 1.35) if horiz > 0.25 else 0.0
+	_stride_blend = lerpf(_stride_blend, target_blend, minf(1.0, delta * 10.0))
+	_air_blend = lerpf(_air_blend, 0.0 if on_floor else 1.0, minf(1.0, delta * 9.0))
+	if _stride_blend > 0.02:
+		_stride_phase += delta * (4.6 + clampf(horiz, 0.0, SPRINT_SPEED) * 0.72) * fwd_sign
+
+	# Shared leg kinematics (+rot_x swings hip FORWARD toward -Z; -rot_x bends knee BACKWARD toward +Z)
+	var l_hip_x: float = sin(_stride_phase) * 0.56 * _stride_blend
+	var r_hip_x: float = -l_hip_x
+	var l_knee_x: float = -maxf(0.0, -cos(_stride_phase)) * 0.68 * _stride_blend
+	var r_knee_x: float = -maxf(0.0, cos(_stride_phase)) * 0.68 * _stride_blend
+	var pelvis_y_off: float = -absf(sin(_stride_phase)) * 0.032 * _stride_blend
+	if _air_blend > 0.01:
+		l_hip_x = lerpf(l_hip_x, 0.52, _air_blend)
+		l_knee_x = lerpf(l_knee_x, -0.75, _air_blend)
+		r_hip_x = lerpf(r_hip_x, -0.25, _air_blend)
+		r_knee_x = lerpf(r_knee_x, -0.45, _air_blend)
+		pelvis_y_off = lerpf(pelvis_y_off, 0.04, _air_blend)
+
+	if _fp_legs_rig != null and is_local_player():
+		_fp_legs_rig.apply_pose(l_hip_x, l_knee_x, r_hip_x, r_knee_x, Vector3.ZERO, Vector3.ZERO, pelvis_y_off, 0.0)
+
+	# Decay action timers
+	if _swing_anim > 0.0:
+		_swing_anim = maxf(0.0, _swing_anim - delta * 5.2)
+	if _punch_anim > 0.0:
+		_punch_anim = maxf(0.0, _punch_anim - delta * 4.8)
+	if _grab_anim > 0.0:
+		_grab_anim = maxf(0.0, _grab_anim - delta * 3.6)
+	if _tp_action_anim > 0.0:
+		_tp_action_anim = maxf(0.0, _tp_action_anim - delta * 4.2)
+
+	# Third-person animated limbs (local shadow & remote players)
+	if _tp_rig != null:
+		var l_arm := Vector3(-l_hip_x * 0.65, 0.0, 0.0)
+		var r_arm := Vector3(-r_hip_x * 0.65, 0.0, 0.0)
+		var twist: float = sin(_stride_phase) * 0.08 * _stride_blend
+		if _tp_action_anim > 0.0:
+			var act: float = sin(_tp_action_anim * PI)
+			if _tp_action_code == 1:
+				r_arm = Vector3(1.25 * act, 0.0, -0.15 * act)
+				twist = -0.28 * act
+			elif _tp_action_code == 2:
+				l_arm = Vector3(1.25 * act, 0.0, 0.15 * act)
+				twist = 0.28 * act
+			elif _tp_action_code == 3:
+				r_arm = Vector3(0.95 * act + 0.35, 0.0, -0.18 * act)
+			elif _tp_action_code == 4:
+				r_arm = Vector3(0.85 * act, 0.0, 0.25 * act)
+		_tp_rig.apply_pose(l_hip_x, l_knee_x, r_hip_x, r_knee_x, l_arm, r_arm, pelvis_y_off, twist)
+
+	# First-person arms, unarmed guard, punches, tool swings, and loose-resource grabs
 	if _vm_pivot and is_local_player():
-		var horiz := Vector2(velocity.x, velocity.z).length()
 		var move_ratio := clampf(horiz / SPRINT_SPEED, 0.0, 1.0)
 		_bob_phase += delta * (1.8 + move_ratio * 8.5)
 		var bob_x := cos(_bob_phase) * (0.004 + move_ratio * 0.016)
 		var bob_y := absf(sin(_bob_phase)) * (0.003 + move_ratio * 0.018)
-		var swing_z := 0.0
-		var swing_x_rot := 0.0
+		var unarmed := is_unarmed()
+
+		var r_pos := Vector3((0.28 if unarmed else 0.32) + bob_x, (-0.21 if unarmed else -0.26) - bob_y, (-0.44 if unarmed else -0.48))
+		var r_rot := Vector3.ZERO
+		var l_pos := Vector3((-0.28 if unarmed else -0.36) - bob_x * 0.65, (-0.21 if unarmed else -0.24) - bob_y * 0.85, (-0.44 if unarmed else -0.46))
+		var l_rot := Vector3.ZERO
+
 		if _swing_anim > 0.0:
-			_swing_anim = maxf(0.0, _swing_anim - delta * 5.5)
-			swing_x_rot = -sin(_swing_anim * PI) * 0.75
-			swing_z = -sin(_swing_anim * PI) * 0.14
-		_vm_pivot.position = Vector3(0.32 + bob_x, -0.28 - bob_y, -0.48 + swing_z)
-		_vm_pivot.rotation.x = swing_x_rot
+			var sc := sin(_swing_anim * PI)
+			r_rot.x -= sc * 0.78
+			r_pos.z -= sc * 0.14
+		if _punch_anim > 0.0:
+			var pc := sin(_punch_anim * PI)
+			if _punch_side > 0:
+				r_pos += Vector3(-0.10 * pc, 0.05 * pc, -0.30 * pc)
+				r_rot += Vector3(0.22 * pc, 0.18 * pc, 0.38 * pc)
+				l_pos.z += 0.06 * pc
+			else:
+				l_pos += Vector3(0.10 * pc, 0.05 * pc, -0.30 * pc)
+				l_rot += Vector3(0.22 * pc, -0.18 * pc, -0.38 * pc)
+				r_pos.z += 0.06 * pc
+		if _grab_anim > 0.0:
+			var gc := sin(_grab_anim * PI)
+			if _grab_side >= 0:
+				r_pos += Vector3(-0.08 * gc, -0.16 * gc, -0.26 * gc)
+				r_rot += Vector3(-0.52 * gc, 0.18 * gc, 0.25 * gc)
+			else:
+				l_pos += Vector3(0.08 * gc, -0.16 * gc, -0.26 * gc)
+				l_rot += Vector3(-0.52 * gc, -0.18 * gc, -0.25 * gc)
+
+		_vm_pivot.position = r_pos
+		_vm_pivot.rotation = r_rot
 		if _offhand_pivot:
-			_offhand_pivot.position = Vector3(-0.36 - bob_x * 0.65, -0.26 - bob_y * 0.85, -0.46)
+			_offhand_pivot.position = l_pos
+			_offhand_pivot.rotation = l_rot
+		if _fp_left_arm and not is_dead:
+			var off_hand: String = str(equipment.get("off_hand", ""))
+			var has_shield: bool = (off_hand == "wood_shield" or off_hand == "bronze_buckler") and (active_slot != 3)
+			_fp_left_arm.visible = unarmed or has_shield or (active_slot == 3 and has_bow) or _grab_anim > 0.01 or _punch_anim > 0.01
 
 
 func _process_local_movement(delta: float) -> void:
@@ -797,6 +1098,19 @@ func push_player_state() -> void:
 		level,
 		xp
 	)
+
+
+	if multiplayer.has_multiplayer_peer():
+		var eq_key: String = JSON.stringify(equipment)
+		if eq_key != _last_visual_equip_key:
+			_last_visual_equip_key = eq_key
+			sync_visual_equipment.rpc(equipment.duplicate(true))
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_visual_equipment(p_equip: Dictionary) -> void:
+	equipment = p_equip.duplicate(true)
+	_sync_rig_equipment()
 
 
 @rpc("authority", "call_local", "reliable")

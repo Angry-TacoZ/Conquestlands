@@ -1,0 +1,51 @@
+# Conquestlands — Bugs Fixed Log
+
+Dedicated register of confirmed defects, root causes, fixes, and verification results across **Conquestlands** (`Godot 4.8`, `Forward+` Vulkan).
+
+| ID | Date | Commit | Symptom | Root Cause | Status |
+|---|---|---|---|---|---|
+| `BUG-001` | 2026-12-18 | `ab6c055` | Unlocking Stone Tools in `[T]` still showed locked in `[C]` | `sync_player_state` `call_local` RPC wiped host/solo `unlocked_techs` array reference | Fixed & Verified |
+| `BUG-002` | 2026-12-19 | `fcb35bc` | Unlabeled stone clumps next to collectible `Loose Stone` looked un-interactable | Decorative `PebbleClutter` and under-embedded boulders resembled collectible nodes | Fixed & Verified |
+| `BUG-003` | 2026-12-19 | `3321aed` | Two tree species melded together in the same spot | `ResourceNode` spawned default `pine_0.scn` inside `_ready()` before `setup_multimesh_tree()` ran | Fixed & Verified |
+| `BUG-004` | 2026-12-19 | `3321aed` | Shimmering / aliased forest-floor textures at distance | `t3d_forest_albedo/normal.png.import` had `mipmaps/generate = false` | Fixed & Verified |
+| `BUG-005` | 2026-12-20 | `7f2b256` | Runtime script error toggling Terrain3D shadow casting | `Terrain3D` extends `Node3D`; property is `cast_shadows` (plural), not `cast_shadow` | Fixed & Verified |
+| `BUG-006` | 2026-12-20 | `298b5cd` | Windows WDDM VRAM counter returned `0` samples | Console launcher stub spawns a child `win64.exe` process that owns the GPU context | Fixed & Verified |
+| `BUG-007` | 2026-12-20 | `033e0dd` | Dark olive horizon band & crushed black forest interior shadows | First lighting pass darkened `ground_horizon_color` below sky horizon and cut forest ambient to `0.34` | Fixed & Verified |
+| `BUG-008` | 2026-12-20 | `90774b7` | Automated test/capture windows stole mouse cursor and desktop focus | `World._ready()` always captured cursor & launched windows on primary monitor with live audio | Fixed & Verified |
+| `BUG-009` | 2026-12-20 | `d8155bd` | Legacy unused `tree_*.glb` files re-exported by Blender generator | Generator still wrote pre-Cosmo tree files alongside active `cosmo_trees` assets | Fixed & Verified |
+| `BUG-010` | 2026-12-20 | `0e63f45` | SSAO/SSIL A/B trunk test shots framed the rippling river instead of a tree base | `_find_sunlit_edge_tree()` checked canopy directly at the trunk center (`> 0.52`), falling back to riverbank | Fixed & Verified |
+| `BUG-011` | 2026-12-20 | `d1000f1` | Grass stopped abruptly in a straight line at the `±500 m` playable border | `_is_clutter_excluded()` and `_build_horizon_grass_layer()` stopped at `±495–496 m` while Terrain3D extended to `±640 m` | Fixed & Verified |
+| `BUG-012` | 2026-12-20 | `8bb2ec8` | `HUD.gd` failed to parse & out-of-tree `Player.grant_xp()` crashed on `null` multiplayer | New `TalentTreeView` class wasn't in class cache yet; `push_player_state()` assumed `multiplayer != null` | Fixed & Verified |
+| `BUG-013` | 2026-12-20 | *Pending* | Remote teammates and enemies were invisible to other players in multiplayer | `Player._build_rig()` put **all** players' `_tp_root` meshes on Visual Layer 2, while cameras use `cull_mask = 5` (Layers 1 + 3 only) | Fixed & Verified |
+| `BUG-014` | 2026-12-20 | *Pending* | Decorative gray trail pebbles next to `Loose Stone (+2 Stone)` looked like uncollectible pickups | `TrailPebbleClutter` reused bright gray stone shading at `0.65–1.35×` scale right along dirt paths | Fixed & Verified |
+
+---
+
+## Detailed Notes
+
+### `BUG-001` — Tech unlock desync on Host/Solo (`ab6c055`)
+- **Files:** `game/scripts/gameplay/Player.gd`
+- **Fix:** Cloned arrays properly across `call_local` RPC boundaries so unlocking a tech in `[T]` stays immediately visible in `[C]`.
+
+### `BUG-002` — Uncollectible stone clump lookalikes (`fcb35bc`)
+- **Files:** `game/scripts/gameplay/World.gd`, `game/scripts/gameplay/ResourceNode.gd`
+- **Fix:** Removed misleading scattered clumps and embedded stone/ore boulders solidly into terrain height.
+
+### `BUG-003` — Melded dual-species trees (`3321aed`)
+- **Files:** `game/scripts/gameplay/World.gd`, `game/scripts/gameplay/ResourceNode.gd`
+- **Fix:** Set `use_shared_multimesh = true` inside `setup_multimesh_tree()` *before* calling `add_child()`, preventing `_ready()` from instantiating default pine geometry on top of Cosmo trees. Also replaced stale `"pine"` fallback key with `"oak"`.
+
+### `BUG-011` — Abrupt grass cutoff at playable border (`d1000f1`)
+- **Files:** `game/scripts/gameplay/World.gd`, `game/scripts/gameplay/ForestEcosystem.gd`
+- **Fix:** Extended clutter bounds to `TERRAIN_VISUAL_HALF_EXTENT = 634.0` (while keeping collision walls at `±500 m`), excluded bare alpine peaks above `42 m`, expanded horizon grass to a `20×20` grid, and faded `sample_canopy()` linearly to `0.0` outside forest bounds.
+- **Verification:** Off-screen screenshot looking west past `x = -500 m` showed continuous rolling grass (`51,685` outer instances); `test_runner.tscn` **647/647** passed.
+
+### `BUG-013` — Remote players invisible in multiplayer
+- **Files:** `game/scripts/gameplay/Player.gd`, `game/scripts/gameplay/SurvivorRig.gd`
+- **Fix:** In `_update_local_or_remote_setup()`, remote players now render `_tp_rig` on **Visual Layer 1** (`SHADOW_CASTING_SETTING_ON`, nameplate visible), while the local player's `_tp_rig` stays on Visual Layer 1 with **`SHADOW_CASTING_SETTING_SHADOWS_ONLY`** (casts full-body shadows without blocking the first-person camera).
+- **Verification:** Unit tests assert remote `layers == 1`, `SHADOW_CASTING_SETTING_ON`, `nameplate.visible == true`, and local `SHADOW_CASTING_SETTING_SHADOWS_ONLY`, `nameplate.visible == false`.
+
+### `BUG-014` — Trail pebbles confused with collectible `Loose Stone`
+- **Files:** `game/scripts/gameplay/World.gd`
+- **Fix:** Assigned dedicated warm earthy gravel material (`_pebble_mat`: `Color(0.54, 0.44, 0.34)`, roughness `0.92`) and scaled `TrailPebbleClutter` down to flat road gravel (`0.24–0.44` horizontal, `0.28–0.42×` vertical, sunk `0.018 m` into dirt) so pebbles blend visually with the dirt trail instead of reading like gray collectible rock piles.
+- **Verification:** Visual close-up screenshot (`trail_rocks_fixed.png`) + unit test confirming gravel material & compact scale bounds (`x <= 0.50`, `y <= 0.25`).

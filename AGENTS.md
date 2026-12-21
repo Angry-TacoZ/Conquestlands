@@ -17,6 +17,14 @@
   - Each held node awards `+1` point/sec to its owning team. First to `point_cap` wins, or highest score when timer expires.
 - **Tech Tree:** Data-driven 5-era structure in `game/scripts/autoload/TechTree.gd`. Ages 1 & 2 are playable; Ages 3–5 are defined roadmap tiers (`implemented = false`).
 
+## Living Project Documentation
+- **`bugs_fixed.md`** — Update whenever a bug is fixed (ID, date, commit, symptom, confirmed root cause, fix, files, verification).
+- **`iteration_log.md`** — Update on every iterative improvement from user feedback (goal, key changes, tradeoffs, commit).
+- **`benchmarks.md`** — Record uncapped RTX 4090 FPS/frame-time/VRAM runs.
+- **`visual_comparisons.md`** — Record major visual milestones with relative `art/previews/` links.
+- Keep all docs privacy-clean (no personal paths, usernames, or local IPs).
+- **Recurring Rule (Clutter Clarity):** Never place boulder-sized uncollectible decorative rocks near collectible ground pickups; decorative trail pebbles must remain small, flattened, earthy-toned gravel distinct from pale-grey `Loose Stone` pickups.
+
 ## Verification Commands
 ```powershell
 # 1. Regenerate textures

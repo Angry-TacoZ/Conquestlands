@@ -1,6 +1,7 @@
 extends Control
 
 const TalentTreeViewScript = preload("res://scripts/ui/TalentTreeView.gd")
+const SurvivorRigScript = preload("res://scripts/gameplay/SurvivorRig.gd")
 
 var _world: World = null
 
@@ -30,6 +31,11 @@ var _craft_panel: PanelContainer
 var _craft_list: VBoxContainer
 var _inv_panel: PanelContainer
 var _inv_stats_lbl: Label
+var _inv_preview_vp: SubViewport
+var _inv_preview_rig: Node3D
+var _inv_preview_yaw: float = PI + 0.28
+var _inv_preview_dragging: bool = false
+var _inv_preview_time: float = 0.0
 var _equip_slots: Dictionary = {} # slot_name -> InventorySlot
 var _resource_row: HBoxContainer
 var _bag_grid: GridContainer
@@ -468,32 +474,73 @@ func _build_hud() -> void:
 	var fig_title := Label.new()
 	fig_title.text = "SURVIVOR"
 	fig_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	fig_title.add_theme_color_override("font_color", Color(0.82, 0.78, 0.68))
+	fig_title.add_theme_color_override("font_color", Color(0.90, 0.82, 0.56))
 	fig_title.add_theme_font_size_override("font_size", 12)
 	fig_vb.add_child(fig_title)
 
-	# Stylized minimal survivor silhouette emblem inside the paper doll card
-	var head_dot := ColorRect.new()
-	head_dot.custom_minimum_size = Vector2(28, 28)
-	head_dot.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	head_dot.color = Color(0.34, 0.38, 0.46, 0.85)
-	fig_vb.add_child(head_dot)
+	# Live rotatable 3D Survivor preview reflecting currently equipped armor & weapons
+	var vp_box := SubViewportContainer.new()
+	vp_box.custom_minimum_size = Vector2(174, 248)
+	vp_box.stretch = true
+	vp_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	vp_box.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			_inv_preview_dragging = ev.pressed
+		elif ev is InputEventMouseMotion and _inv_preview_dragging:
+			_inv_preview_yaw += ev.relative.x * 0.014
+			if _inv_preview_rig != null:
+				_inv_preview_rig.rotation.y = _inv_preview_yaw
+	)
+	fig_vb.add_child(vp_box)
 
-	var body_rect := ColorRect.new()
-	body_rect.custom_minimum_size = Vector2(54, 62)
-	body_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	body_rect.color = Color(0.28, 0.32, 0.40, 0.85)
-	fig_vb.add_child(body_rect)
+	_inv_preview_vp = SubViewport.new()
+	_inv_preview_vp.size = Vector2i(174, 248)
+	_inv_preview_vp.own_world_3d = true
+	_inv_preview_vp.transparent_bg = true
+	_inv_preview_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_inv_preview_vp.msaa_3d = Viewport.MSAA_2X
+	vp_box.add_child(_inv_preview_vp)
 
-	var leg_row := HBoxContainer.new()
-	leg_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	leg_row.add_theme_constant_override("separation", 8)
-	fig_vb.add_child(leg_row)
-	for _l in range(2):
-		var leg_r := ColorRect.new()
-		leg_r.custom_minimum_size = Vector2(18, 56)
-		leg_r.color = Color(0.24, 0.28, 0.35, 0.85)
-		leg_row.add_child(leg_r)
+	var p_env_node := WorldEnvironment.new()
+	var p_env := Environment.new()
+	p_env.background_mode = Environment.BG_CLEAR_COLOR
+	p_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	p_env.ambient_light_color = Color(0.76, 0.80, 0.90)
+	p_env.ambient_light_energy = 0.90
+	p_env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	p_env_node.environment = p_env
+	_inv_preview_vp.add_child(p_env_node)
+
+	var key_light := DirectionalLight3D.new()
+	key_light.rotation_degrees = Vector3(-28.0, 32.0, 0.0)
+	key_light.light_color = Color(1.0, 0.95, 0.86)
+	key_light.light_energy = 1.9
+	_inv_preview_vp.add_child(key_light)
+
+	var rim_light := DirectionalLight3D.new()
+	rim_light.rotation_degrees = Vector3(-18.0, -148.0, 0.0)
+	rim_light.light_color = Color(0.62, 0.78, 1.0)
+	rim_light.light_energy = 1.05
+	_inv_preview_vp.add_child(rim_light)
+
+	var p_cam := Camera3D.new()
+	p_cam.fov = 34.0
+	p_cam.position = Vector3(0.0, 0.98, 3.25)
+	p_cam.look_at_from_position(Vector3(0.0, 0.98, 3.25), Vector3(0.0, 0.90, 0.0), Vector3.UP)
+	_inv_preview_vp.add_child(p_cam)
+
+	_inv_preview_rig = SurvivorRigScript.new()
+	_inv_preview_rig.build(false)
+	_inv_preview_rig.rotation.y = _inv_preview_yaw
+	_inv_preview_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_inv_preview_vp.add_child(_inv_preview_rig)
+
+	var drag_hint := Label.new()
+	drag_hint.text = "Drag to rotate"
+	drag_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	drag_hint.add_theme_font_size_override("font_size", 10)
+	drag_hint.add_theme_color_override("font_color", Color(0.64, 0.68, 0.76))
+	fig_vb.add_child(drag_hint)
 
 	var right_col := VBoxContainer.new()
 	right_col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -885,6 +932,12 @@ func _process(delta: float) -> void:
 			_map_view.queue_redraw()
 		_refresh_map_panel()
 
+	if _inv_panel and _inv_panel.visible and _inv_preview_rig != null:
+		_inv_preview_time += delta
+		_inv_preview_rig.rotation.y = _inv_preview_yaw
+		var breath: float = sin(_inv_preview_time * 2.1) * 0.012
+		_inv_preview_rig.apply_pose(0.03, -0.04, -0.03, -0.04, Vector3(0.08 + breath, 0.0, 0.08), Vector3(0.18 - breath, 0.0, -0.08), breath * 0.6, 0.0)
+
 	if _world and _world.local_player:
 		var p := _world.local_player
 		_stam_bar.value = p.stamina
@@ -1135,6 +1188,10 @@ func _rebuild_inventory_panel() -> void:
 	if not _world or not _world.local_player or not _resource_row or not _bag_grid:
 		return
 	var p: Player = _world.local_player
+
+	if _inv_preview_rig != null:
+		_inv_preview_rig.set_team(p.team)
+		_inv_preview_rig.apply_equipment(p.equipment)
 
 	# 1. Refresh 7 character equipment slots
 	for s_name: String in TechTree.EQUIP_SLOTS:

@@ -36,6 +36,7 @@ var _flower_mesh: Mesh = null
 var _pebble_mesh: Mesh = null
 var _grass_mat: ShaderMaterial = null
 var _fern_mat: ShaderMaterial = null
+var _pebble_mat: StandardMaterial3D = null
 var _flower_mats: Array[ShaderMaterial] = []
 var _tree_leaf_mats: Array[ShaderMaterial] = []
 var _last_clutter_chunk := Vector2i(99999, 99999)
@@ -48,6 +49,7 @@ var _pebble_chunks: Array[MultiMeshInstance3D] = []
 var _horizon_grass_chunks: Array[MultiMeshInstance3D] = []
 var _clutter_active_radius: int = CLUTTER_GRID_RADIUS
 var _pebble_draw_end: float = 85.0
+var _last_pebble_scale := Vector3.ZERO
 
 var scores := {GameConfig.TEAM_RED: 0, GameConfig.TEAM_BLUE: 0}
 var point_cap: int = GameConfig.DEFAULT_POINT_CAP
@@ -684,6 +686,10 @@ func _spawn_ground_clutter() -> void:
 	_pebble_root = Node3D.new()
 	_pebble_root.name = "TrailPebbleClutter"
 	add_child(_pebble_root)
+	_pebble_mat = StandardMaterial3D.new()
+	_pebble_mat.albedo_color = Color(0.54, 0.44, 0.34)
+	_pebble_mat.roughness = 0.92
+	_pebble_mat.metallic = 0.0
 
 	_grass_chunks.clear()
 	_fern_chunks.clear()
@@ -748,6 +754,7 @@ func _spawn_ground_clutter() -> void:
 			pb_mmi.extra_cull_margin = 1.5
 			pb_mmi.visibility_range_end = 85.0
 			pb_mmi.visibility_range_end_margin = 14.0
+			pb_mmi.material_override = _pebble_mat
 			_pebble_root.add_child(pb_mmi)
 			_pebble_chunks.append(pb_mmi)
 
@@ -1046,9 +1053,11 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 				var py: float = get_terrain_height(px, pz)
 				if py < TerrainMath.get_water_level(px, pz) + 0.35:
 					continue
-				var sc: float = rng.randf_range(0.65, 1.35)
-				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc))
-				pb_transforms.append(Transform3D(basis, Vector3(px, py - 0.015, pz)))
+				var sc: float = rng.randf_range(0.24, 0.44)
+				var sc_vec := Vector3(sc, sc * rng.randf_range(0.28, 0.42), sc)
+				_last_pebble_scale = sc_vec
+				var basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(sc_vec)
+				pb_transforms.append(Transform3D(basis, Vector3(px, py - 0.018, pz)))
 			var pb_mm: MultiMesh = _pebble_chunks[slot].multimesh
 			pb_mm.instance_count = pb_transforms.size()
 			for i in range(pb_transforms.size()):
@@ -2161,6 +2170,7 @@ func _collect_ground_pickup_for_player(p: Player, gp: GroundPickup) -> void:
 	p.inventory[r_type] = int(p.inventory.get(r_type, 0)) + amt
 	p.notify_toast.rpc_id(p.peer_id, "+%d %s (+%d XP)" % [amt, GameConfig.RESOURCE_LABELS.get(r_type, r_type), xp_gain])
 	p.grant_xp(xp_gain, "pickup")
+	p.trigger_grab_anim_net()
 	_emit_world_sfx("harvest_hide", gp.global_position, -2.0)
 	if multiplayer.has_multiplayer_peer():
 		sync_ground_pickup.rpc(gp.pickup_uid, true)
