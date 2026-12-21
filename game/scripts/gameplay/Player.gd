@@ -46,6 +46,7 @@ var _grab_anim: float = 0.0
 var _grab_side: int = 1
 var _bow_draw: float = 0.0
 var _bow_drawing: bool = false
+var _bow_draw_by_input: bool = false
 var _bow_releasing: bool = false
 var _bow_draw_remote: float = 0.0
 var _bow_sync_accum: float = 0.0
@@ -188,7 +189,7 @@ func _build_rig() -> void:
 	_fp_left_arm = l_arm_built["root"]
 	_fp_left_bracer = l_arm_built["bracer"]
 	_offhand_pivot.add_child(_fp_left_arm)
-	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.0, -0.01, 0.045), Vector3(0.0, 0.08, 0.0))
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.0, 0.05, 0.015), Vector3(0.0, 0.08, 0.0))
 	_setup_bow_nodes()
 	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
@@ -557,7 +558,7 @@ func _perform_primary_action() -> void:
 			if world_ref and world_ref.hud:
 				world_ref.hud.show_toast("Out of arrows! Craft Arrows in [C].")
 			return
-		_start_bow_draw()
+		_start_bow_draw(true)
 		return
 
 	var weapon_id := "hands"
@@ -673,6 +674,8 @@ func _compute_build_placement(struct_id: String) -> Dictionary:
 func _physics_process(delta: float) -> void:
 	if _attack_cooldown > 0.0:
 		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+	if is_local_player() and active_slot == 3 and has_bow and not _bow_drawing and not _bow_releasing and _attack_cooldown <= 0.0 and int(inventory.get("arrows", 0)) > 0 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not (world_ref and world_ref.is_ui_blocking_input()):
+		_start_bow_draw(true)
 	if is_local_player() and _bow_drawing:
 		_update_bow_draw(delta)
 	elif _bow_releasing:
@@ -800,8 +803,8 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 			var draw_e: float = bd_v * bd_v * (3.0 - 2.0 * bd_v)
 			l_pos += Vector3(0.16, 0.10, -0.10) * (0.35 + 0.65 * draw_e)
 			l_rot += Vector3(-0.12 * draw_e, 0.10 * draw_e, 0.05 * draw_e)
-			r_pos += Vector3(-0.26, 0.07, 0.20) * draw_e
-			r_rot += Vector3(0.30 * draw_e, -0.35 * draw_e, 0.22 * draw_e)
+			r_pos += Vector3(-0.49, 0.20, 0.31) * draw_e
+			r_rot += Vector3(0.30 * draw_e, 0.45 * draw_e, -0.25 * draw_e)
 			_update_bow_string(bd_v)
 		elif _vm_bow != null:
 			_update_bow_string(0.0)
@@ -1287,10 +1290,11 @@ func _setup_bow_nodes() -> void:
 	_update_bow_string(0.0)
 
 
-func _start_bow_draw() -> void:
+func _start_bow_draw(from_input: bool = false) -> void:
 	if _attack_cooldown > 0.0 or _bow_drawing or is_dead:
 		return
 	_bow_drawing = true
+	_bow_draw_by_input = from_input
 	_bow_releasing = false
 	_bow_draw = 0.0
 	_bow_sync_accum = 0.0
@@ -1302,6 +1306,7 @@ func _release_bow_draw() -> void:
 	if not _bow_drawing:
 		return
 	_bow_drawing = false
+	_bow_draw_by_input = false
 	_bow_sync_accum = 0.0
 	if _bow_draw < 0.25:
 		_bow_draw = 0.0
@@ -1322,6 +1327,7 @@ func _release_bow_draw() -> void:
 
 func _cancel_bow_draw() -> void:
 	_bow_drawing = false
+	_bow_draw_by_input = false
 	_bow_releasing = false
 	_bow_draw = 0.0
 	_bow_sync_accum = 0.0
@@ -1331,6 +1337,9 @@ func _cancel_bow_draw() -> void:
 
 func _update_bow_draw(delta: float) -> void:
 	if not _bow_drawing:
+		return
+	if _bow_draw_by_input and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_release_bow_draw()
 		return
 	if is_dead or active_slot != 3 or not has_bow or int(inventory.get("arrows", 0)) <= 0:
 		_cancel_bow_draw()
@@ -1346,7 +1355,7 @@ func _update_bow_string(draw01: float) -> void:
 	if _bow_string_top == null or _bow_string_bottom == null:
 		return
 	var pull: float = draw01 * 0.30
-	var apex := Vector3(0.014, 0.02, 0.068 + pull)
+	var apex := Vector3(0.028, 0.02, 0.068 + pull)
 	_place_string_segment(_bow_string_top, Vector3(0.0, 0.54, 0.068), apex)
 	_place_string_segment(_bow_string_bottom, Vector3(0.0, -0.54, 0.068), apex)
 	if _bow_arrow_node != null:

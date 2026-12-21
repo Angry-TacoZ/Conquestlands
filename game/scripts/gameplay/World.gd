@@ -2321,13 +2321,13 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			var sfx_map := {
 				"wood": "chop_wood",
 				"bush": "chop_wood",
-				"stone": "mine_stone",
+				"stone": "mine_ore",
 				"copper": "mine_ore",
 				"tin": "mine_ore",
 				"hide": "harvest_hide",
 			}
-			var harvest_sid: String = str(sfx_map.get(col.resource_type, "mine_stone"))
-			var harvest_vol: float = 6.0 if harvest_sid == "mine_stone" else 0.0
+			var harvest_sid: String = str(sfx_map.get(col.resource_type, "mine_ore"))
+			var harvest_vol: float = 6.0 if col.resource_type == "stone" else 0.0
 			_emit_world_sfx(harvest_sid, hit_pos, harvest_vol)
 			if bool(res.get("depleted", false)):
 				_emit_world_sfx("node_break", hit_pos, 1.0)
