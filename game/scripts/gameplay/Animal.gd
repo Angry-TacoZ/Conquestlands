@@ -332,7 +332,8 @@ func _find_nearest_player(max_dist: float, ignore_spawn_camp: bool) -> Node:
 
 
 func _physics_process(delta: float) -> void:
-	var is_auth: bool = (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
+	var in_preview: bool = world_ref != null and bool(world_ref.get("preview_mode"))
+	var is_auth: bool = in_preview or (not multiplayer.has_multiplayer_peer()) or multiplayer.is_server()
 	if not is_auth:
 		if is_alive:
 			var dist: float = global_position.distance_to(_target_pos)
@@ -347,7 +348,7 @@ func _physics_process(delta: float) -> void:
 		respawn_timer -= delta
 		if respawn_timer <= 0.0:
 			respawn_animal()
-			if world_ref and multiplayer.has_multiplayer_peer():
+			if world_ref and multiplayer.has_multiplayer_peer() and not in_preview:
 				world_ref.sync_animal_state.rpc(animal_uid, true, hp, global_position, rotation.y)
 		return
 

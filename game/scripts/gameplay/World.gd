@@ -64,6 +64,7 @@ var match_over: bool = false
 var winner_team: int = GameConfig.TEAM_NONE
 
 var _time_of_day_override: bool = false
+var preview_mode: bool = false
 var _base_ambient_energy: float = 0.46
 var _base_ambient_sky_contrib: float = 0.76
 var _current_night_factor: float = 0.0
@@ -130,7 +131,8 @@ func _ready() -> void:
 	_spawn_ground_pickups()
 	_spawn_resource_nodes()
 	_spawn_animals()
-	_spawn_players()
+	if not preview_mode:
+		_spawn_players()
 	_spawn_ground_clutter()
 	if GraphicsManager != null and not GraphicsManager.settings_changed.is_connected(apply_graphics_settings):
 		GraphicsManager.settings_changed.connect(apply_graphics_settings)
@@ -139,7 +141,7 @@ func _ready() -> void:
 	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
 	force_refresh_clutter_around(init_center)
 
-	if not NetworkManager.autotest_mp:
+	if not preview_mode and not NetworkManager.autotest_mp:
 		hud = HUD_SCENE.instantiate()
 		add_child(hud)
 		hud.bind_world(self)
@@ -2070,7 +2072,7 @@ func _spawn_players() -> void:
 
 
 func _process(delta: float) -> void:
-	if not match_over and not _time_of_day_override:
+	if not preview_mode and not match_over and not _time_of_day_override:
 		time_of_day_hours = fposmod(time_of_day_hours + (24.0 / maxf(60.0, match_duration_sec)) * delta, 24.0)
 		_apply_time_of_day(false)
 
@@ -2087,6 +2089,8 @@ func _process(delta: float) -> void:
 		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, canopy_sky_target, clampf(delta * 4.0, 0.0, 1.0))
 
 	if match_over:
+		return
+	if preview_mode:
 		return
 	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		return
