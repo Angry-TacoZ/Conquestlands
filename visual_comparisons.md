@@ -238,6 +238,7 @@ $check = @('--resolution', '2560x1440', 'res://tests/capture_graphics_tiers.tscn
 & ./tools/run_godot_bg.ps1 -PassArgs ($check + '--pad-motion')
 ```
 
+
 ## Deer and rabbit footfalls · 2026-12-21
 
 [Before](art/previews/comparisons/wildlife/before.png) · [After](art/previews/comparisons/wildlife/after.png) · [Game speed and one-third speed](art/previews/comparisons/wildlife/gaits.mp4)
@@ -289,3 +290,11 @@ The green line marks the flat ground plane. Each 640 × 340 view shows the submi
 Run Godot 4.8 with `--headless --path game res://tests/gait_transitions.tscn`. The fixture sends synthetic 10 Hz targets through the client interpolation path at 30, 60 and 120 Hz. It checks both slopes on the same rig, including a stationary snapshot, nonlethal damage, death and flat respawn. Another death interrupts an active blend. The local host path is checked separately. Signed distances use the lowest transformed mesh vertex of each foot, relative to the test plane. The CSV gives the minimum and maximum of those four distances after two stationary seconds. The regression tolerance is 1 mm.
 
 A stationary remote spawn has no transmitted ground normal. It begins level until displayed travel provides a new grade. An ordinary stop retains the previous grade.
+## Milestone 5 — Technology Tree Art Direction
+
+Godot 4.8 Forward+, 2560×1440, same Level 1 / 2 TP starter state in both shots. Before: wide text cards with a per-card unlock button, plain STARTER/TIER column headers, and Ore Prospecting still present. After: the reference layout — TECHNOLOGY TREE modal header, TP badge, AGE plates across the top, branch lane plates/bands down the side, icon tiles joined by prerequisite connectors, and a right detail panel carrying the selected tech's icon, age/cost badge, description, and unlock button. Ore Prospecting is removed (its +1/hit bonus is built into the bronze pickaxe) and the summary line now shows the 12 TP per-match cap.
+
+| Before (wide text cards, per-card buttons) | After (age plates, icon tiles, detail panel) |
+| --- | --- |
+| ![Before tech tree](art/previews/comparisons/tech_tree_redesign/before_tech_tree.png) | ![After tech tree](art/previews/comparisons/tech_tree_redesign/after_tech_tree.png) |
+

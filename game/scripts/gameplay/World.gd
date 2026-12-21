@@ -2556,7 +2556,7 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		var res: Dictionary = col.apply_harvest(20 * harvest_mult, tool_tier)
 		var amt: int = int(res.get("amount", 0))
 		if amt > 0:
-			if col.resource_type in GameConfig.MINERALS and attacker.unlocked_techs.has("prospecting"):
+			if col.resource_type in GameConfig.MINERALS and weapon_id == "bronze_pickaxe":
 				amt += 1
 			var r_type: String = str(res["resource"])
 			attacker.inventory[r_type] = int(attacker.inventory.get(r_type, 0)) + amt

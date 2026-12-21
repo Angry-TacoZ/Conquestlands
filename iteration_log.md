@@ -41,6 +41,8 @@ Chronological log of iterative improvements, design decisions, and major passes 
 | 35 | `b3765be` | Mining nodes | Paired stone, copper, tin and iron GLBs crack and split on depletion, including forest stone. Six iron deposits per round, pickaxe harvesting, inventory icon and counters. Ironworking remains planned. See visual comparisons and PR #12. |
 | 36 | `298fdef` | PR #12 corrections | Stance-matched transitions and grounded idle on both wildlife rigs. 1,126 checks passed. [100 deposit seeds](art/previews/comparisons/mining/deposit_seeds.csv) all met quotas twice with valid spacing and terrain. No planner change. ENet world load, four mineral respawns and local Windows boot passed. |
 | 37 | `097ba2c` | Wildlife respawn | Reset visual alignment and gait state only on revival. 1,174 checks passed including all prior 1,126. ENet world load and local Windows boot passed. [Matched views](art/previews/comparisons/wildlife/respawn.png) |
+| 38 | this PR | Tech Tree Art Direction & Progression | Redesigned `TalentTreeView` to the reference layout (age plates, branch lanes, icon tiles with connectors, right detail panel with unlock button; before/after in `visual_comparisons.md` Milestone 5), removed Ore Prospecting (its +1/hit bonus is built into the bronze pickaxe; Stone Smelter now hangs off the Stone Tools starter), and capped lifetime TP at 12 per match (`MAX_TOTAL_TECH_POINTS`, including the 2 starting points) so at least 4 TP of tech must be skipped each match. ![Before tech tree](art/previews/comparisons/tech_tree_redesign/before_tech_tree.png) ![After tech tree](art/previews/comparisons/tech_tree_redesign/after_tech_tree.png) |
+
 
 ---
 

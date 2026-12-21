@@ -737,7 +737,7 @@ func _build_hud() -> void:
 	add_child(_toast_lbl)
 
 	# --- TALENT TREE MODAL (T) ---
-	_tech_panel = _make_modal("TALENT TREE [T] — Spend Tech Points (Tier N = N TP)", Vector2(1180, 600))
+	_tech_panel = _make_modal("TECHNOLOGY TREE", Vector2(1180, 600))
 	var tech_root: VBoxContainer = _tech_panel.get_child(0)
 	_tech_summary_lbl = Label.new()
 	_tech_summary_lbl.text = "Level 1  |  XP: 0 / 100  |  Available Tech Points: 2  |  Unlock Tier 1 in a branch before advancing to Tier 2+"
@@ -1538,9 +1538,11 @@ func _rebuild_tech_tree() -> void:
 	var p := _world.local_player
 	var req_xp: int = GameConfig.get_xp_for_next_level(p.level)
 	if _tech_summary_lbl:
-		_tech_summary_lbl.text = "Level %d  |  XP: %d / %d  |  Available Tech Points: %d  |  Unlock a Tier 1 node in a branch before advancing to Tier 2+" % [p.level, p.xp, req_xp, p.tech_points]
+		_tech_summary_lbl.text = "Level %d  |  XP: %d / %d  |  Available Tech Points: %d (max %d per match)  |  Unlock a Tier 1 node in a branch before advancing to Tier 2+" % [p.level, p.xp, req_xp, p.tech_points, GameConfig.MAX_TOTAL_TECH_POINTS]
 	_talent_tree_view.rebuild(p.unlocked_techs, p.tech_points, func(tid: String):
 		p.request_unlock_tech.rpc_id(1, tid)
+	, func():
+		_tech_panel.visible = false
 	)
 
 

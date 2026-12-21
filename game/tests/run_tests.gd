@@ -547,6 +547,32 @@ func _test_survival_tools_and_pickups() -> void:
 			p1.global_position = bush_home
 			_assert_true(not bush_node.is_processing(), "Non-depleted resource node does not poll _process for its label")
 
+	# Bronze pickaxe carries the old Ore Prospecting +1 bonus intrinsically:
+	# one bronze hit yields 4 + 1 = 5 stone; one stone-pickaxe hit yields 2.
+	var stone_node_t: Node = null
+	for sn_uid in world.resource_nodes:
+		var sn_cand: Node = world.resource_nodes[sn_uid]
+		if String(sn_cand.resource_type) == "stone":
+			stone_node_t = sn_cand
+			break
+	_assert_true(stone_node_t != null, "World spawns stone resource nodes for bronze bonus test")
+	if stone_node_t != null and p1 != null:
+		var sn_pos: Vector3 = stone_node_t.global_position
+		p1.global_position = Vector3(sn_pos.x + 2.0, world.get_terrain_height(sn_pos.x + 2.0, sn_pos.z), sn_pos.z)
+		p1.rotation.y = PI / 2.0
+		var sn_head: Node3D = p1.get("_head")
+		if sn_head != null:
+			sn_head.rotation.x = -0.37
+		p1.set("_pitch", -0.37)
+		await get_tree().physics_frame
+		var sn_cam: Camera3D = p1.get("_camera")
+		var stone_before: int = int(p1.inventory.get("stone", 0))
+		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "bronze_pickaxe")
+		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before, 5, "Bronze pickaxe hit yields 4 + 1 built-in prospecting bonus")
+		var stone_before2: int = int(p1.inventory.get("stone", 0))
+		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "stone_pickaxe")
+		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before2, 2, "Stone pickaxe hit yields 2 with no bonus")
+
 	# Randomized mineral deposits: per-round quotas, sparse (1) and large
 	# (4-5) deposits, every planned node spawned mineable and dry, centres
 	# spread at least 52 m apart, and seed-deterministic planning.
@@ -1103,21 +1129,32 @@ func _test_tech_tree() -> void:
 	_assert_true(unlocked.has("stone_tools") and unlocked.has("wood_palisade"), "Starter techs unlocked by default")
 
 	# Tier 2 nodes strictly require a Tier 1 node in their branch even with 10 TP
-	for t2_id: String in ["bronze_smelter", "bronze_spear", "reinforced_wall", "bronze_armor", "reinforced_leather"]:
+	for t2_id: String in ["bronze_spear", "reinforced_wall", "bronze_armor", "reinforced_leather"]:
 		var r_block := TechTree.can_unlock(t2_id, unlocked, 10)
 		_assert_true(not r_block["ok"], "Tier 2 node '%s' blocked without Tier 1 branch unlock" % t2_id)
 
 	# Reject future Age 3 tech
-	var bad_age3 := TechTree.can_unlock("iron_smelting", ["stone_tools", "prospecting", "bronze_smelter"], 10)
+	var bad_age3 := TechTree.can_unlock("iron_smelting", ["stone_tools", "bronze_tools", "bronze_smelter"], 10)
 	_assert_true(not bad_age3["ok"], "Age 3 Iron Age tech marked planned/locked in v1")
 
-	# Industry branch: prospecting (1 TP) -> bronze_smelter (2 TP; 1 TP rejected) -> bronze_tools (2 TP)
-	_assert_true(TechTree.can_unlock("prospecting", unlocked, 1)["ok"], "Tier 1 Prospecting unlock allowed with 1 TP")
-	unlocked.append("prospecting")
+	# Industry branch: bronze_smelter hangs off the Stone Tools starter
+	# (2 TP; 1 TP rejected) -> bronze_tools (2 TP). Ore Prospecting was
+	# removed; its +1/hit bonus is built into the bronze pickaxe.
+	_assert_true(not TechTree.can_unlock("prospecting", unlocked, 99)["ok"], "Ore Prospecting tech removed (bonus built into bronze pickaxe)")
 	_assert_true(not TechTree.can_unlock("bronze_smelter", unlocked, 1)["ok"], "Tier 2 Stone Smelter rejected with only 1 TP")
 	_assert_true(TechTree.can_unlock("bronze_smelter", unlocked, 2)["ok"], "Tier 2 Stone Smelter allowed with 2 TP")
 	unlocked.append("bronze_smelter")
 	_assert_true(TechTree.can_unlock("bronze_tools", unlocked, 2)["ok"], "Tier 2 Bronze Tools allowed with 2 TP")
+
+	# Redesigned tree view builds one tile per tech plus the detail panel.
+	var ttv := TalentTreeView.new()
+	get_tree().root.add_child(ttv)
+	ttv.rebuild(TechTree.get_starter_techs(), 2, func(_tid: String) -> void:
+		pass
+	)
+	_assert_eq((ttv.get("_node_cards") as Dictionary).size(), TechTree.TECHS.size(), "Talent tree builds a tile per tech")
+	_assert_true(ttv.get("_detail_btn") != null, "Talent tree detail panel with unlock button built")
+	ttv.queue_free()
 
 	# Combat branch: spear (1 TP) -> bronze_spear (2 TP)
 	_assert_true(TechTree.can_unlock("spear", unlocked, 1)["ok"], "Tier 1 Spear unlock allowed with 1 TP")
@@ -1146,6 +1183,11 @@ func _test_tech_tree() -> void:
 	var g2: int = xp_p.grant_xp(380, "test")
 	_assert_true(g2 == 2 and xp_p.level == 4 and xp_p.xp == 30 and xp_p.tech_points == 3, "grant_xp(380) multi-levels Lv.2->4 (+2 TP, 30 remainder)")
 	xp_p.free()
+	var cap_p := Player.new()
+	cap_p.grant_xp(100000, "test_cap")
+	_assert_eq(cap_p.tech_points, GameConfig.MAX_TOTAL_TECH_POINTS, "Lifetime TP capped per match (actual=%d)" % cap_p.tech_points)
+	_assert_true(cap_p.level > 11, "XP/levels continue past the TP cap (level=%d)" % cap_p.level)
+	cap_p.free()
 
 
 func _test_glb_models() -> void:
