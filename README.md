@@ -43,6 +43,10 @@ Every time you export on the host PC, the script keeps the **5 most recent build
 - **Downloadable zips for the second PC:** `build/share/conquestlands_builds/conquestlandsv001.zip`, `v002.zip`, …
 - **Ready-to-run local copies for the host PC:** `build/local_builds/conquestlandsv001/Conquestlands.exe`, `v002/`, …
 
+Only `Conquestlands.exe` and `libterrain.windows.release.x86_64.dll` go into each new ZIP and local copy. A build appears for download once both the local copy and metadata are ready. On Windows an active download can temporarily keep extra builds. Packaging retries locked ZIPs and local folders on the next run.
+
+When using `--share-dir`, use the same path for packaging, listing, serving and launching. A share named `share` uses a sibling `local_builds` directory. Other shares use their own `local_builds` subdirectory. You can override this with `--local-dir`.
+
 #### 1. Create a Versioned Build (Host PC)
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1

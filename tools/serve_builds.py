@@ -27,6 +27,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import zipfile
 from datetime import datetime, timezone
 from http import HTTPStatus
@@ -53,7 +54,11 @@ def _default_repo_root() -> Path:
 
 
 def _default_local_dir(share_dir: str | Path) -> Path:
-    return Path(share_dir).parent / LOCAL_BUILDS_SUBDIR
+    share = Path(share_dir)
+    # Preserve build/share + build/local_builds. Custom shares own their cache.
+    if share.name == "share":
+        return share.parent / LOCAL_BUILDS_SUBDIR
+    return share / LOCAL_BUILDS_SUBDIR
 
 
 def _sha256_file(path: Path) -> str:
@@ -151,25 +156,6 @@ def _has_required_files(folder: Path) -> bool:
     return folder.is_dir() and all((folder / name).is_file() for name in REQUIRED_FILES)
 
 
-def _copy_to_local_build(files_to_copy: list[Path], local_root: Path, folder_name: str) -> Path:
-    local_root.mkdir(parents=True, exist_ok=True)
-    final_dir = local_root / folder_name
-    tmp_dir = local_root / f".{folder_name}.tmp"
-    if tmp_dir.exists():
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    try:
-        for item in files_to_copy:
-            shutil.copy2(item, tmp_dir / item.name)
-        if final_dir.exists():
-            shutil.rmtree(final_dir)
-        os.replace(tmp_dir, final_dir)
-    finally:
-        if tmp_dir.exists():
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-    return final_dir
-
-
 def _safe_extract_zip(zip_path: Path, target_dir: Path) -> None:
     """Safely extract ``zip_path`` into ``target_dir`` rejecting path traversal."""
     local_root = target_dir.parent
@@ -232,7 +218,6 @@ def package_build(
             f"Missing required Windows build file(s) in {win_path}: {', '.join(missing)}"
         )
 
-    files_to_zip = sorted(p for p in win_path.iterdir() if p.is_file())
     builds_dir = Path(share_dir) / BUILDS_SUBDIR
     builds_dir.mkdir(parents=True, exist_ok=True)
     local_root = Path(local_dir) if local_dir is not None else _default_local_dir(share_dir)
@@ -250,79 +235,103 @@ def package_build(
     folder_name = f"conquestlands{label}"
     filename = f"{folder_name}.zip"
     final_zip = builds_dir / filename
-    tmp_zip = builds_dir / f".{filename}.tmp"
+    final_local_dir = local_root / folder_name
+    local_root.mkdir(parents=True, exist_ok=True)
+    commit, commit_subject = _get_git_metadata(Path(repo_root) if repo_root else None)
+    # Drop stale records left by interrupted cleanup or manually removed files.
+    active = {str(v) for v, _ in existing}
+    active.update(str(v) for v, _ in existing_local)
+    builds_meta = {k: v for k, v in index["builds"].items() if k in active}
+    new_index = {"next_version": version + 1, "builds": builds_meta}
 
-    try:
-        with zipfile.ZipFile(
-            tmp_zip, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=6
-        ) as zf:
-            for item in files_to_zip:
-                zf.write(item, arcname=item.name)
-        size_bytes = tmp_zip.stat().st_size
-        sha256 = _sha256_file(tmp_zip)
-        os.replace(tmp_zip, final_zip)
-    finally:
-        if tmp_zip.exists():
-            tmp_zip.unlink(missing_ok=True)
+    # Stage on the same volumes as the destinations. Zip the local snapshot so
+    # a subsequent export cannot change only one copy of this version.
+    with tempfile.TemporaryDirectory(dir=local_root) as staging, tempfile.TemporaryDirectory(
+        dir=builds_dir
+    ) as packaging:
+        snapshot = Path(staging) / folder_name
+        snapshot.mkdir()
+        tmp_zip = Path(packaging) / filename
+        with zipfile.ZipFile(tmp_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+            for name in REQUIRED_FILES:
+                shutil.copy2(win_path / name, snapshot / name)
+                zf.write(snapshot / name, arcname=name)
 
-    final_local_dir = _copy_to_local_build(files_to_zip, local_root, folder_name)
-    local_exe = final_local_dir / "Conquestlands.exe"
-
-    resolved_repo = Path(repo_root) if repo_root is not None else None
-    commit, commit_subject = _get_git_metadata(resolved_repo)
-    built_at_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-
-    entry = {
-        "version": version,
-        "label": label,
-        "filename": filename,
-        "commit": commit,
-        "commit_subject": commit_subject,
-        "built_at_utc": built_at_utc,
-        "size_bytes": size_bytes,
-        "sha256": sha256,
-        "local_dir": str(final_local_dir),
-        "local_exe": str(local_exe),
-    }
-
-    builds_meta: dict[str, Any] = dict(index["builds"])
-    builds_meta[str(version)] = entry
-
-    all_zips = _scan_zip_versions(builds_dir)
-    pruned: list[str] = []
-    for old_ver, old_path in all_zips[max_builds:]:
-        old_path.unlink(missing_ok=True)
-        pruned.append(old_path.name)
-        builds_meta.pop(str(old_ver), None)
-
-    keep_versions_int = {ver for ver, _ in all_zips[:max_builds]}
-    keep_versions = {str(ver) for ver in keep_versions_int}
-    builds_meta = {k: v for k, v in builds_meta.items() if k in keep_versions}
-
-    pruned_local: list[str] = []
-    for old_local_ver, old_local_path in _scan_local_versions(local_root):
-        if old_local_ver not in keep_versions_int:
+        entry = {
+            "version": version,
+            "label": label,
+            "filename": filename,
+            "commit": commit,
+            "commit_subject": commit_subject,
+            "built_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "size_bytes": tmp_zip.stat().st_size,
+            "sha256": _sha256_file(tmp_zip),
+            "local_dir": str(final_local_dir),
+            "local_exe": str(final_local_dir / REQUIRED_FILES[0]),
+        }
+        builds_meta[str(version)] = entry
+        # Readers discover builds by ZIP name. Publish that name last.
+        snapshot.rename(final_local_dir)
+        try:
+            had_index = (builds_dir / INDEX_FILENAME).exists()
+            _save_index(builds_dir, new_index)
             try:
-                shutil.rmtree(old_local_path)
-                pruned_local.append(old_local_path.name)
-            except OSError as exc:
-                sys.stderr.write(
-                    f"[package] Warning: could not prune local build folder "
-                    f"{old_local_path.name} (close it if running): {exc}\n"
-                )
+                os.replace(tmp_zip, final_zip)
+            except OSError:
+                if had_index:
+                    _save_index(builds_dir, index)
+                else:
+                    (builds_dir / INDEX_FILENAME).unlink(missing_ok=True)
+                raise
+        except OSError:
+            final_local_dir.rename(snapshot)
+            raise
 
-    _save_index(
-        builds_dir,
-        {
-            "next_version": version + 1,
-            "builds": builds_meta,
-        },
-    )
+    pruned: list[str] = []
+    pruned_local: list[str] = []
+    # Only remove folders paired with this share's expired ZIPs. Never sweep
+    # unrelated version directories just because they are absent from this index.
+    expired = set()
+    for old_ver, old_path in existing[max_builds - 1:]:
+        try:
+            old_path.unlink(missing_ok=True)
+        except OSError as exc:
+            print(f"[package] Warning: deferring {old_path.name} cleanup until next build: {exc}",
+                  file=sys.stderr)
+            continue
+        pruned.append(old_path.name)
+        expired.add(old_ver)
+
+    for old_ver, old_local in existing_local:
+        meta = builds_meta.get(str(old_ver))
+        if old_ver not in expired and not (isinstance(meta, dict) and meta.get("cleanup_pending")):
+            continue
+        if isinstance(meta, dict) and meta.get("local_dir"):
+            if Path(str(meta.get("local_dir"))).resolve() != old_local.resolve():
+                continue
+        try:
+            shutil.rmtree(old_local)
+            pruned_local.append(old_local.name)
+            expired.add(old_ver)
+        except OSError as exc:
+            # Retry only this share's locked folder on the next run.
+            builds_meta[str(old_ver)] = {"local_dir": str(old_local), "cleanup_pending": True}
+            expired.discard(old_ver)
+            print(f"[package] Warning: could not prune {old_local.name}: {exc}", file=sys.stderr)
+
+    if pruned or pruned_local:
+        for old_ver in expired:
+            builds_meta.pop(str(old_ver), None)
+        # A failed metadata cleanup is harmless: readers only list existing ZIPs.
+        try:
+            _save_index(builds_dir, new_index)
+        except OSError as exc:
+            print(f"[package] Warning: could not trim old index entries: {exc}", file=sys.stderr)
 
     return {
         **entry,
         "path": str(final_zip),
-        "remaining_count": min(len(all_zips), max_builds),
+        "remaining_count": len(existing) + 1 - len(pruned),
         "pruned": pruned,
         "pruned_local": pruned_local,
     }
@@ -335,12 +344,16 @@ def list_builds(
     """Return available build archives sorted newest first."""
     builds_dir = Path(share_dir) / BUILDS_SUBDIR
     local_root = Path(local_dir) if local_dir is not None else _default_local_dir(share_dir)
+    versions = _scan_zip_versions(builds_dir)
     index = _load_index(builds_dir)
     meta_map: dict[str, Any] = index.get("builds", {})
     results: list[dict[str, Any]] = []
 
-    for version, path in _scan_zip_versions(builds_dir):
-        stat = path.stat()
+    for version, path in versions:
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            continue  # Pruned after the directory scan.
         meta = meta_map.get(str(version), {})
         if not isinstance(meta, dict):
             meta = {}
@@ -663,24 +676,24 @@ class _BuildRequestHandler(BaseHTTPRequestHandler):
             if candidate.parent != self.server.builds_dir or not candidate.is_file():
                 self._send_404(head_only)
                 return
-            size_bytes = candidate.stat().st_size
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/zip")
-            self.send_header("Content-Length", str(size_bytes))
-            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            if not head_only:
-                try:
-                    with candidate.open("rb") as fh:
-                        while True:
-                            chunk = fh.read(STREAM_CHUNK_BYTES)
-                            if not chunk:
-                                break
-                            self.wfile.write(chunk)
-                except (BrokenPipeError, ConnectionResetError):
-                    return
+            try:
+                stream = candidate.open("rb")
+            except FileNotFoundError:
+                self._send_404(head_only)
+                return
+            with stream:
+                self.send_response(HTTPStatus.OK)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+                self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                if not head_only:
+                    try:
+                        shutil.copyfileobj(stream, self.wfile, length=STREAM_CHUNK_BYTES)
+                    except (BrokenPipeError, ConnectionResetError):
+                        return
             return
 
         self._send_404(head_only)
@@ -782,8 +795,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--local-dir",
         type=Path,
-        default=root / "build" / LOCAL_BUILDS_SUBDIR,
-        help="Directory for ready-to-run local archived build folders.",
+        default=None,
+        help="Override local archive folder (build/local_builds, or local_builds under a custom share).",
     )
     parser.add_argument(
         "--max-builds",
@@ -808,6 +821,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
+    if args.local_dir is None:
+        args.local_dir = _default_local_dir(args.share_dir)
     do_package = bool(args.package)
     do_list = bool(args.list)
     do_launch = args.launch is not None

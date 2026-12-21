@@ -30,6 +30,7 @@ Chronological log of iterative improvements, design decisions, and major passes 
 | 24 | `b7e4200` | Windows multiplayer | Preserve paths with spaces in both launchers. Isolate loopback logs per run and require both world load messages. Keep the checks aligned with the messages in `NetworkManager.gd`. |
 | 25 | `01a03f7` | Texture sampling and High AA | Restored 27 mip chains and enabled anisotropy for textured models, pads and bridges. Added FXAA to High for smoother edges at some cost to sharpness. See `3e5c87a` for the motion probe, CSVs and matched captures. |
 | 26 | `PR #2` | LAN Build Distributor | Added stdlib Python packager & HTTP server (`tools/serve_builds.py`), rolling 5-build retention (`conquestlandsv001.zip`..`vNNN.zip` under `build/share/conquestlands_builds/` plus ready-to-run local copies under `build/local_builds/conquestlandsvNNN/`), `--list`/`--launch` helpers, auto-packaging in `tools/build_windows.ps1` (`-SkipPackage`, `-MaxBuilds`), step-by-step LAN instructions in `README.md`, and unit/HTTP/boundary tests (`tools/test_build_distributor.py`). |
+| 27 | `PR #2` | LAN Distributor Hardening (`BUG-017`–`BUG-019`) | Scoped custom `--share-dir` local caches and retention ownership, published ZIPs only after local snapshot + metadata succeed with rollback and deferred locked-file cleanup, restricted archives strictly to `Conquestlands.exe` + `libterrain.windows.release.x86_64.dll`, and added 7 regression tests including an unmocked Windows file-lock download test. |
 
 ---
 
