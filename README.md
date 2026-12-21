@@ -38,6 +38,53 @@ Host on one window (`127.0.0.1` / Port `7777`), join on the second window (`127.
 ### With Online Friends
 Either forward UDP port `7777` on the host's router, or have players join a shared Tailscale mesh network and connect using the host's Tailscale IP.
 
+### LAN Build Sharing & Version Archive (Host + Second PC)
+Every time you export on the host PC, the script keeps the **5 most recent builds** in two places (both inside the gitignored `build/` folder):
+- **Downloadable zips for the second PC:** `build/share/conquestlands_builds/conquestlandsv001.zip`, `v002.zip`, …
+- **Ready-to-run local copies for the host PC:** `build/local_builds/conquestlandsv001/Conquestlands.exe`, `v002/`, …
+
+Only `Conquestlands.exe` and `libterrain.windows.release.x86_64.dll` go into each new ZIP and local copy. A build appears for download once both the local copy and metadata are ready. On Windows an active download can temporarily keep extra builds. Packaging retries locked ZIPs and local folders on the next run.
+
+When using `--share-dir`, use the same path for packaging, listing, serving and launching. A share named `share` uses a sibling `local_builds` directory. Other shares use their own `local_builds` subdirectory. You can override this with `--local-dir`.
+
+#### 1. Create a Versioned Build (Host PC)
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/build_windows.ps1
+```
+*(Optional: pass `-SkipPackage` to skip archiving, or `-MaxBuilds 10` to keep more than 5 builds.)*
+
+#### 2. Start the Python Download Server (Host PC)
+```powershell
+python tools/serve_builds.py
+```
+The terminal prints your **`LAN URL`** (for example, `http://192.168.1.42:8000/`). If Windows Firewall asks for access, allow **Private networks** only.
+
+#### 3. Find & Download on the Second PC
+1. Make sure the second PC is on the **same Wi-Fi/router** (or the same **Tailscale** network).
+2. Open any web browser (Edge, Chrome, Firefox) and type the **`LAN URL`** printed on the host PC (for example, `http://192.168.1.42:8000/`).
+3. Click **`conquestlands_builds/`**. The newest build is at the top marked **`LATEST`**.
+4. Click the `.zip` you want (for example, `conquestlandsv005.zip`) to download it.
+5. Right-click the downloaded `.zip` → **Extract All...** (this keeps `Conquestlands.exe` and `libterrain.windows.release.x86_64.dll` together in one folder).
+6. Open the extracted folder and double-click **`Conquestlands.exe`**. If Windows SmartScreen appears, click **More info → Run anyway**.
+
+*(Nothing needs to be installed on the second PC — just a browser and Windows' built-in zip extraction.)*
+
+#### 4. Test an Earlier Version Together (Both PCs)
+To compare or playtest an older archived version, both PCs just pick the same build number:
+- **See all available builds on the host PC:**
+  ```powershell
+  python tools/serve_builds.py --list
+  ```
+- **Launch any kept version locally on the host PC:**
+  ```powershell
+  python tools/serve_builds.py --launch v003
+  ```
+  *(Or double-click `build\local_builds\conquestlandsv003\Conquestlands.exe` directly. If a local folder was deleted, `--launch` automatically re-extracts it from its `.zip`.)*
+- **On the second PC:** Download and extract the matching `conquestlandsv003.zip` from `conquestlands_builds/`.
+
+#### 5. Stop the Server
+Press **`Ctrl+C`** in the host PC's PowerShell window when you are done transferring files. (Only use this server on a trusted home LAN or Tailscale.)
+
 ## Asset & Audio Pipeline
 - See [art/README.md](art/README.md) for editing Blender `.blend` models and Krita `.kra` textures.
 - **SFX:** `python tools/generate_sfx.py` generates 16 procedural 3D/2D `.wav` sound effects into `game/assets/audio/sfx/`.

@@ -20,6 +20,9 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-014` | 2026-12-20 | `ee8d08b` | Decorative gray trail pebbles next to `Loose Stone (+2 Stone)` looked like uncollectible pickups | `TrailPebbleClutter` reused bright gray stone shading at `0.65–1.35×` scale right along dirt paths | Fixed & Verified |
 | `BUG-015` | 2026-12-20 | `01a03f7` | Spawn pad bricks shimmer/alias at 1440p with no visible improvement from Low to High AA | 27 non-icon 3D textures have `mipmaps/generate=false`, `StandardMaterial3D` defaults to non-anisotropic filter `3` (ignoring viewport AF), and High AA (`2x MSAA` only) does not antialias interior texture patterns | Fixed & Verified |
 | `BUG-016` | 2026-12-20 | `b7e4200` | Multiplayer launches truncate project paths containing spaces | PowerShell joins `Start-Process` arguments without preserving the project path as one argument. | Fixed & Verified |
+| `BUG-017` | 2026-12-20 | `PR #2` | Changing only `--share-dir` removes the previous share’s local archive | CLI reuses a single local root while retention only counts ZIPs from the selected share. | Fixed & Verified |
+| `BUG-018` | 2026-12-20 | `PR #2` | A failed package can become LATEST without metadata | ZIP publication precedes local copy, retention and index update. A live download locks the oldest ZIP on Windows and aborts retention. | Fixed & Verified |
+| `BUG-019` | 2026-12-20 | `PR #2` | Unrelated files enter shared builds | Packaging selects every file in the Windows output directory after checking the required pair. | Fixed & Verified |
 
 ---
 
@@ -62,3 +65,18 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Files** — `tools/launch_local_test.ps1` and `tools/test_multiplayer_loopback.ps1`.
 - **Fix** — Quote the project path for both processes in each launcher. Give each loopback run its own log directory and require both peers to confirm world load.
 - **Verification** — Both peers exited 1 on the spaced path before the fix. Afterward, both reported world load and exited 0 with and without spaces. Each GUI launch produced two responsive Conquestlands windows. A zero-exit stub without world load messages correctly failed verification.
+
+### `BUG-017` — Changing `--share-dir` pruned another share's local archive (`PR #2`)
+- **Files** — `tools/serve_builds.py`, `tools/test_build_distributor.py`, `README.md`.
+- **Fix** — Custom `--share-dir` values now default to `<share_dir>/local_builds` (preserving `build/share` + `build/local_builds` for the default layout), and retention only removes local folders paired with that share's expired ZIPs (comparing resolved paths).
+- **Verification** — `test_cli_shares_preserve_each_others_local_builds` and `test_prune_only_matching_archives_with_explicit_local_root` pass.
+
+### `BUG-018` — Failed package or active Windows download lock could corrupt LATEST / metadata (`PR #2`)
+- **Files** — `tools/serve_builds.py`, `tools/test_build_distributor.py`.
+- **Fix** — Stages both the local snapshot and ZIP from the same snapshot, writes the local folder and `.builds_index.json` *before* atomically publishing the ZIP filename, rolls back on publish/index/copy failure, defers locked ZIP/local-folder pruning to the next build, and handles concurrent deletion safely in `list_builds()` and HTTP serving.
+- **Verification** — `test_failed_package_preserves_previous_release`, `test_locked_download_retries_pruning_on_next_package`, `test_locked_local_cleanup_retried_after_close`, and unmocked `test_real_windows_file_lock_during_concurrent_download_and_packaging` pass on Windows.
+
+### `BUG-019` — Unrelated files in `build/windows/` leaked into distributed archives (`PR #2`)
+- **Files** — `tools/serve_builds.py`, `tools/test_build_distributor.py`.
+- **Fix** — Packages exclusively `REQUIRED_FILES` (`Conquestlands.exe` and `libterrain.windows.release.x86_64.dll`) into both the ZIP and local build folder.
+- **Verification** — `test_only_required_artifacts_are_distributed` confirms extra files (`notes.txt`, `.debug`, `previous.exe`) are excluded from both outputs.
