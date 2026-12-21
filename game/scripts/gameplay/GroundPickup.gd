@@ -88,8 +88,11 @@ func _build_visuals() -> void:
 		_label.font_size = 28
 		_label.outline_size = 5
 		_label.modulate = Color(0.95, 0.90, 0.65)
-		_label.visibility_range_end = 10.0
-		_label.visibility_range_end_margin = 2.0
+		# No renderer distance cutoff: the fade margin would shrink the
+		# label approaching 10 m even when the aim gate wants it shown.
+		# The 10 m limit is enforced by _is_label_wanted() instead.
+		_label.visibility_range_end = 0.0
+		_label.visibility_range_end_margin = 0.0
 		add_child(_label)
 	_label.position = Vector3(0, 1.55 if pickup_kind == "yarrow" else 0.85, 0)
 	_label.text = get_label_text()

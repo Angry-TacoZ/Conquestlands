@@ -202,8 +202,10 @@ func _build_visuals() -> void:
 			_label.font_size = 36
 			_label.outline_size = 6
 			_label.modulate = Color(0.95, 0.95, 0.88)
-			_label.visibility_range_end = 10.0
-			_label.visibility_range_end_margin = 2.0
+			# No renderer distance cutoff (the fade margin would hide the
+			# label inside 10 m); _is_label_wanted() enforces the 10 m gate.
+			_label.visibility_range_end = 0.0
+			_label.visibility_range_end_margin = 0.0
 			add_child(_label)
 		_label.position = Vector3(0, 3.2 if resource_type == "wood" else (1.7 if resource_type == "bush" else 2.4), 0)
 		if resource_type == "wood":

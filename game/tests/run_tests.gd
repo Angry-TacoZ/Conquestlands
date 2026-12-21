@@ -451,7 +451,7 @@ func _test_survival_tools_and_pickups() -> void:
 				for ychild in ynode.get_children():
 					yarrow_stack.append(ychild)
 			_assert_true(yarrow_max_vis >= 200.0, "Yarrow pickup meshes render from distance (max range=%.0f m)" % yarrow_max_vis)
-			_assert_eq(gp._label.visibility_range_end, 10.0, "Yarrow label range is gated to 10 m")
+			_assert_eq(gp._label.visibility_range_end, 0.0, "Yarrow label renderer cutoff disabled (player enforces the 10 m gate)")
 			gp.set_collected_state(false)
 			if p1 != null:
 				var yarrow_home: Vector3 = p1.global_position
