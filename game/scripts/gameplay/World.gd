@@ -15,10 +15,13 @@ const SKY_SHADER := preload("res://assets/shaders/sky_clouds.gdshader")
 const CLUTTER_CHUNK_SIZE: float = 32.0
 const CLUTTER_GRID_RADIUS: int = 4 # 9x9 = 81 active chunks around camera (288m x 288m, +-144m)
 const TERRAIN_VISUAL_HALF_EXTENT: float = 634.0 # Visual Terrain3D skirt ([-640..+640] minus 6m safety margin)
+const VILLAGE_BACK_OFFSET: float = 16.0
+const VILLAGE_CLEAR_RADIUS: float = 20.5
 
 var terrain: Terrain3D = null
 var forest_ecosystem: ForestEcosystem = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
+var base_villages: Dictionary = {} # team_id -> BaseVillage
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
 var ground_pickups: Dictionary = {} # pickup_uid -> GroundPickup
 var animals: Dictionary = {} # animal_uid -> Animal
@@ -382,6 +385,23 @@ func _build_environment_and_terrain() -> void:
 			light.omni_range = 11.0
 			add_child(light)
 
+		# Ambient team Base Village in the clearing behind each spawn pad (Age 1 -> Age 5 swap ready)
+		var village := BaseVillage.new()
+		add_child(village)
+		village.setup(t, Vector3(camp_x, camp_y, camp_z), get_terrain_height, 1)
+		base_villages[t] = village
+
+
+static func is_inside_camp_village(x: float, z: float, margin: float = 0.0) -> bool:
+	var r: float = VILLAGE_CLEAR_RADIUS + margin
+	var r_sq: float = r * r
+	var red_cx: float = -GameConfig.CAMP_X - VILLAGE_BACK_OFFSET
+	var blue_cx: float = GameConfig.CAMP_X + VILLAGE_BACK_OFFSET
+	var dz: float = z - GameConfig.CAMP_Z
+	var dx_r: float = x - red_cx
+	var dx_b: float = x - blue_cx
+	return (dx_r * dx_r + dz * dz < r_sq) or (dx_b * dx_b + dz * dz < r_sq)
+
 
 func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
 	var half: float = span * 0.5
@@ -568,8 +588,10 @@ func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
 		return true
 	if h > 42.0:
 		return true
-	# Exclude team spawn camps
+	# Exclude team spawn camps & inner base village courtyards
 	if Vector2(pos.x + GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < 9.5 or Vector2(pos.x - GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < 9.5:
+		return true
+	if is_inside_camp_village(pos.x, pos.z, -2.5):
 		return true
 	# Exclude territory node inner pedestals
 	for def in GameConfig.NODE_DEFINITIONS:
@@ -1085,6 +1107,8 @@ func _is_tree_spot_ok(px: float, pz: float, h: float, min_dist: float, spatial_h
 		return false
 	if Vector2(px + GameConfig.CAMP_X, pz - GameConfig.CAMP_Z).length() < 22.0 or Vector2(px - GameConfig.CAMP_X, pz - GameConfig.CAMP_Z).length() < 22.0:
 		return false
+	if is_inside_camp_village(px, pz, 4.0):
+		return false
 	var min_node_dist: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
 	for def in GameConfig.NODE_DEFINITIONS:
 		var np: Vector3 = def["pos"]
@@ -1209,6 +1233,8 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 		if eh < ew + 1.0 or eh > 44.0:
 			return true
 		if Vector2(ex + GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0 or Vector2(ex - GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0:
+			return true
+		if is_inside_camp_village(ex, ez, 4.0):
 			return true
 		var min_nd: float = GameConfig.NODE_PERIMETER_RADIUS + 3.5
 		for def in GameConfig.NODE_DEFINITIONS:
@@ -1830,6 +1856,8 @@ func _spawn_ground_pickups() -> void:
 			continue
 		var p2 := Vector2(px, pz)
 		if p2.distance_to(Vector2(-GameConfig.CAMP_X, GameConfig.CAMP_Z)) < 10.0 or p2.distance_to(Vector2(GameConfig.CAMP_X, GameConfig.CAMP_Z)) < 10.0:
+			continue
+		if is_inside_camp_village(px, pz, 1.0):
 			continue
 		var blocked: bool = false
 		for def in GameConfig.NODE_DEFINITIONS:

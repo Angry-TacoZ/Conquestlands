@@ -309,7 +309,8 @@ func _refresh_visual_state() -> void:
 
 
 func _is_inside_spawn_camp(pos: Vector3, pad_radius: float = 16.0) -> bool:
-	return Vector2(pos.x + GameConfig.CAMP_X, pos.z).length() < pad_radius or Vector2(pos.x - GameConfig.CAMP_X, pos.z).length() < pad_radius
+	var near_pad: bool = Vector2(pos.x + GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < pad_radius or Vector2(pos.x - GameConfig.CAMP_X, pos.z - GameConfig.CAMP_Z).length() < pad_radius
+	return near_pad or World.is_inside_camp_village(pos.x, pos.z, 2.0)
 
 
 func _find_nearest_player(max_dist: float, ignore_spawn_camp: bool) -> Node:

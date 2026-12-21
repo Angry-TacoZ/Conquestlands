@@ -1262,6 +1262,33 @@ func _test_world_territory_building_combat_scoring() -> void:
 	_assert_true(AudioManager.is_in_combat_music(), "Player damage activates dynamic combat music")
 	AudioManager.clear_combat_music()
 
+	# Base Villages (Age 1 ambient kit behind Crimson & Cobalt spawn pads)
+	_assert_true(world.base_villages.has(GameConfig.TEAM_RED) and world.base_villages.has(GameConfig.TEAM_BLUE), "Both Crimson and Cobalt base villages instantiated")
+	var red_v: BaseVillage = world.base_villages[GameConfig.TEAM_RED]
+	var blue_v: BaseVillage = world.base_villages[GameConfig.TEAM_BLUE]
+	_assert_true(red_v.current_age == 1 and blue_v.current_age == 1, "Both base villages start at Age 1")
+	var req_keys := ["round_hut", "longhouse", "cottage", "stall", "palisade", "campfire", "drying_rack", "firewood", "clay_pots"]
+	var all_keys_ok: bool = true
+	for k: String in req_keys:
+		if not red_v.has_piece_key(k) or not blue_v.has_piece_key(k):
+			all_keys_ok = false
+	_assert_true(all_keys_ok, "Both base villages contain all 9 Age 1 model types")
+	_assert_true(red_v.get_collider_count() >= 16 and blue_v.get_collider_count() >= 16, "Both base villages have building/palisade collision bodies")
+	var red_acc := red_v.get_accent_color()
+	var blue_acc := blue_v.get_accent_color()
+	_assert_true(red_acc.r > red_acc.b and blue_acc.b > blue_acc.r, "Base village TeamAccent tints Crimson red and Cobalt blue")
+	var village_tree_hits: int = 0
+	if world.forest_ecosystem != null:
+		for tr: Dictionary in world.forest_ecosystem.layer1_trees:
+			var tp: Vector3 = tr["pos"]
+			if World.is_inside_camp_village(tp.x, tp.z, 0.0):
+				village_tree_hits += 1
+		for tr: Dictionary in world.forest_ecosystem.layer2_trees:
+			var tp: Vector3 = tr["pos"]
+			if World.is_inside_camp_village(tp.x, tp.z, 0.0):
+				village_tree_hits += 1
+	_assert_eq(village_tree_hits, 0, "Zero Layer 1/2 harvestable trees spawn inside base village clearings")
+
 	# Elimination awards kill XP (120 XP -> Lv.1->2 +1 TP + 20 XP remainder)
 	target_p.level = 1
 	target_p.xp = 0

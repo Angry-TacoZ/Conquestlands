@@ -44,7 +44,11 @@ python tools/generate_textures.py
 # 2. Regenerate Blender .glb models & showcase render
 & "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/generate_blender_assets.py
 
-# 2b. Regenerate procedural SFX WAV files
+# 2b. Regenerate Age 1 base village PBR textures (to build/age1_textures/) & 9 .glb models
+python tools/generate_age1_textures.py
+& "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" --background --factory-startup --python tools/generate_age1_village.py
+
+# 2c. Regenerate procedural SFX WAV files
 python tools/generate_sfx.py
 
 # 3. Import Godot project resources
