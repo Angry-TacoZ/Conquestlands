@@ -1436,6 +1436,8 @@ func _test_graphics_settings() -> void:
 	var m_gfx_panel: GraphicsSettingsPanel = menu.get("_graphics_settings_panel")
 	var m_overlay: CanvasLayer = menu.get("_loading_overlay")
 	_assert_true(m_overlay != null and m_overlay.visible, "MainMenu shows loading overlay until preview world is ready")
+	var m_controls: Label = menu.get("_controls_lbl")
+	_assert_true(m_controls != null and "WASD" in m_controls.text and "Tab" in m_controls.text, "MainMenu Options contains a Controls section")
 	var m_default_settings: Dictionary = menu.call("_get_selected_match_settings")
 	_assert_true(absf(float(m_default_settings.get("match_duration_sec", 0.0)) - 3600.0) < 0.01, "MainMenu defaults Match Timer to 60 min (3600.0s)")
 	_assert_true(m_gfx_modal != null and m_gfx_panel != null, "MainMenu exposes Graphics modal and GraphicsSettingsPanel")
