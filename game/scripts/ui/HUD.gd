@@ -744,14 +744,10 @@ func _build_hud() -> void:
 	_tech_summary_lbl.add_theme_font_size_override("font_size", 13)
 	_tech_summary_lbl.add_theme_color_override("font_color", Color(0.95, 0.84, 0.45))
 	tech_root.add_child(_tech_summary_lbl)
-	var tech_scroll := ScrollContainer.new()
-	tech_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tech_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tech_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	tech_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	tech_root.add_child(tech_scroll)
 	_talent_tree_view = TalentTreeViewScript.new()
-	tech_scroll.add_child(_talent_tree_view)
+	_talent_tree_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_talent_tree_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tech_root.add_child(_talent_tree_view)
 
 	# --- CRAFTING & SMELTING MODAL (C) ---
 	_craft_panel = _make_modal("CRAFTING & BRONZE SMELTING [C]", Vector2(680, 520))
@@ -1538,11 +1534,10 @@ func _rebuild_tech_tree() -> void:
 	var p := _world.local_player
 	var req_xp: int = GameConfig.get_xp_for_next_level(p.level)
 	if _tech_summary_lbl:
-		_tech_summary_lbl.text = "Level %d  |  XP: %d / %d  |  Available Tech Points: %d (max %d per match)  |  Unlock a Tier 1 node in a branch before advancing to Tier 2+" % [p.level, p.xp, req_xp, p.tech_points, GameConfig.MAX_TOTAL_TECH_POINTS]
+		var earned_tp: int = int(p.get("_tp_earned_total"))
+		_tech_summary_lbl.text = "Level %d  |  XP: %d / %d  |  TP available: %d  |  Earned %d / %d this match (%d TP still earnable)" % [p.level, p.xp, req_xp, p.tech_points, earned_tp, GameConfig.MAX_TOTAL_TECH_POINTS, maxi(0, GameConfig.MAX_TOTAL_TECH_POINTS - earned_tp)]
 	_talent_tree_view.rebuild(p.unlocked_techs, p.tech_points, func(tid: String):
 		p.request_unlock_tech.rpc_id(1, tid)
-	, func():
-		_tech_panel.visible = false
 	)
 
 

@@ -572,6 +572,11 @@ func _test_survival_tools_and_pickups() -> void:
 		var stone_before2: int = int(p1.inventory.get("stone", 0))
 		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "stone_pickaxe")
 		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before2, 2, "Stone pickaxe hit yields 2 with no bonus")
+		var earned_before_death: int = int(p1.get("_tp_earned_total"))
+		var tp_before_death: int = p1.tech_points
+		world.call("_respawn_player", p1)
+		_assert_eq(int(p1.get("_tp_earned_total")), earned_before_death, "Death respawn preserves lifetime TP earned")
+		_assert_eq(p1.tech_points, tp_before_death, "Death respawn preserves spendable TP")
 
 	# Randomized mineral deposits: per-round quotas, sparse (1) and large
 	# (4-5) deposits, every planned node spawned mineable and dry, centres
@@ -1020,7 +1025,27 @@ func _test_inventory_and_equipment() -> void:
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
 		world.hud._rebuild_tech_tree()
-		_assert_eq(world.hud._talent_tree_view._node_cards.size(), TechTree.TECHS.size(), "TalentTreeView renders all %d talent nodes" % TechTree.TECHS.size())
+		_assert_eq(world.hud._talent_tree_view.get("_grid").get("_node_cards").size(), TechTree.TECHS.size(), "TalentTreeView renders all %d talent nodes" % TechTree.TECHS.size())
+		# Detail panel + unlock button stay inside the modal viewport at
+		# every grid scroll position, including selecting Masonry at bottom.
+		world.hud._tech_panel.visible = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var ttv_hud: Control = world.hud._talent_tree_view
+		var tech_panel_rect: Rect2 = world.hud._tech_panel.get_global_rect()
+		var detail_panel: Control = ttv_hud.get("_detail_panel")
+		var detail_btn: Button = ttv_hud.get("_detail_btn")
+		_assert_true(tech_panel_rect.encloses(detail_panel.get_global_rect()), "Detail panel stays inside tech modal viewport")
+		_assert_true(tech_panel_rect.encloses(detail_btn.get_global_rect()), "Unlock button fully visible initially")
+		(ttv_hud.get("_scroll") as ScrollContainer).scroll_vertical = 99999
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert_true(tech_panel_rect.encloses(detail_btn.get_global_rect()), "Unlock button fully visible at bottom scroll")
+		ttv_hud.get("_grid").call("_select_tech", "masonry")
+		await get_tree().process_frame
+		_assert_eq(String(detail_panel.get("_name").text), "Timber & Stone Masonry", "Selecting Masonry at bottom scroll updates detail panel")
+		_assert_true(tech_panel_rect.encloses(detail_btn.get_global_rect()), "Unlock button remains visible after selecting Masonry at bottom")
+		world.hud._tech_panel.visible = false
 
 		# Player body, FP arms/legs, remote visibility bug fix, punch/grab/walk animations & 3D Tab Survivor preview
 		var lp: Player = world.local_player
@@ -1038,6 +1063,8 @@ func _test_inventory_and_equipment() -> void:
 		_assert_eq(int(remote_p._tp_rig.torso_pivot.get_child(0).layers), 1, "Remote player TP body renders on Visual Layer 1 (bug fix)")
 		_assert_eq(int(remote_p._tp_rig.torso_pivot.get_child(0).cast_shadow), GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "Remote player TP body casts normal shadows")
 		_assert_true(remote_p._nameplate.visible, "Remote player nameplate is visible")
+		remote_p.call("sync_player_state", 100, false, {}, 3, [], "none", "", "", "", false, [], {}, 1, 0, 0.0, 9)
+		_assert_eq(int(remote_p.get("_tp_earned_total")), 9, "Lifetime TP replicates with player state sync")
 		remote_p.queue_free()
 
 		# Alternating punch, grab & stride animation checks
@@ -1152,7 +1179,7 @@ func _test_tech_tree() -> void:
 	ttv.rebuild(TechTree.get_starter_techs(), 2, func(_tid: String) -> void:
 		pass
 	)
-	_assert_eq((ttv.get("_node_cards") as Dictionary).size(), TechTree.TECHS.size(), "Talent tree builds a tile per tech")
+	_assert_eq((ttv.get("_grid").get("_node_cards") as Dictionary).size(), TechTree.TECHS.size(), "Talent tree builds a tile per tech")
 	_assert_true(ttv.get("_detail_btn") != null, "Talent tree detail panel with unlock button built")
 	ttv.queue_free()
 
@@ -1184,9 +1211,20 @@ func _test_tech_tree() -> void:
 	_assert_true(g2 == 2 and xp_p.level == 4 and xp_p.xp == 30 and xp_p.tech_points == 3, "grant_xp(380) multi-levels Lv.2->4 (+2 TP, 30 remainder)")
 	xp_p.free()
 	var cap_p := Player.new()
+	_assert_eq(int(cap_p.get("_tp_earned_total")), GameConfig.STARTING_TECH_POINTS, "Fresh player starts at starting lifetime TP")
+	cap_p.grant_xp(450, "test")
+	_assert_eq(int(cap_p.get("_tp_earned_total")), 5, "450 XP earns 3 levels to 5 lifetime TP")
+	cap_p.tech_points = 0
 	cap_p.grant_xp(100000, "test_cap")
-	_assert_eq(cap_p.tech_points, GameConfig.MAX_TOTAL_TECH_POINTS, "Lifetime TP capped per match (actual=%d)" % cap_p.tech_points)
+	_assert_eq(int(cap_p.get("_tp_earned_total")), GameConfig.MAX_TOTAL_TECH_POINTS, "Lifetime TP capped per match despite prior spending (actual=%d)" % cap_p.tech_points)
+	_assert_eq(cap_p.tech_points, 7, "Banked TP after spending pre-cap then earning to cap (actual=%d)" % cap_p.tech_points)
 	_assert_true(cap_p.level > 11, "XP/levels continue past the TP cap (level=%d)" % cap_p.level)
+	var cap_level_before: int = cap_p.level
+	cap_p.tech_points = 0
+	cap_p.grant_xp(50000, "test_cap2")
+	_assert_eq(int(cap_p.get("_tp_earned_total")), GameConfig.MAX_TOTAL_TECH_POINTS, "Lifetime TP stays capped after spending all at cap")
+	_assert_eq(cap_p.tech_points, 0, "No new TP earned after cap once spent")
+	_assert_true(cap_p.level > cap_level_before, "Levels continue without TP past cap (level=%d)" % cap_p.level)
 	cap_p.free()
 
 

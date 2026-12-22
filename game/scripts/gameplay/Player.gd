@@ -1216,7 +1216,8 @@ func push_player_state() -> void:
 		equipment.duplicate(true),
 		level,
 		xp,
-		_bow_draw
+		_bow_draw,
+		_tp_earned_total
 	)
 
 
@@ -1249,12 +1250,14 @@ func sync_player_state(
 	p_equip: Dictionary,
 	p_level: int = 1,
 	p_xp: int = 0,
-	p_bow_draw: float = 0.0
+	p_bow_draw: float = 0.0,
+	p_tp_earned: int = GameConfig.STARTING_TECH_POINTS
 ) -> void:
 	hp = p_hp
 	is_dead = p_dead
 	inventory = p_inv.duplicate(true)
 	tech_points = p_tp
+	_tp_earned_total = p_tp_earned
 	level = p_level
 	xp = p_xp
 	_bow_draw_remote = p_bow_draw
