@@ -2548,6 +2548,17 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		_collect_ground_pickup_for_player(attacker, col)
 	elif col is ResourceNode:
 		var check := TechTree.can_tool_harvest_node(weapon_id, col.resource_type)
+		if check["ok"] and col.resource_type in GameConfig.MINERALS:
+			# weapon_id arrives from the client RPC; verify pickaxe
+			# ownership against server-side gear state before any
+			# harvesting damage, multiplier, bonus yield or XP.
+			if weapon_id == "bronze_pickaxe" and attacker.pick_tier_id != "bronze_pickaxe":
+				var reason := "You don't own a Bronze Pickaxe!"
+				if col.resource_type == "iron":
+					reason = "Requires a Bronze Pickaxe to mine Iron"
+				check = {"ok": false, "reason": reason}
+			elif weapon_id == "stone_pickaxe" and attacker.pick_tier_id == "":
+				check = {"ok": false, "reason": "Craft a Stone Pickaxe [C] to mine stone and ore!"}
 		if not check["ok"]:
 			attacker.notify_toast.rpc_id(attacker.peer_id, check["reason"])
 			attacker.play_local_ui_sfx.rpc_id(attacker.peer_id, "ui_click")
@@ -2556,7 +2567,7 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		var res: Dictionary = col.apply_harvest(20 * harvest_mult, tool_tier)
 		var amt: int = int(res.get("amount", 0))
 		if amt > 0:
-			if col.resource_type in GameConfig.MINERALS and attacker.unlocked_techs.has("prospecting"):
+			if col.resource_type in GameConfig.MINERALS and weapon_id == "bronze_pickaxe":
 				amt += 1
 			var r_type: String = str(res["resource"])
 			attacker.inventory[r_type] = int(attacker.inventory.get(r_type, 0)) + amt

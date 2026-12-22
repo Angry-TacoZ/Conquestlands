@@ -95,6 +95,10 @@ const STARTING_INVENTORY := {
 }
 
 const STARTING_TECH_POINTS: int = 2
+# Lifetime TP cap per match (including the starting points). Paid techs
+# cost 16 TP in total, so 12 means at least 4 TP worth must be skipped
+# every match — choices stay meaningful instead of unlocking everything.
+const MAX_TOTAL_TECH_POINTS: int = 12
 
 const XP_REWARDS := {
 	"pickup_ground": 10,

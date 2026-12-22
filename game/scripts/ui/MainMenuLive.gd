@@ -33,6 +33,7 @@ var _switch_btn: Button
 var _leave_btn: Button
 var _start_btn: Button
 
+var _controls_lbl: Label
 var _music_slider: HSlider
 var _music_pct_lbl: Label
 var _sfx_slider: HSlider
@@ -475,9 +476,7 @@ func _build_ui() -> void:
 	right_plate.self_modulate = Color(1.0, 1.0, 1.0, 0.85)
 	lobby_plate.self_modulate = Color(1.0, 1.0, 1.0, 0.85)
 
-	var footer := _label("WASD Move · LMB Action · E Gather · Tab Inventory · T Tech · C Craft · 1-6 Hotbar", 12, Color(0.88, 0.84, 0.72, 0.9), "body")
-	_outline(footer, 4, 2)
-	root_vb.add_child(footer)
+
 
 
 func _make_content_panel(holder: Control, key: String) -> VBoxContainer:
@@ -603,6 +602,13 @@ func _build_options_panel(holder: Control) -> void:
 	test_btn.custom_minimum_size = Vector2(124, 32)
 	test_btn.pressed.connect(func() -> void: AudioManager.play_sfx_2d("chop_wood", -2.0))
 	test_row.add_child(test_btn)
+	inner.add_child(_gold_rule())
+	var controls_hdr := _label("CONTROLS", 16, Color(0.95, 0.82, 0.45), "display", HORIZONTAL_ALIGNMENT_LEFT)
+	_outline(controls_hdr, 4, 2)
+	inner.add_child(controls_hdr)
+	_controls_lbl = _label("Mouse — Look around\nLMB — Action (hold with the bow to draw)\nWASD — Move · Shift — Sprint · Space — Jump\nE — Gather / Interact\nTab — Inventory · M — Map · T — Technology · C — Craft\nB — Build mode · R — Rotate build · 1-6 — Hotbar slots\nEsc — Pause / Close panel", 13, Color(0.88, 0.84, 0.72), "body", HORIZONTAL_ALIGNMENT_LEFT)
+	_controls_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inner.add_child(_controls_lbl)
 
 
 func _show_panel(key: String, silent: bool = false) -> void:

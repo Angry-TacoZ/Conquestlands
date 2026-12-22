@@ -1,0 +1,446 @@
+extends Control
+class_name TalentTreeGrid
+## Scrollable technology grid: age plates, branch lanes, icon tiles, and
+## prerequisite connectors. Lives inside the tree view's ScrollContainer;
+## selection is reported via tech_selected so the fixed detail panel can
+## stay visible while the grid scrolls.
+
+signal tech_selected(tid: String)
+
+const LEFT_MARGIN: float = 92.0
+const AGE_Y: float = 8.0
+const AGE_H: float = 40.0
+const TOP_MARGIN: float = 60.0
+const CARD_W: float = 124.0
+const CARD_H: float = 118.0
+const COL_GAP: float = 14.0
+const ROW_GAP: float = 10.0
+const BRANCH_GAP: float = 12.0
+const COLS: int = 6
+const ROWS: int = 8
+const ROMAN: Array[String] = ["0", "I", "II", "III", "IV", "V"]
+
+var _unlocked: Array = []
+var _tech_points: int = 0
+var _selected: String = ""
+var _node_cards: Dictionary = {} # tech_id -> {"root","sb","badge","cost_lbl","name_lbl"}
+var _total_w: float = 0.0
+var _total_h: float = 0.0
+var _font_display: Font
+var _font_body: Font
+
+
+func _init() -> void:
+	_total_w = LEFT_MARGIN + float(COLS) * CARD_W + float(COLS - 1) * COL_GAP + 8.0
+	_total_h = _row_y(ROWS - 1) + CARD_H + 16.0
+	custom_minimum_size = Vector2(_total_w, _total_h)
+	size = custom_minimum_size
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	_load_fonts()
+
+
+func _load_fonts() -> void:
+	if ResourceLoader.exists("res://assets/fonts/Cinzel-Variable.ttf"):
+		var cinzel := load("res://assets/fonts/Cinzel-Variable.ttf") as Font
+		if cinzel != null:
+			var fv := FontVariation.new()
+			fv.base_font = cinzel
+			fv.variation_opentype = {"wght": 700}
+			_font_display = fv
+	if ResourceLoader.exists("res://assets/fonts/AlegreyaSans-Regular.ttf"):
+		_font_body = load("res://assets/fonts/AlegreyaSans-Regular.ttf") as Font
+
+
+func _row_y(row: int) -> float:
+	var branch_breaks: int = int(floor(float(row) / 2.0))
+	return TOP_MARGIN + float(row) * (CARD_H + ROW_GAP) + float(branch_breaks) * BRANCH_GAP
+
+
+func _get_card_rect(col: int, row: int) -> Rect2:
+	var x: float = LEFT_MARGIN + float(col) * (CARD_W + COL_GAP)
+	var y: float = _row_y(row)
+	return Rect2(x, y, CARD_W, CARD_H)
+
+
+func get_selected() -> String:
+	return _selected
+
+
+func rebuild(unlocked_list: Array, tech_points: int) -> void:
+	_unlocked = unlocked_list.duplicate()
+	_tech_points = tech_points
+	for c: Node in get_children():
+		c.queue_free()
+	_node_cards.clear()
+	if _selected != "" and not TechTree.TECHS.has(_selected):
+		_selected = ""
+
+	_build_branch_plates()
+	_build_age_headers()
+	_build_tiles()
+
+	if _selected == "":
+		_selected = _default_selection()
+	_refresh_card_styles()
+	queue_redraw()
+
+
+func _default_selection() -> String:
+	for tid_v in TechTree.TECHS.keys():
+		var tid: String = String(tid_v)
+		if bool(TechTree.can_unlock(tid, _unlocked, _tech_points).get("ok", false)):
+			return tid
+	for tid_v in TechTree.TECHS.keys():
+		if bool(TechTree.TECHS[tid_v].get("implemented", false)):
+			return String(tid_v)
+	return ""
+
+
+func _build_branch_plates() -> void:
+	for br: Dictionary in TechTree.BRANCHES:
+		var br_rows: Array = br["rows"]
+		var r0: float = _row_y(int(br_rows[0]))
+		var r1: float = _row_y(int(br_rows[br_rows.size() - 1])) + CARD_H
+		var plate := PanelContainer.new()
+		plate.position = Vector2(4.0, (r0 + r1) * 0.5 - 21.0)
+		plate.size = Vector2(84.0, 42.0)
+		var col: Color = br["color"] as Color
+		var sb := StyleBoxFlat.new()
+		var plate_bg: Color = col.darkened(0.55)
+		plate_bg.a = 0.95
+		sb.bg_color = plate_bg
+		sb.border_color = col
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(6)
+		plate.add_theme_stylebox_override("panel", sb)
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(plate)
+		var lbl := Label.new()
+		var short_name: String = String(br["name"]).split(" &")[0]
+		lbl.text = short_name
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if _font_display != null:
+			lbl.add_theme_font_override("font", _font_display)
+		lbl.add_theme_font_size_override("font_size", 11)
+		lbl.add_theme_color_override("font_color", col.lightened(0.45))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(lbl)
+
+
+func _build_age_headers() -> void:
+	for era_v in TechTree.ERAS:
+		var era: Dictionary = era_v
+		var era_id: int = int(era.get("id", 0))
+		var min_col: int = 99
+		var max_col: int = -1
+		for tid_v in TechTree.TECHS.keys():
+			var t: Dictionary = TechTree.TECHS[tid_v]
+			if int(t.get("era", 0)) == era_id:
+				min_col = mini(min_col, int(t.get("col", 0)))
+				max_col = maxi(max_col, int(t.get("col", 0)))
+		if max_col < 0:
+			continue
+		var x0: float = _get_card_rect(min_col, 0).position.x
+		var x1: float = _get_card_rect(max_col, 0).position.x + CARD_W
+		var cx: float = (x0 + x1) * 0.5
+		var plate := PanelContainer.new()
+		var plate_w: float = clampf(x1 - x0, 116.0, 200.0)
+		plate.position = Vector2(cx - plate_w * 0.5, AGE_Y)
+		plate.size = Vector2(plate_w, AGE_H)
+		var impl: bool = bool(era.get("implemented", false))
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.17, 0.14, 0.10, 0.98) if impl else Color(0.11, 0.12, 0.15, 0.92)
+		sb.border_color = Color(0.85, 0.66, 0.30, 1.0) if impl else Color(0.34, 0.37, 0.43, 0.9)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(7)
+		plate.add_theme_stylebox_override("panel", sb)
+		plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(plate)
+		var lbl := Label.new()
+		var era_name: String = String(era.get("name", ""))
+		var era_short: String = era_name.split(": ")[1] if era_name.contains(": ") else era_name
+		lbl.text = "AGE %d\n%s" % [era_id, era_short.to_upper()]
+		lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if _font_display != null:
+			lbl.add_theme_font_override("font", _font_display)
+		lbl.add_theme_font_size_override("font_size", 12)
+		lbl.add_theme_color_override("font_color", Color(0.95, 0.80, 0.40) if impl else Color(0.55, 0.59, 0.66))
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(lbl)
+
+
+func _icon_for_tech(tid: String) -> Texture2D:
+	for rid_v in TechTree.RECIPES.keys():
+		var rid: String = String(rid_v)
+		var recipe: Dictionary = TechTree.RECIPES[rid]
+		if String(recipe.get("tech", "")) == tid:
+			var item: Dictionary = TechTree.ITEM_DATA.get(rid, {})
+			var path: String = String(item.get("icon", ""))
+			if path != "" and ResourceLoader.exists(path):
+				return load(path) as Texture2D
+	var direct: Dictionary = TechTree.ITEM_DATA.get(tid, {})
+	var direct_path: String = String(direct.get("icon", ""))
+	if direct_path != "" and ResourceLoader.exists(direct_path):
+		return load(direct_path) as Texture2D
+	return null
+
+
+func _build_tiles() -> void:
+	var branch_color_map := {}
+	for br: Dictionary in TechTree.BRANCHES:
+		branch_color_map[String(br["id"])] = br["color"] as Color
+
+	for tid_v in TechTree.TECHS.keys():
+		var tid: String = String(tid_v)
+		var t: Dictionary = TechTree.TECHS[tid]
+		var col: int = int(t.get("col", 0))
+		var row: int = int(t.get("row", 0))
+		var tier: int = int(t.get("tier", 0))
+		var impl: bool = bool(t.get("implemented", false))
+		var br_col: Color = branch_color_map.get(String(t.get("branch", "")), Color(0.65, 0.70, 0.78))
+
+		var root := Control.new()
+		var rect: Rect2 = _get_card_rect(col, row)
+		root.position = rect.position
+		root.size = rect.size
+		root.custom_minimum_size = rect.size
+		root.mouse_filter = Control.MOUSE_FILTER_STOP
+
+		var sb := StyleBoxFlat.new()
+		sb.set_corner_radius_all(8)
+		sb.set_border_width_all(2)
+		var panel := PanelContainer.new()
+		panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+		panel.add_theme_stylebox_override("panel", sb)
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(panel)
+
+		var tex: Texture2D = _icon_for_tech(tid)
+		if tex != null:
+			var icon := TextureRect.new()
+			icon.texture = tex
+			icon.position = Vector2((CARD_W - 48.0) * 0.5, 6.0)
+			icon.size = Vector2(48.0, 48.0)
+			icon.custom_minimum_size = Vector2(48.0, 48.0)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			root.add_child(icon)
+		else:
+			var glyph := Label.new()
+			glyph.text = ROMAN[clampi(tier, 0, 5)]
+			glyph.position = Vector2(0.0, 12.0)
+			glyph.size = Vector2(CARD_W, 44.0)
+			glyph.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			glyph.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			if _font_display != null:
+				glyph.add_theme_font_override("font", _font_display)
+			glyph.add_theme_font_size_override("font_size", 26)
+			glyph.add_theme_color_override("font_color", br_col.lightened(0.25) if impl else Color(0.50, 0.54, 0.60))
+			glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			root.add_child(glyph)
+
+		var name_lbl := Label.new()
+		var display_name: String = String(t.get("name", tid))
+		if display_name.length() > 18:
+			var words: PackedStringArray = display_name.split(" ")
+			var mid: int = display_name.length() / 2
+			var best: int = 0
+			var acc: int = 0
+			for wi in range(words.size() - 1):
+				acc += words[wi].length() + 1
+				if acc <= mid:
+					best = wi + 1
+			if best > 0 and best < words.size():
+				display_name = " ".join(words.slice(0, best)) + "\n" + " ".join(words.slice(best))
+		name_lbl.text = display_name
+		name_lbl.position = Vector2(6.0, 58.0)
+		name_lbl.size = Vector2(CARD_W - 12.0, 36.0)
+		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_lbl.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		name_lbl.clip_text = true
+		if _font_body != null:
+			name_lbl.add_theme_font_override("font", _font_body)
+		var name_font_size: int = 10 if String(t.get("name", "")).length() > 18 else 11
+		name_lbl.add_theme_font_size_override("font_size", name_font_size)
+		name_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(name_lbl)
+
+		var cost_lbl := Label.new()
+		cost_lbl.position = Vector2(6.0, 94.0)
+		cost_lbl.size = Vector2(CARD_W - 12.0, 16.0)
+		cost_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if _font_body != null:
+			cost_lbl.add_theme_font_override("font", _font_body)
+		cost_lbl.add_theme_font_size_override("font_size", 11)
+		cost_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(cost_lbl)
+
+		var badge := ColorRect.new()
+		badge.position = Vector2(CARD_W - 17.0, 6.0)
+		badge.size = Vector2(10.0, 10.0)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(badge)
+
+		root.gui_input.connect(_on_card_gui_input.bind(tid))
+		add_child(root)
+		_node_cards[tid] = {"root": root, "sb": sb, "badge": badge, "cost_lbl": cost_lbl, "name_lbl": name_lbl}
+
+
+func _on_card_gui_input(event: InputEvent, tid: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_select_tech(tid)
+
+
+func _select_tech(tid: String) -> void:
+	if _selected == tid:
+		return
+	_selected = tid
+	_refresh_card_styles()
+	queue_redraw()
+	tech_selected.emit(tid)
+
+
+func _refresh_card_styles() -> void:
+	for tid_v in _node_cards.keys():
+		var tid: String = String(tid_v)
+		var card: Dictionary = _node_cards[tid]
+		var t: Dictionary = TechTree.TECHS[tid]
+		var tier: int = int(t.get("tier", 0))
+		var cost: int = int(t.get("cost_tp", 0))
+		var impl: bool = bool(t.get("implemented", false))
+		var is_unlocked: bool = _unlocked.has(tid)
+		var can_buy: bool = bool(TechTree.can_unlock(tid, _unlocked, _tech_points).get("ok", false))
+		var is_selected: bool = tid == _selected
+		var sb: StyleBoxFlat = card["sb"]
+		if is_selected:
+			sb.bg_color = Color(0.26, 0.20, 0.11, 0.99)
+			sb.border_color = Color(0.98, 0.82, 0.32, 1.0)
+			sb.set_border_width_all(3)
+		elif is_unlocked:
+			sb.bg_color = Color(0.10, 0.20, 0.13, 0.97)
+			sb.border_color = Color(0.38, 0.85, 0.48, 0.98)
+			sb.set_border_width_all(2)
+		elif can_buy:
+			sb.bg_color = Color(0.19, 0.17, 0.11, 0.97)
+			sb.border_color = Color(0.96, 0.78, 0.30, 1.0)
+			sb.set_border_width_all(2)
+		elif not impl:
+			sb.bg_color = Color(0.08, 0.09, 0.12, 0.88)
+			sb.border_color = Color(0.30, 0.33, 0.39, 0.7)
+			sb.set_border_width_all(1)
+		else:
+			sb.bg_color = Color(0.11, 0.13, 0.17, 0.95)
+			sb.border_color = Color(0.45, 0.48, 0.55, 0.9)
+			sb.set_border_width_all(2)
+		var badge: ColorRect = card["badge"]
+		if is_unlocked:
+			badge.color = Color(0.38, 0.90, 0.52, 1.0)
+		elif can_buy:
+			badge.color = Color(0.98, 0.82, 0.32, 1.0)
+		elif not impl:
+			badge.color = Color(0.45, 0.48, 0.54, 1.0)
+		else:
+			badge.color = Color(0.40, 0.44, 0.52, 1.0)
+		var cost_lbl: Label = card["cost_lbl"]
+		cost_lbl.text = "STARTER" if tier == 0 else ("%d TP" % cost)
+		cost_lbl.add_theme_color_override("font_color", Color(0.62, 0.95, 0.68) if is_unlocked else (Color(0.98, 0.84, 0.36) if can_buy else Color(0.60, 0.64, 0.70)))
+		var name_lbl: Label = card["name_lbl"]
+		name_lbl.add_theme_color_override("font_color", Color(0.96, 0.95, 0.92) if impl else Color(0.62, 0.66, 0.72))
+
+
+func _draw() -> void:
+	# Branch lane bands + accent strips behind the tiles.
+	for br: Dictionary in TechTree.BRANCHES:
+		var br_rows: Array = br["rows"]
+		var r0: float = _row_y(int(br_rows[0])) - 7.0
+		var r1: float = _row_y(int(br_rows[br_rows.size() - 1])) + CARD_H + 7.0
+		var accent: Color = br["color"] as Color
+		var grid_w: float = float(COLS) * CARD_W + float(COLS - 1) * COL_GAP
+		draw_rect(Rect2(LEFT_MARGIN - 14.0, r0, grid_w + 28.0, r1 - r0), Color(accent.r, accent.g, accent.b, 0.10), true)
+		draw_rect(Rect2(LEFT_MARGIN - 14.0, r0, 4.0, r1 - r0), Color(accent.r, accent.g, accent.b, 0.55), true)
+
+	# Prerequisite connector polylines behind cards. Same-column links with
+	# intervening tiles route around the right side so they never draw
+	# through (or imply dependencies on) the tiles between.
+	for tid_v in TechTree.TECHS.keys():
+		var tid: String = String(tid_v)
+		var child_t: Dictionary = TechTree.TECHS[tid]
+		var c_col: int = int(child_t.get("col", 0))
+		var c_row: int = int(child_t.get("row", 0))
+		var c_rect: Rect2 = _get_card_rect(c_col, c_row)
+		var c_unlocked: bool = _unlocked.has(tid)
+		var c_impl: bool = bool(child_t.get("implemented", false))
+		var c_can_buy: bool = bool(TechTree.can_unlock(tid, _unlocked, _tech_points).get("ok", false))
+
+		for req_v in child_t.get("prereqs", []):
+			var req_id: String = String(req_v)
+			if not TechTree.TECHS.has(req_id):
+				continue
+			var p_t: Dictionary = TechTree.TECHS[req_id]
+			var p_col: int = int(p_t.get("col", 0))
+			var p_row: int = int(p_t.get("row", 0))
+			var p_rect: Rect2 = _get_card_rect(p_col, p_row)
+			var p_unlocked: bool = _unlocked.has(req_id)
+
+			var line_col: Color
+			if not c_impl:
+				line_col = Color(0.32, 0.35, 0.42, 0.45)
+			elif p_unlocked and c_unlocked:
+				line_col = Color(0.38, 0.85, 0.48, 0.92)
+			elif p_unlocked and c_can_buy:
+				line_col = Color(0.96, 0.78, 0.30, 0.95)
+			elif p_unlocked:
+				line_col = Color(0.55, 0.68, 0.86, 0.78)
+			else:
+				line_col = Color(0.36, 0.42, 0.54, 0.55)
+			var w: float = 2.6 if (p_unlocked and (c_unlocked or c_can_buy)) else 2.0
+			if tid == _selected or req_id == _selected:
+				line_col.a = 1.0
+				w = 3.4
+
+			if p_col == c_col and absf(float(p_row - c_row)) > 1.0:
+				# Non-adjacent same-column: route around the right side.
+				var channel_x: float = p_rect.end.x + COL_GAP * 0.5
+				var start_p := Vector2(p_rect.end.x, p_rect.position.y + p_rect.size.y * 0.5)
+				var end_p := Vector2(c_rect.end.x, c_rect.position.y + c_rect.size.y * 0.5)
+				var pts := PackedVector2Array([
+					start_p,
+					Vector2(channel_x, start_p.y),
+					Vector2(channel_x, end_p.y),
+					end_p,
+				])
+				draw_polyline(pts, line_col, w, true)
+				var tip := PackedVector2Array([
+					end_p,
+					end_p + Vector2(6.0, -4.0),
+					end_p + Vector2(6.0, 4.0),
+				])
+				draw_colored_polygon(tip, line_col)
+			elif p_col == c_col:
+				var start_p := Vector2(p_rect.position.x + p_rect.size.x * 0.5, p_rect.position.y + p_rect.size.y)
+				var end_p := Vector2(c_rect.position.x + c_rect.size.x * 0.5, c_rect.position.y)
+				draw_line(start_p, end_p, line_col, w, true)
+				draw_circle(end_p, 3.2, line_col)
+			else:
+				var start_p := Vector2(p_rect.position.x + p_rect.size.x, p_rect.position.y + p_rect.size.y * 0.5)
+				var end_p := Vector2(c_rect.position.x, c_rect.position.y + c_rect.size.y * 0.5)
+				var elbow_x: float = (start_p.x + end_p.x) * 0.5
+				if absf(float(p_row - c_row)) >= 2:
+					elbow_x = end_p.x - COL_GAP * 0.38
+				var pts := PackedVector2Array([
+					start_p,
+					Vector2(elbow_x, start_p.y),
+					Vector2(elbow_x, end_p.y),
+					end_p,
+				])
+				draw_polyline(pts, line_col, w, true)
+				var tip := PackedVector2Array([
+					end_p,
+					end_p + Vector2(-6.0, -4.0),
+					end_p + Vector2(-6.0, 4.0),
+				])
+				draw_colored_polygon(tip, line_col)

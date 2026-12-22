@@ -23,6 +23,7 @@ var inventory: Dictionary = {}
 var bag_items: Array[String] = []
 var equipment: Dictionary = {}
 var tech_points: int = GameConfig.STARTING_TECH_POINTS
+var _tp_earned_total: int = GameConfig.STARTING_TECH_POINTS
 var level: int = 1
 var xp: int = 0
 var total_xp: int = 0
@@ -125,6 +126,7 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	bag_items = []
 	equipment = TechTree.create_empty_equipment()
 	tech_points = GameConfig.STARTING_TECH_POINTS
+	_tp_earned_total = GameConfig.STARTING_TECH_POINTS
 	level = 1
 	xp = 0
 	total_xp = 0
@@ -1052,15 +1054,22 @@ func grant_xp(amount: int, _reason: String = "") -> int:
 	xp += amount
 	total_xp += amount
 	var levels_gained: int = 0
+	var tp_gained: int = 0
 	while xp >= GameConfig.get_xp_for_next_level(level):
 		xp -= GameConfig.get_xp_for_next_level(level)
 		level += 1
-		tech_points += 1
+		if _tp_earned_total < GameConfig.MAX_TOTAL_TECH_POINTS:
+			tech_points += 1
+			_tp_earned_total += 1
+			tp_gained += 1
 		levels_gained += 1
 	push_player_state()
 	var has_mp: bool = is_inside_tree() and multiplayer != null and multiplayer.has_multiplayer_peer()
 	if levels_gained > 0 and has_mp:
-		notify_toast.rpc_id(peer_id, "LEVEL UP! Lv.%d (+%d TP)" % [level, levels_gained])
+		var _lvl_msg: String = "LEVEL UP! Lv.%d" % level
+		if tp_gained > 0:
+			_lvl_msg += " (+%d TP)" % tp_gained
+		notify_toast.rpc_id(peer_id, _lvl_msg)
 		play_local_ui_sfx.rpc_id(peer_id, "node_claim")
 	elif not has_mp and world_ref != null and world_ref.hud != null and is_local_player():
 		world_ref.hud.refresh_player(self)
@@ -1207,7 +1216,8 @@ func push_player_state() -> void:
 		equipment.duplicate(true),
 		level,
 		xp,
-		_bow_draw
+		_bow_draw,
+		_tp_earned_total
 	)
 
 
@@ -1240,12 +1250,14 @@ func sync_player_state(
 	p_equip: Dictionary,
 	p_level: int = 1,
 	p_xp: int = 0,
-	p_bow_draw: float = 0.0
+	p_bow_draw: float = 0.0,
+	p_tp_earned: int = GameConfig.STARTING_TECH_POINTS
 ) -> void:
 	hp = p_hp
 	is_dead = p_dead
 	inventory = p_inv.duplicate(true)
 	tech_points = p_tp
+	_tp_earned_total = p_tp_earned
 	level = p_level
 	xp = p_xp
 	_bow_draw_remote = p_bow_draw

@@ -47,20 +47,6 @@ const TECHS: Dictionary = {
 	},
 
 	# --- TIER 1 (AGE 1: PRIMITIVE, 1 TP EACH) ---
-	"prospecting": {
-		"id": "prospecting",
-		"name": "Ore Prospecting",
-		"era": 1,
-		"tier": 1,
-		"branch": "industry",
-		"col": 1,
-		"row": 0,
-		"cost_tp": 1,
-		"prereqs": ["stone_tools"],
-		"starter": false,
-		"implemented": true,
-		"desc": "+1 bonus Stone/Ore per mining hit; opens Bronze metallurgy.",
-	},
 	"spear": {
 		"id": "spear",
 		"name": "Stone Spear",
@@ -128,7 +114,7 @@ const TECHS: Dictionary = {
 		"col": 2,
 		"row": 0,
 		"cost_tp": 2,
-		"prereqs": ["prospecting"],
+		"prereqs": ["stone_tools"],
 		"starter": false,
 		"implemented": true,
 		"desc": "Place a Stone Smelter [6] (8 Stone, 2 Wood) at your Base Camp/Village or inside a claimed node ring to smelt 2 Copper + 1 Tin -> 2 Bronze.",
@@ -145,7 +131,7 @@ const TECHS: Dictionary = {
 		"prereqs": ["bronze_smelter"],
 		"starter": false,
 		"implemented": true,
-		"desc": "Bronze Axe/Pickaxe (2x yield) and Buckler (12% DR).",
+		"desc": "Bronze Axe/Pickaxe (2x yield, +1 Stone/Ore incl. iron per pickaxe hit) and Buckler (12% DR).",
 	},
 	"bronze_spear": {
 		"id": "bronze_spear",
@@ -412,7 +398,7 @@ const ITEM_DATA: Dictionary = {
 	"hide": {"id": "hide", "name": "Animal Hide", "short": "Hide", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/hide.png", "desc": "Hunted from Rabbits, Deer, and Bears for armor and bows."},
 	"copper": {"id": "copper", "name": "Copper Ore", "short": "Copper", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/copper.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
 	"tin": {"id": "tin", "name": "Tin Ore", "short": "Tin", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/tin.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
-	"iron": {"id": "iron", "name": "Iron Ore", "short": "Iron", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/iron.png", "desc": "Mined with a pickaxe. Reserved for future ironworking."},
+	"iron": {"id": "iron", "name": "Iron Ore", "short": "Iron", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/iron.png", "desc": "Requires a Bronze Pickaxe to mine Iron. Reserved for future ironworking."},
 	"bronze": {"id": "bronze", "name": "Bronze Ingot", "short": "Bronze", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze.png", "desc": "Smelted Age 2 alloy for weapons, armor, and masonry."},
 	"arrows": {"id": "arrows", "name": "Arrows", "short": "Arrows", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/arrows.png", "desc": "Ammunition for the Light Bow."},
 	"yarrow": {"id": "yarrow", "name": "Yarrow", "short": "Yarrow", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/yarrow.png", "desc": "Gathered flowering herb. Reserved for a future healing poultice at an alchemy bench."},
@@ -421,7 +407,7 @@ const ITEM_DATA: Dictionary = {
 	"stone_axe": {"id": "stone_axe", "name": "Stone Axe", "short": "S.Axe", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_axe.png", "desc": "Harvests Trees & Bushes. 16 DMG."},
 	"bronze_axe": {"id": "bronze_axe", "name": "Bronze Axe", "short": "B.Axe", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_axe.png", "desc": "2x Tree & Bush yield. 22 DMG."},
 	"stone_pickaxe": {"id": "stone_pickaxe", "name": "Stone Pickaxe", "short": "S.Pick", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_pickaxe.png", "desc": "Mines Stone, Copper & Tin. 15 DMG."},
-	"bronze_pickaxe": {"id": "bronze_pickaxe", "name": "Bronze Pickaxe", "short": "B.Pick", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_pickaxe.png", "desc": "2x Stone & Ore yield. 22 DMG."},
+	"bronze_pickaxe": {"id": "bronze_pickaxe", "name": "Bronze Pickaxe", "short": "B.Pick", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_pickaxe.png", "desc": "2x Stone & Ore (incl. iron) yield, +1 per hit. 22 DMG."},
 	"spear": {"id": "spear", "name": "Stone Spear", "short": "Spear", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/spear.png", "desc": "Long-reach melee spear. 28 DMG."},
 	"bronze_spear": {"id": "bronze_spear", "name": "Bronze Spear", "short": "B.Spear", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_spear.png", "desc": "Heavy siege melee spear. 42 DMG."},
 	"light_bow": {"id": "light_bow", "name": "Light Bow", "short": "Bow", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/light_bow.png", "desc": "Ranged bow (two-handed). 24 DMG."},
@@ -521,7 +507,7 @@ const RECIPES: Dictionary = {
 		"tech": "bronze_tools",
 		"category": "tool",
 		"cost": {"bronze": 3, "wood": 2},
-		"desc": "Weapon slot / Hotbar 2 (2x Stone & Ore yield).",
+		"desc": "Weapon slot / Hotbar 2 (2x Stone & Ore incl. iron yield, +1 per hit).",
 	},
 	"bronze_buckler": {
 		"id": "bronze_buckler",
@@ -699,6 +685,10 @@ static func can_tool_harvest_node(tool_id: String, node_type: String) -> Diction
 			return {"ok": false, "reason": "Pickaxe only works on stone & ore — use an Axe on trees and bushes!"}
 		return {"ok": false, "reason": "Craft a Stone Axe [C] to chop trees and bushes!"}
 	elif node_type in GameConfig.MINERALS:
+		if node_type == "iron":
+			if tool_id == "bronze_pickaxe":
+				return {"ok": true, "reason": ""}
+			return {"ok": false, "reason": "Requires a Bronze Pickaxe to mine Iron"}
 		if is_pick:
 			return {"ok": true, "reason": ""}
 		if is_axe:
