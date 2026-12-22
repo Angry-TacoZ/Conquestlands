@@ -572,6 +572,32 @@ func _test_survival_tools_and_pickups() -> void:
 		var stone_before2: int = int(p1.inventory.get("stone", 0))
 		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "stone_pickaxe")
 		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before2, 2, "Stone pickaxe hit yields 2 with no bonus")
+		# Same bronze bonus on copper, tin, and iron through the World path.
+		for mineral_type: String in ["copper", "tin", "iron"]:
+			var m_node: Node = null
+			for mn_uid in world.resource_nodes:
+				var mn_cand: Node = world.resource_nodes[mn_uid]
+				if String(mn_cand.resource_type) == mineral_type:
+					m_node = mn_cand
+					break
+			_assert_true(m_node != null, "World spawns %s nodes for bronze bonus test" % mineral_type)
+			if m_node != null:
+				var mn_pos: Vector3 = m_node.global_position
+				p1.global_position = Vector3(mn_pos.x + 2.0, world.get_terrain_height(mn_pos.x + 2.0, mn_pos.z), mn_pos.z)
+				p1.rotation.y = PI / 2.0
+				var mn_head: Node3D = p1.get("_head")
+				if mn_head != null:
+					mn_head.rotation.x = -0.30
+				p1.set("_pitch", -0.30)
+				await get_tree().physics_frame
+				var mn_cam: Camera3D = p1.get("_camera")
+				var mn_before: int = int(p1.inventory.get(mineral_type, 0))
+				world.call("server_handle_melee", p1, mn_cam.global_position, -mn_cam.global_transform.basis.z, "bronze_pickaxe")
+				_assert_eq(int(p1.inventory.get(mineral_type, 0)) - mn_before, 5, "Bronze pickaxe hit yields 4 + 1 bonus on %s" % mineral_type)
+				m_node.call("set_depleted_state", false, int(m_node.get("max_hp")))
+				var mn_before2: int = int(p1.inventory.get(mineral_type, 0))
+				world.call("server_handle_melee", p1, mn_cam.global_position, -mn_cam.global_transform.basis.z, "stone_pickaxe")
+				_assert_eq(int(p1.inventory.get(mineral_type, 0)) - mn_before2, 2, "Stone pickaxe hit yields 2 with no bonus on %s" % mineral_type)
 		var earned_before_death: int = int(p1.get("_tp_earned_total"))
 		var tp_before_death: int = p1.tech_points
 		world.call("_respawn_player", p1)
@@ -1045,6 +1071,12 @@ func _test_inventory_and_equipment() -> void:
 		await get_tree().process_frame
 		_assert_eq(String(detail_panel.get("_name").text), "Timber & Stone Masonry", "Selecting Masonry at bottom scroll updates detail panel")
 		_assert_true(tech_panel_rect.encloses(detail_btn.get_global_rect()), "Unlock button remains visible after selecting Masonry at bottom")
+		var scroll_before_rebuild: int = (ttv_hud.get("_scroll") as ScrollContainer).scroll_vertical
+		world.hud._rebuild_tech_tree()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_assert_eq((ttv_hud.get("_scroll") as ScrollContainer).scroll_vertical, scroll_before_rebuild, "Grid scroll position preserved across rebuild")
+		_assert_eq(String(detail_panel.get("_name").text), "Timber & Stone Masonry", "Selection persists across rebuild")
 		world.hud._tech_panel.visible = false
 
 		# Player body, FP arms/legs, remote visibility bug fix, punch/grab/walk animations & 3D Tab Survivor preview

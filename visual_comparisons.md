@@ -298,7 +298,7 @@ Godot 4.8 Forward+, 2560×1440, same Level 1 / 2 TP starter state in both shots.
 | --- | --- |
 | ![Before tech tree](art/previews/comparisons/tech_tree_redesign/before_tech_tree.png) | ![After tech tree](art/previews/comparisons/tech_tree_redesign/after_tech_tree.png) |
 
-Follow-up persistence pass (detail panel and TP badge now live outside the grid scroll): bottom scroll position with Masonry selected — unlock button and prerequisite line stay visible without scrolling back up — and a planned-age selection showing its locked prerequisite.
+Follow-up persistence pass (detail panel and TP badge now live outside the grid scroll): bottom scroll position with Masonry selected — unlock button and prerequisite line stay visible without scrolling back up — and a planned-age selection showing its locked prerequisite. Also verified at 1920×1080 (`after_tech_tree_bottom_1920.png`): same persistent panel, TP badge, and unlock-button visibility at maximum scroll.
 
 | Bottom scroll, Masonry selected | Top scroll, planned Iron Smelting selected |
 | --- | --- |
