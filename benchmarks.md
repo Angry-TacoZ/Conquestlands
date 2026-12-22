@@ -222,7 +222,16 @@ Medium at the pad dropped from 66.02 to 57.42 FPS and P95 rose from 19.07 to 29.
 
 ## PR #15 — Loading optimization (2026-12-22)
 
-Headless chunked menu-preview world build (same machine, Godot 4.8): baseline 12.8 s build (13.3 s incl. scene load) → 7.9 s build (8.5 s incl. scene load). Phase detail: terrain/environment 1884 ms → 703 ms (VRAM textures); forest presample 2045 ms → 500 ms (4 m grid); forest generation 4905 ms → 3140 ms; prop-chunk layers ~450 ms wall each → ~10 ms each (50 ms time-sliced yields). Pure CPU sync build after all changes: 7.2 s.
+Headless chunked menu-preview world build (same machine, Godot 4.8). Two baseline runs and two post-change runs were recorded; the post-change figures quoted earlier as 7.4 s and 7.9 s are these two separate runs, documented here explicitly:
+
+| Run | Build (`_ready` to `build_complete`) | Probe total incl. scene load |
+| --- | --- | --- |
+| Baseline A (instrumented profile) | 12.74 s | 13.34 s |
+| Baseline B (instrumented profile) | 12.81 s | 13.41 s |
+| Post-change A (instrumented profile) | 7.42 s | 8.00 s |
+| Post-change B (final, uninstrumented probe) | ≈7.86 s (8.50 s total − 0.64 s scene load) | 8.50 s |
+
+Headline: 12.7–12.8 s → 7.4–7.9 s (−38% to −42% across runs). Phase detail from the instrumented runs: terrain/environment 1884 ms → 703 ms (VRAM textures); forest presample 2045 ms → 500 ms (4 m grid); forest generation 4905 ms → 3140 ms; prop-chunk layers ~450 ms wall each → ~10 ms each (50 ms time-sliced yields). Pure CPU sync build after all changes: 7.2 s.
 
 Sizes: Windows exe 293.4 MB → 266.7 MB; packager zip (same tool, temp share) 210.8 MB → 150.5 MB.
 
