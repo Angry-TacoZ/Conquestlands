@@ -326,7 +326,25 @@ func apply_damage(damage: int, attacker_peer: int) -> Dictionary:
 	return {"killed": false, "hide_yield": 0, "hp": hp, "species": species, "name": display_name}
 
 
+func _reset_respawn_pose() -> void:
+	# A stationary client has no new travel from which to infer the spawn grade.
+	if not _rig_body:
+		return
+	_mesh_holder.transform = Transform3D.IDENTITY
+	_remote_speed = 0.0
+	_anim_phase = 0.0
+	_idle_phase = 0.0
+	_gait = Gait.IDLE
+	_remaining = 0.0
+	_weight = 1.0
+	for leg in _legs:
+		leg.start = Vector3.ZERO
+	_apply_idle(0.0)
+
+
 func set_synced_state(alive: bool, new_hp: int, pos: Vector3, yaw: float) -> void:
+	if alive and not is_alive:
+		_reset_respawn_pose()
 	is_alive = alive
 	hp = new_hp
 	_target_pos = pos
@@ -342,6 +360,8 @@ func set_synced_transform(pos: Vector3, yaw: float) -> void:
 
 
 func respawn_animal() -> void:
+	if not is_alive:
+		_reset_respawn_pose()
 	is_alive = true
 	hp = max_hp
 	respawn_timer = 0.0

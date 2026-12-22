@@ -38,7 +38,7 @@ func _run_all() -> void:
 	var transitions := preload("res://tests/gait_transitions.gd").new()
 	add_child(transitions)
 	transitions.run()
-	_assert_eq(transitions.results.size(), 72, "All gait and client checks ran")
+	_assert_eq(transitions.results.size(), transitions.EXPECTED_CHECKS, "All gait and client checks ran")
 	for label in transitions.results:
 		_assert_true(transitions.results[label], label)
 	transitions.free()
