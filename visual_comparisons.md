@@ -253,3 +253,29 @@ Use Blender with `-b --factory-startup -P tools/generate_blender_assets.py -- --
 Fixed 960 × 540 Godot camera, 60 steps per second. The preview calls ResourceNode.apply_harvest on frame 24. Watch the seam open, then the two halves separate with their mineral faces still attached. The last frame of each sheet shows the cleared ground. The fixture uses a flat plane and studio light.
 
 Rebuild one GLB with Blender using `-b --factory-startup -P tools/generate_blender_assets.py -- --mineral iron`. After import, run Godot with `--path game --windowed --resolution 960x540 --fixed-fps 60 res://tests/mining_motion.tscn -- iron`. Replace iron with stone, copper or tin for the other models.
+
+## Wildlife transitions · 2026-12-22
+
+[Before and after at two speeds](art/previews/comparisons/wildlife/transitions.mp4) · [All 120 gait measurements](art/previews/comparisons/wildlife/gait_measurements.csv) · [Sloped contact samples](art/previews/comparisons/wildlife/slope_measurements.txt)
+
+The upper view uses `b24c4ba` and the lower uses `298fdef`. Identical 1280 × 720 side views at 60 Hz show deer climbing 8° and rabbits descending 8° on collision planes marked every metre. After playback at game speed, the sequence repeats at one-third speed. The fixture drives the existing bodies at their configured speeds through idle, walk, flee, walk, stop, flee and stop. It exercises movement and rendering without depending on AI decisions.
+
+| Peak single-frame pivot travel at 60 Hz | Deer before → after (m) | Rabbit before → after (m) |
+|---|---|---|
+| Walk or hop | 0.092 → 0.092 | 0.063 → 0.063 |
+| Continuous flee | 0.137 → 0.137 | 0.129 → 0.129 |
+| Idle to walk | 0.354 → 0.094 | 0.080 → 0.075 |
+| Idle to flee | 0.360 → 0.150 | 0.129 → 0.125 |
+| Walk to flee | 0.701 → 0.150 | 0.246 → 0.143 |
+| Flee to walk | 0.705 → 0.141 | 0.199 → 0.086 |
+| Walk to idle | 0.055 → 0.073 | 0.042 → 0.043 |
+| Flee to idle | 0.061 → 0.075 | 0.063 → 0.076 |
+| Rapid switches | 0.704 → 0.137 | 0.246 → 0.107 |
+| Interpolated snapshots | 0.699 → 0.150 | 0.235 → 0.145 |
+
+Stopping now uses a short lifted recovery step. Its peak travel increases slightly while the lowest flat-ground vertex improves from −28.025 mm for deer and −9.333 mm for rabbits to zero at recorded precision. Worst vertex travel across both species and all cases at 30, 60 and 120 Hz respectively fell from 0.714, 0.714 and 0.714 m to 0.304, 0.153 and 0.080 m. The 8° physical fixture measured all settled feet within 1 mm of their plane at frames 135 and 205. Remote slope tests use synthetic positions with known grade. The client infers longitudinal grade only. Cross-slopes and uneven ground beneath individual feet remain approximations.
+
+### Reproduction
+
+- Run Godot 4.8 with `--headless --path game res://tests/gait_transitions.tscn`. The full suite also runs this fixture. It samples actual foot pivots and all unique triangle vertices in animal-local space at 30, 60 and 120 Hz. It uses 16 phase seeds and 200 for each 60 Hz stopping case. Idle cases first settle for one second. Remote tests feed the client path 10 Hz targets. Normal peak pivot speed of 8.2 m/s sets the scale, with 15% headroom for blending and 22% for rotating extremities. The ground tolerance is 1 mm. The CSV contains the worst value across phases per case. Settled error applies to stop cases only.
+- Run Godot with `--path game --resolution 1280x720 --fixed-fps 60 res://tests/wildlife_transitions.tscn` for frames in `build/transitions`. To reproduce the baseline in a scratch checkout, use the animal script from `b24c4ba` with the new fixtures and omit the physical fixture's call to the new floor alignment helper. Baseline measurements predate the client grade assertion. Run fixtures separately to avoid overwriting frames.

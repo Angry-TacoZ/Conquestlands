@@ -25,6 +25,7 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-019` | 2026-12-20 | `PR #2` | Unrelated files enter shared builds | Packaging selects every file in the Windows output directory after checking the required pair. | Fixed & Verified |
 | `BUG-020` | 2026-12-20 | `PR #3` | Researching Stone Smelter left no build option in `[C]`, showing only a greyed-out `Smelt Bronze` bar | `Stone Smelter` wasn't in `TechTree.RECIPES` or surfaced as a structure row in `[C]`, lacked hints, and placement only allowed claimed Territory Node rings (not Base Camp/Village) | Fixed & Verified |
 | `BUG-022` | 2026-12-21 | `e5dfb9b` | Walking deer floated above the ground during a stride | Rigid legs rotated with no foot compensation and a positive body bounce | Fixed & Verified |
+| `BUG-023` | 2026-12-22 | `298fdef` | Wildlife feet snap on gait changes and sink when stopping | Immediate stride switch and independent joint easing | Fixed & Verified |
 
 ---
 
@@ -92,3 +93,8 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 
 - Changed the Blender wildlife generator, both animal GLBs, Animal.gd and run_tests.gd. The rig solves for a moving contact point relative to the torso using distance travelled.
 - At 200 samples on a level plane, the walking deer kept at least one hoof within 1 mm of the ground. Each gait compensated for a 5 cm forward step during stance. See the [comparison](art/previews/comparisons/wildlife/gaits.mp4). No terrain sampling for individual feet.
+
+### BUG-023 — Wildlife gait changes and settling
+
+- `298fdef` updates Animal.gd to match the supporting foot, blend targets before the leg solver and compensate for breathing and ground tilt. Character travel and AI are unchanged.
+- run_tests.gd and the gait_transitions and wildlife_transitions fixtures check the original GLBs. At 60 Hz, deer walk-to-flee fell from 0.701 to 0.150 m per frame and rabbit hop-to-flee from 0.246 to 0.143 m. Flat-ground settling stayed within 1 mm across 200 starting phases per gait. See [measurements and limits](visual_comparisons.md#wildlife-transitions--2026-12-22).
