@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://byu1qr7wmqc15"
-path="res://.godot/imported/age1_firewood_pile_split_wood_albedo.png-f56c4dfa45bdde048df095cf97e495a8.ctex"
+path.s3tc="res://.godot/imported/age1_firewood_pile_split_wood_albedo.png-f56c4dfa45bdde048df095cf97e495a8.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9c809b4557d6254eab22a530a1702539"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_firewood_pile_split_wood_albedo.png"
-dest_files=["res://.godot/imported/age1_firewood_pile_split_wood_albedo.png-f56c4dfa45bdde048df095cf97e495a8.ctex"]
+dest_files=["res://.godot/imported/age1_firewood_pile_split_wood_albedo.png-f56c4dfa45bdde048df095cf97e495a8.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

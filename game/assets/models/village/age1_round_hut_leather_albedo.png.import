@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpjgxx4t525mi"
-path="res://.godot/imported/age1_round_hut_leather_albedo.png-8499a4a738a188055aac1e181d024a1f.ctex"
+path.s3tc="res://.godot/imported/age1_round_hut_leather_albedo.png-8499a4a738a188055aac1e181d024a1f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b02de3bba4d38a9a4a2e94a739a1831d"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_round_hut_leather_albedo.png"
-dest_files=["res://.godot/imported/age1_round_hut_leather_albedo.png-8499a4a738a188055aac1e181d024a1f.ctex"]
+dest_files=["res://.godot/imported/age1_round_hut_leather_albedo.png-8499a4a738a188055aac1e181d024a1f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

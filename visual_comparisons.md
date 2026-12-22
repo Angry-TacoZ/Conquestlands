@@ -304,3 +304,19 @@ Follow-up persistence pass (detail panel and TP badge now live outside the grid 
 | --- | --- |
 | ![After tech tree bottom scroll](art/previews/comparisons/tech_tree_redesign/after_tech_tree_bottom.png) | ![After tech tree planned selection](art/previews/comparisons/tech_tree_redesign/after_tech_tree_locked.png) |
 
+## Milestone 6 — Loading optimization & terrain roughness fix (PR #15, BUG-025)
+
+Godot 4.8 Forward+, 1280×720 captures. VRAM texture compression pass with identical framing before/after: first-person bridge view, overview, and dense forest show no visible difference (see `loading_optimization/` pairs). The first VRAM iteration discarded packed terrain roughness alpha (two-channel normal compression); low-angle 07:24 sunlight pairs (wet riverbed, forest floor, northern slope) document the corrected state — riverbed stones and bank grass read the same, with per-pixel roughness restored in the imported data (grass roughness 0.651–0.882, matching source).
+
+| Wet riverbed (before) | Wet riverbed (after fix) |
+| --- | --- |
+| ![Riverbed before](art/previews/comparisons/loading_optimization/lowbefore_riverbed.png) | ![Riverbed after](art/previews/comparisons/loading_optimization/lowafter_riverbed.png) |
+
+| Forest floor (before) | Forest floor (after fix) |
+| --- | --- |
+| ![Forest floor before](art/previews/comparisons/loading_optimization/lowbefore_forestfloor.png) | ![Forest floor after](art/previews/comparisons/loading_optimization/lowafter_forestfloor.png) |
+
+| Northern slope (before) | Northern slope (after fix) |
+| --- | --- |
+| ![Slope before](art/previews/comparisons/loading_optimization/lowbefore_rock.png) | ![Slope after](art/previews/comparisons/loading_optimization/lowafter_rock.png) |
+

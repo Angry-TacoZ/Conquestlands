@@ -201,6 +201,21 @@ func _chunk_yield() -> void:
 		await get_tree().process_frame
 
 
+var _last_slice_msec: int = 0
+
+
+func _yield_if_slice_expired() -> void:
+	# Time-sliced variant for tight per-chunk loops: yielding once per
+	# chunk wastes a full frame wait per chunk (hundreds of chunks), which
+	# dominates wall-clock load time. Yield at most every 50 ms of work;
+	# loading animations stay smooth at that cadence.
+	if _is_chunked and is_inside_tree() and get_tree() != null:
+		var now: int = Time.get_ticks_msec()
+		if now - _last_slice_msec >= 50:
+			_last_slice_msec = now
+			await get_tree().process_frame
+
+
 func _build_loading_layer() -> void:
 	# Match-entry loading plate (menu preview uses the menu's own overlay).
 	# Shown from the first frame of _ready until the build completes.
@@ -790,11 +805,13 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 	return null
 
 
-func _is_clutter_excluded(pos: Vector3, allow_on_path: bool) -> bool:
+func _is_clutter_excluded(pos: Vector3, allow_on_path: bool, known_h: float = -1000000000.0) -> bool:
 	if absf(pos.x) > TERRAIN_VISUAL_HALF_EXTENT or absf(pos.z) > TERRAIN_VISUAL_HALF_EXTENT:
 		return true
 	# Exclude river channel, wet lower banks, and high bare alpine rock peaks (sloped watershed)
-	var h: float = get_terrain_height(pos.x, pos.z)
+	# Callers that already sampled the height pass it in (known_h) to avoid
+	# a duplicate terrain lookup per clutter attempt; value is identical.
+	var h: float = known_h if known_h > -999999999.0 else get_terrain_height(pos.x, pos.z)
 	if h < TerrainMath.get_water_level(pos.x, pos.z) + 0.65:
 		return true
 	if h > 42.0:
@@ -1071,7 +1088,7 @@ func _build_horizon_grass_layer() -> void:
 				var pz: float = min_z + rng.randf() * cell_sz
 				var py: float = get_terrain_height(px, pz)
 				var pos := Vector3(px, py - 0.05, pz)
-				if _is_clutter_excluded(pos, false):
+				if _is_clutter_excluded(pos, false, py):
 					continue
 				var can_v: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
 				if can_v >= 0.55:
@@ -1190,7 +1207,7 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
 			var py: float = get_terrain_height(px, pz)
 			var pos := Vector3(px, py - 0.04, pz)
-			if _is_clutter_excluded(pos, false):
+			if _is_clutter_excluded(pos, false, py):
 				continue
 			var can_g: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
 			var w_g: Dictionary = forest_ecosystem.get_ground_cover_weights(px, pz) if forest_ecosystem != null else {"meadow_grass": 1.0, "shade_grass": 0.0}
@@ -1226,7 +1243,7 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
 			var py: float = get_terrain_height(px, pz)
 			var pos := Vector3(px, py - 0.04, pz)
-			if _is_clutter_excluded(pos, false):
+			if _is_clutter_excluded(pos, false, py):
 				continue
 			var can_f: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
 			var fern_p: float = 0.20 if forest_ecosystem == null else maxf(0.06, float(forest_ecosystem.get_ground_cover_weights(px, pz)["fern"]))
@@ -1256,7 +1273,7 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
 			var py: float = get_terrain_height(px, pz)
 			var pos := Vector3(px, py - 0.03, pz)
-			if _is_clutter_excluded(pos, false):
+			if _is_clutter_excluded(pos, false, py):
 				continue
 			if forest_ecosystem != null:
 				var fl_p: float = float(forest_ecosystem.get_ground_cover_weights(px, pz)["wildflower"])
@@ -1555,10 +1572,9 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 	var t0: int = Time.get_ticks_usec()
 	forest_ecosystem = ForestEcosystem.new()
 	var excl_fn := func(ex: float, ez: float) -> bool:
-		var eh: float = TerrainMath.get_height(ex, ez)
-		var ew: float = TerrainMath.get_water_level(ex, ez)
-		if eh < ew + 1.0 or eh > 44.0:
-			return true
+		# Cheap checks first; the expensive height/trail math runs only
+		# for candidates that pass everything else. All checks are pure,
+		# so the boolean result is unchanged.
 		if Vector2(ex + GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0 or Vector2(ex - GameConfig.CAMP_X, ez - GameConfig.CAMP_Z).length() < 22.0:
 			return true
 		if is_inside_camp_village(ex, ez, 4.0):
@@ -1570,12 +1586,16 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 				return true
 		if TerrainMath.get_trail_distance(ex, ez) < 7.0:
 			return true
+		var eh: float = TerrainMath.get_height(ex, ez)
+		var ew: float = TerrainMath.get_water_level(ex, ez)
+		if eh < ew + 1.0 or eh > 44.0:
+			return true
 		return false
 
 	await forest_ecosystem.generate({
 		"bounds_min": Vector2(-495.0, -495.0),
 		"bounds_max": Vector2(495.0, 495.0),
-		"cell_size": 2.0,
+		"cell_size": 4.0,
 		"seed_val": 90421,
 		"chunked_build": _is_chunked,
 		"target_trees_per_ha": 520.0,
@@ -2068,7 +2088,7 @@ func _spawn_forest_prop_chunks(parent: Node3D, grp_name: String, glb_path: Strin
 		buckets[gz * grid_n + gx].append(r)
 		_rec_i += 1
 		if _rec_i % 2000 == 0:
-			await _chunk_yield()
+			await _yield_if_slice_expired()
 			if not is_inside_tree():
 				return
 
@@ -2086,7 +2106,7 @@ func _spawn_forest_prop_chunks(parent: Node3D, grp_name: String, glb_path: Strin
 		shared_mats.append(dm)
 
 	for ci in range(chunk_count):
-		await _chunk_yield()
+		await _yield_if_slice_expired()
 		if not is_inside_tree():
 			return
 		var crecs: Array = buckets[ci]

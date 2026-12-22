@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cr83t4du6utvc"
-path="res://.godot/imported/age1_medium_cottage_stone_albedo.png-1bdc9ed2dfcadf1eb847789f2991f9ac.ctex"
+path.s3tc="res://.godot/imported/age1_medium_cottage_stone_albedo.png-1bdc9ed2dfcadf1eb847789f2991f9ac.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e3c3d1c1e0979c1d6d7945428278516e"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_medium_cottage_stone_albedo.png"
-dest_files=["res://.godot/imported/age1_medium_cottage_stone_albedo.png-1bdc9ed2dfcadf1eb847789f2991f9ac.ctex"]
+dest_files=["res://.godot/imported/age1_medium_cottage_stone_albedo.png-1bdc9ed2dfcadf1eb847789f2991f9ac.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

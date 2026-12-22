@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bmemgd76nf13m"
-path="res://.godot/imported/tin_node_tin_ore_normal.png-7df06641eb27d718098cd703afad2219.ctex"
+path.s3tc="res://.godot/imported/tin_node_tin_ore_normal.png-7df06641eb27d718098cd703afad2219.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "ffd32c43e99571e127859a7d54a2ac05"
@@ -14,18 +15,18 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/tin_node_tin_ore_normal.png"
-dest_files=["res://.godot/imported/tin_node_tin_ore_normal.png-7df06641eb27d718098cd703afad2219.ctex"]
+dest_files=["res://.godot/imported/tin_node_tin_ore_normal.png-7df06641eb27d718098cd703afad2219.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

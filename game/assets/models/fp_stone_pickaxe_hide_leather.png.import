@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c17d6oo1b6n4r"
-path="res://.godot/imported/fp_stone_pickaxe_hide_leather.png-4a65374fd8dbc62abfd488dcf31732de.ctex"
+path.s3tc="res://.godot/imported/fp_stone_pickaxe_hide_leather.png-4a65374fd8dbc62abfd488dcf31732de.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "94b16e5c155cc5603d154813b69cc270"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/fp_stone_pickaxe_hide_leather.png"
-dest_files=["res://.godot/imported/fp_stone_pickaxe_hide_leather.png-4a65374fd8dbc62abfd488dcf31732de.ctex"]
+dest_files=["res://.godot/imported/fp_stone_pickaxe_hide_leather.png-4a65374fd8dbc62abfd488dcf31732de.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
