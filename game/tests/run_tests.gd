@@ -35,6 +35,13 @@ func _run_all() -> void:
 	_test_tech_tree()
 	_test_glb_models()
 	_test_mining()
+	var transitions := preload("res://tests/gait_transitions.gd").new()
+	add_child(transitions)
+	transitions.run()
+	_assert_eq(transitions.results.size(), 72, "All gait and client checks ran")
+	for label in transitions.results:
+		_assert_true(transitions.results[label], label)
+	transitions.free()
 	await _test_audio_manager()
 	_test_solo_test_mode()
 	await _test_survival_tools_and_pickups()
@@ -581,6 +588,7 @@ func _test_survival_tools_and_pickups() -> void:
 			var cj: Vector2 = world.mineral_deposits[j]["center2d"]
 			dep_min_center_dist = minf(dep_min_center_dist, ci.distance_to(cj))
 	_assert_true(dep_min_center_dist >= 52.0, "Deposit centres stay >= 52 m apart (actual min=%.1f m)" % dep_min_center_dist)
+	_check_deposit_seeds(world)
 	var rng_a := RandomNumberGenerator.new()
 	rng_a.seed = 424242
 	var plan_a: Array = world._plan_mineral_deposits(rng_a)
@@ -1744,3 +1752,34 @@ func _test_mining() -> void:
 		rock.set_depleted_state(false, rock.max_hp)
 		_assert_true(fx.fragments.is_empty() and fx.halves[0].transform == Transform3D.IDENTITY and not fx.cracks[0].visible, kind + " early restore")
 		rock.free()
+
+
+func _check_deposit_seeds(world: World) -> void:
+	const QUOTAS := {"stone": 24, "copper": 12, "tin": 8, "bush": 14, "iron": 6}
+	var rng := RandomNumberGenerator.new()
+	for index in 100:
+		var seed_id := 90210 + index * 7919
+		rng.seed = seed_id
+		var plan := world._plan_mineral_deposits(rng)
+		rng.seed = seed_id
+		var same := plan == world._plan_mineral_deposits(rng)
+		var counts := {}
+		var centers: Array[Vector2] = []
+		var valid := true
+		var nodes := 0
+		for dep in plan:
+			var c: Vector2 = dep.center2d
+			counts[dep.type] = counts.get(dep.type, 0) + 1
+			valid = valid and maxf(absf(c.x), absf(c.y)) <= 470.0
+			for other in centers:
+				valid = valid and c.distance_to(other) >= 52.0
+			centers.append(c)
+			if dep.type == "bush":
+				valid = valid and dep["size"] == 1 and TerrainMath.get_forest_density(c.x, c.y) >= 0.25
+			valid = valid and dep.positions.size() == dep["size"] and dep.positions[0] == dep.center
+			for pos: Vector3 in dep.positions:
+				nodes += 1
+				valid = valid and world._is_valid_mineral_spot(pos.x, pos.z)
+				valid = valid and is_equal_approx(pos.y, world.get_terrain_height(pos.x, pos.z))
+		print("PLAN,", seed_id, ",", nodes, ",", same, ",", valid, ",", counts)
+		_assert_true(same and valid and counts == QUOTAS, "Deposit quotas, repeatability, terrain and separation seed %d" % seed_id)
