@@ -27,6 +27,7 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-022` | 2026-12-21 | `e5dfb9b` | Walking deer floated above the ground during a stride | Rigid legs rotated with no foot compensation and a positive body bounce | Fixed & Verified |
 | `BUG-023` | 2026-12-22 | `298fdef` | Wildlife feet snap on gait changes and sink when stopping | Immediate stride switch and independent joint easing | Fixed & Verified |
 | `BUG-024` | 2026-12-22 | `097ba2c` | Remote wildlife retains slope tilt after respawn | Stationary clients retain the previous life’s visual floor transform | Fixed & Verified |
+| `BUG-025` | 2026-12-22 | `PR #15` | Terrain loses per-pixel roughness variation (all terrain surfaces uniformly rough) | PR #15 VRAM pass set `compress/normal_map=1` on the five packed Terrain3D normal textures; two-channel normal compression discards alpha, where the generator packs roughness (`t3d_*_normal.png`) | Fixed & Verified |
 
 ---
 
@@ -105,3 +106,10 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - At `914a39f`, a remote animal on an 8° slope retained the old tilt and capsule height correction after dying and reappearing on level ground. Stationary interpolation supplies no grade to replace that transform.
 - `097ba2c` resets the visual transform, stride and idle phases, displayed speed, and leg blend on the dead-to-alive edge in Animal.gd. Host respawn uses the same reset. Ordinary snapshots, stops and nonlethal health updates keep the slope.
 - gait_transitions.gd and run_tests.gd cover deer and rabbits at 30, 60 and 120 Hz, including repeated cycles and death while blending. All 120 standalone checks passed. [Signed sole measurements](art/previews/comparisons/wildlife/respawn.csv) and [matched views](art/previews/comparisons/wildlife/respawn.png) show zero retained tilt and less than 0.001 mm of flat contact error after two seconds.
+
+### BUG-025 — Packed terrain roughness discarded by two-channel normal compression (`PR #15`)
+
+- **Files:** `game/assets/terrain/textures/t3d_{grass,dirt,forest,riverbed,rock}_normal.png.import`, `game/tests/run_tests.gd`.
+- **Root cause:** `tools/generate_terrain_textures.py` packs per-pixel roughness into the alpha channel of the five Terrain3D normal PNGs (and height into albedo alpha). The PR #15 VRAM pass set `compress/normal_map=1` on every `*normal*` texture; that two-channel mode discards alpha, so imported roughness read 1.00 everywhere (grass source 0.651–0.894, imported 1.000). Audit of all 124 normal PNGs showed exactly these five carry varying alpha; the other 119 are constant 255 and are safe as two-channel.
+- **Fix:** The five packed terrain normals now use `compress/mode=2` with `compress/normal_map=2` (full RGBA VRAM compression, same engine format 19 / `.s3tc.ctex` variant as the terrain albedos, 5.33 MB each). Conventional normal maps keep `normal_map=1`. The texture-policy test now distinguishes packed terrain maps and behaviorally decompresses all ten terrain normal/albedo imports, asserting sampled alpha varies and matches source within tolerance.
+- **Verification:** Imported alpha ranges after fix match source (grass 0.651–0.882, dirt 0.498–0.929, forest 0.557–0.941, riverbed 0.239–0.553, rock 0.576–0.957; mean abs diff ≤0.005). Full suite 1892 passed including behavioral alpha checks. Low-angle before/after captures in `art/previews/comparisons/loading_optimization/`.

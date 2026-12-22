@@ -1705,9 +1705,75 @@ func _test_chunked_world_build() -> void:
 	_assert_true(cw.get("local_player") != null, "Chunked world spawns the local player")
 	_assert_true((cw.get("resource_nodes") as Dictionary).size() > 1000, "Chunked world registers resource nodes (actual=%d)" % (cw.get("resource_nodes") as Dictionary).size())
 	_assert_true((cw.get("ground_pickups") as Dictionary).size() >= 220, "Chunked world spawns ground pickups (actual=%d)" % (cw.get("ground_pickups") as Dictionary).size())
+	var sig_chunked: String = _resource_signature(cw)
+	# Depletion synchronization on real world nodes: harvest a canopy tree
+	# and a converted forest stone outcrop, apply the receiver-side sync
+	# state, and verify respawn. (The two-process mineral_sync harness
+	# covers the RPC transport itself.)
+	var cw_nodes: Dictionary = cw.get("resource_nodes")
+	var canopy_tree: Node = null
+	var outcrop_node: Node = null
+	var eco = cw.get("forest_ecosystem")
+	var outcrop_pos: Vector3 = Vector3.ZERO
+	if eco != null and not (eco.get("layer5_outcrops") as Array).is_empty():
+		outcrop_pos = (eco.get("layer5_outcrops") as Array)[0]["pos"]
+	for node_uid in cw_nodes.keys():
+		var rn: Node = cw_nodes[node_uid]
+		if canopy_tree == null and String(rn.get("resource_type")) == "wood":
+			canopy_tree = rn
+		if outcrop_node == null and String(rn.get("resource_type")) == "stone" and rn.global_position.distance_to(outcrop_pos) < 0.1:
+			outcrop_node = rn
+		if canopy_tree != null and outcrop_node != null:
+			break
+	_assert_true(canopy_tree != null, "Chunked world has a harvestable canopy tree node")
+	if canopy_tree != null:
+		var tree_hit: Dictionary = canopy_tree.call("apply_harvest", int(canopy_tree.get("hp")))
+		_assert_true(int(tree_hit.get("amount", 0)) > 0 and bool(canopy_tree.get("depleted")), "Canopy tree harvest depletes the node")
+		canopy_tree.call("set_depleted_state", true, 0)
+		_assert_true((canopy_tree.get("_collider") as CollisionShape3D).disabled, "Canopy tree sync-depleted state disables its collider")
+		canopy_tree.call("_process", ResourceNode.RESPAWN_SECONDS + 1.0)
+		_assert_true(not bool(canopy_tree.get("depleted")) and int(canopy_tree.get("hp")) == int(canopy_tree.get("max_hp")), "Canopy tree respawns after depletion")
+	_assert_true(outcrop_node != null, "Chunked world has a converted forest stone outcrop node")
+	if outcrop_node != null:
+		var out_hit: Dictionary = outcrop_node.call("apply_harvest", int(outcrop_node.get("hp")))
+		_assert_true(int(out_hit.get("amount", 0)) > 0 and bool(outcrop_node.get("depleted")), "Converted outcrop harvest depletes the node")
+		outcrop_node.call("set_depleted_state", true, 0)
+		_assert_true((outcrop_node.get("_collider") as CollisionShape3D).disabled, "Converted outcrop sync-depleted state disables its collider")
+		outcrop_node.call("_process", ResourceNode.RESPAWN_SECONDS + 1.0)
+		_assert_true(not bool(outcrop_node.get("depleted")) and int(outcrop_node.get("hp")) == int(outcrop_node.get("max_hp")), "Converted outcrop respawns after depletion")
 	cw.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()
+	# Host/client consistency: a synchronous build with the same seed must
+	# register identical harvestable resource IDs, positions and types as
+	# the chunked build. (Layout changed vs earlier builds due to the 4 m
+	# presample grid; peers must run matching builds.)
+	var solo_err2: int = NetworkManager.start_solo_test("SyncTester", GameConfig.TEAM_RED, {}, false)
+	_assert_eq(solo_err2, OK, "Sync build test starts solo cleanly")
+	var sw: Node = chunked_scene.instantiate()
+	sw.set("chunked_build", false)
+	get_tree().root.add_child(sw)
+	var waited2: int = 0
+	while not bool(sw.get("_build_complete")) and waited2 < 3600:
+		await get_tree().process_frame
+		waited2 += 1
+	_assert_true(bool(sw.get("_build_complete")), "Sync world build completes (frames=%d)" % waited2)
+	_assert_eq(_resource_signature(sw), sig_chunked, "Sync and chunked builds produce identical resource IDs, positions and types")
+	sw.queue_free()
+	await get_tree().process_frame
+	NetworkManager.leave_game()
+
+
+func _resource_signature(w: Node) -> String:
+	var nodes: Dictionary = w.get("resource_nodes")
+	var uids: Array = nodes.keys()
+	uids.sort()
+	var parts: Array[String] = []
+	for uid in uids:
+		var n: Node = nodes[uid]
+		var p: Vector3 = n.global_position
+		parts.append("%s|%s|%.3f,%.3f,%.3f" % [uid, String(n.get("resource_type")), p.x, p.y, p.z])
+	return "\n".join(parts)
 
 
 func _test_world_territory_building_combat_scoring() -> void:
@@ -1958,11 +2024,53 @@ func _test_texture_compression_policy() -> void:
 				checked += 1
 				var text: String = FileAccess.get_file_as_string(full)
 				_assert_true(text.contains("compress/mode=2"), "VRAM compressed texture import: " + full)
-				var want_normal: String = "compress/normal_map=1" if "normal" in entry.to_lower() else "compress/normal_map=0"
+				# Packed Terrain3D normals store roughness in alpha, so they
+				# must NOT use two-channel normal compression (it discards
+				# alpha): compress/normal_map=2 keeps full RGBA VRAM data.
+				# Conventional normal maps (constant alpha) keep BC5-style
+				# two-channel compression via normal_map=1.
+				var is_packed_terrain: bool = full.begins_with("res://assets/terrain/textures/t3d_") and "normal" in entry.to_lower()
+				var want_normal: String = "compress/normal_map=2" if is_packed_terrain else ("compress/normal_map=1" if "normal" in entry.to_lower() else "compress/normal_map=0")
 				_assert_true(text.contains(want_normal), "Normal-map flag matches texture kind: " + full)
 			entry = dir.get_next()
 		dir.list_dir_end()
 	_assert_true(checked >= 250, "Texture policy checked the asset set (%d imports)" % checked)
+	# Behavioral coverage: the imported packed terrain textures must keep
+	# their alpha data (roughness in normal alpha, height in albedo alpha)
+	# after VRAM compression. Import-string checks alone cannot catch a
+	# compressor that silently drops a channel, so decompress and compare
+	# sampled alpha against the source PNGs.
+	for mat_name: String in ["grass", "dirt", "forest", "riverbed", "rock"]:
+		for kind: String in ["normal", "albedo"]:
+			var rel := "assets/terrain/textures/t3d_%s_%s.png" % [mat_name, kind]
+			var src := Image.new()
+			_assert_eq(src.load(ProjectSettings.globalize_path("res://" + rel)), OK, "Source PNG loads for alpha compare: " + rel)
+			var tex := load("res://" + rel) as Texture2D
+			_assert_true(tex != null, "Imported texture loads: " + rel)
+			if tex == null:
+				continue
+			var img: Image = tex.get_image()
+			if img.is_compressed():
+				img.decompress()
+			_assert_eq(img.get_width(), src.get_width(), "Imported width matches source: " + rel)
+			var a_min: float = 1.0
+			var a_max: float = 0.0
+			var diff_sum: float = 0.0
+			var diff_max: float = 0.0
+			var diff_n: int = 0
+			for yy in range(0, src.get_height(), 16):
+				for xx in range(0, src.get_width(), 16):
+					var sa: float = src.get_pixel(xx, yy).a
+					var ia: float = img.get_pixel(xx, yy).a
+					a_min = minf(a_min, ia)
+					a_max = maxf(a_max, ia)
+					var d: float = absf(sa - ia)
+					diff_sum += d
+					diff_max = maxf(diff_max, d)
+					diff_n += 1
+			_assert_true(a_max - a_min > 0.08, "Imported alpha varies (packed channel kept): %s range=%.3f" % [rel, a_max - a_min])
+			_assert_true(diff_sum / float(maxi(1, diff_n)) < 0.03, "Imported alpha matches source on average: %s" % rel)
+			_assert_true(diff_max < 0.15, "Imported alpha matches source within tolerance: %s maxdiff=%.3f" % [rel, diff_max])
 
 
 func _test_mining() -> void:

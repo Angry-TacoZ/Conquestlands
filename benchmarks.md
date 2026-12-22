@@ -219,3 +219,11 @@ Copy and fill out this section when logging a new hardware test or optimization 
 | Distant trees | 75.74 → 80.59 | 13.20 → 12.41 | 18.78 → 18.66 | 1099.63 → 1102.10 |
 
 Medium at the pad dropped from 66.02 to 57.42 FPS and P95 rose from 19.07 to 29.72 ms. Repeat longer runs before drawing performance conclusions. One short run cannot separate load variation from rendering cost.
+
+## PR #15 — Loading optimization (2026-12-22)
+
+Headless chunked menu-preview world build (same machine, Godot 4.8): baseline 12.8 s build (13.3 s incl. scene load) → 7.9 s build (8.5 s incl. scene load). Phase detail: terrain/environment 1884 ms → 703 ms (VRAM textures); forest presample 2045 ms → 500 ms (4 m grid); forest generation 4905 ms → 3140 ms; prop-chunk layers ~450 ms wall each → ~10 ms each (50 ms time-sliced yields). Pure CPU sync build after all changes: 7.2 s.
+
+Sizes: Windows exe 293.4 MB → 266.7 MB; packager zip (same tool, temp share) 210.8 MB → 150.5 MB.
+
+Capture draws/prims unchanged (overview 3556→3559 draws); steady FPS overview 100.9 → 117.8 and forest 69.5 → 74.0 (short 60-frame reads, treat as indicative). VRAM overview and forest: 877 MB → 507 MB after VRAM compression; packed-terrain normal fix (BUG-025) keeps the same full-RGBA variant size, VRAM unchanged at 506.7 MB.
