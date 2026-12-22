@@ -398,7 +398,7 @@ const ITEM_DATA: Dictionary = {
 	"hide": {"id": "hide", "name": "Animal Hide", "short": "Hide", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/hide.png", "desc": "Hunted from Rabbits, Deer, and Bears for armor and bows."},
 	"copper": {"id": "copper", "name": "Copper Ore", "short": "Copper", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/copper.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
 	"tin": {"id": "tin", "name": "Tin Ore", "short": "Tin", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/tin.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
-	"iron": {"id": "iron", "name": "Iron Ore", "short": "Iron", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/iron.png", "desc": "Mined with a pickaxe. Reserved for future ironworking."},
+	"iron": {"id": "iron", "name": "Iron Ore", "short": "Iron", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/iron.png", "desc": "Requires a Bronze Pickaxe to mine Iron. Reserved for future ironworking."},
 	"bronze": {"id": "bronze", "name": "Bronze Ingot", "short": "Bronze", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze.png", "desc": "Smelted Age 2 alloy for weapons, armor, and masonry."},
 	"arrows": {"id": "arrows", "name": "Arrows", "short": "Arrows", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/arrows.png", "desc": "Ammunition for the Light Bow."},
 	"yarrow": {"id": "yarrow", "name": "Yarrow", "short": "Yarrow", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/yarrow.png", "desc": "Gathered flowering herb. Reserved for a future healing poultice at an alchemy bench."},
@@ -685,6 +685,10 @@ static func can_tool_harvest_node(tool_id: String, node_type: String) -> Diction
 			return {"ok": false, "reason": "Pickaxe only works on stone & ore — use an Axe on trees and bushes!"}
 		return {"ok": false, "reason": "Craft a Stone Axe [C] to chop trees and bushes!"}
 	elif node_type in GameConfig.MINERALS:
+		if node_type == "iron":
+			if tool_id == "bronze_pickaxe":
+				return {"ok": true, "reason": ""}
+			return {"ok": false, "reason": "Requires a Bronze Pickaxe to mine Iron"}
 		if is_pick:
 			return {"ok": true, "reason": ""}
 		if is_axe:

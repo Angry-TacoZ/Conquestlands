@@ -2548,6 +2548,10 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		_collect_ground_pickup_for_player(attacker, col)
 	elif col is ResourceNode:
 		var check := TechTree.can_tool_harvest_node(weapon_id, col.resource_type)
+		if col.resource_type == "iron" and weapon_id == "bronze_pickaxe" and attacker.pick_tier_id != "bronze_pickaxe":
+			# weapon_id arrives from the client RPC; iron requires the
+			# attacker to actually own a bronze pickaxe server-side.
+			check = {"ok": false, "reason": "Requires a Bronze Pickaxe to mine Iron"}
 		if not check["ok"]:
 			attacker.notify_toast.rpc_id(attacker.peer_id, check["reason"])
 			attacker.play_local_ui_sfx.rpc_id(attacker.peer_id, "ui_click")

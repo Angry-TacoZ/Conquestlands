@@ -200,7 +200,14 @@ func _test_survival_tools_and_pickups() -> void:
 
 	_assert_true(bool(TechTree.can_tool_harvest_node("stone_pickaxe", "stone").get("ok", false)), "Stone Pickaxe can harvest stone")
 	_assert_true(bool(TechTree.can_tool_harvest_node("stone_pickaxe", "copper").get("ok", false)), "Stone Pickaxe can harvest copper")
+	_assert_true(bool(TechTree.can_tool_harvest_node("stone_pickaxe", "tin").get("ok", false)), "Stone Pickaxe can harvest tin")
 	_assert_true(bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "tin").get("ok", false)), "Bronze Pickaxe can harvest tin")
+	# Iron is Bronze Age only: every tool except the bronze pickaxe is rejected.
+	for bad_tool: String in ["stone_pickaxe", "stone_axe", "bronze_axe", "hands", "spear", "bronze_spear", ""]:
+		var iron_check: Dictionary = TechTree.can_tool_harvest_node(bad_tool, "iron")
+		_assert_true(not bool(iron_check.get("ok", true)), "Tool '%s' cannot harvest iron" % bad_tool)
+		_assert_eq(String(iron_check.get("reason", "")), "Requires a Bronze Pickaxe to mine Iron", "Tool '%s' on iron explains the bronze pickaxe requirement" % bad_tool)
+	_assert_true(bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "iron").get("ok", false)), "Bronze Pickaxe can harvest iron")
 	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_pickaxe", "wood").get("ok", true)), "Stone Pickaxe cannot harvest trees")
 	_assert_true(not bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "bush").get("ok", true)), "Bronze Pickaxe cannot harvest bushes")
 
@@ -572,8 +579,9 @@ func _test_survival_tools_and_pickups() -> void:
 		var stone_before2: int = int(p1.inventory.get("stone", 0))
 		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "stone_pickaxe")
 		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before2, 2, "Stone pickaxe hit yields 2 with no bonus")
-		# Same bronze bonus on copper, tin, and iron through the World path.
-		for mineral_type: String in ["copper", "tin", "iron"]:
+		# Same bronze bonus on copper and tin through the World path.
+		# (Iron has its own bronze-age gate block below.)
+		for mineral_type: String in ["copper", "tin"]:
 			var m_node: Node = null
 			for mn_uid in world.resource_nodes:
 				var mn_cand: Node = world.resource_nodes[mn_uid]
@@ -598,6 +606,45 @@ func _test_survival_tools_and_pickups() -> void:
 				var mn_before2: int = int(p1.inventory.get(mineral_type, 0))
 				world.call("server_handle_melee", p1, mn_cam.global_position, -mn_cam.global_transform.basis.z, "stone_pickaxe")
 				_assert_eq(int(p1.inventory.get(mineral_type, 0)) - mn_before2, 2, "Stone pickaxe hit yields 2 with no bonus on %s" % mineral_type)
+		# Iron gate through the authoritative World path: the stone
+		# pickaxe, axes, hands, and a bronze pickaxe the server does not
+		# see in the attacker's gear must deal no damage, grant no iron
+		# or XP, and not deplete the node. A genuinely owned bronze
+		# pickaxe then mines it for 4 + 1 = 5.
+		var iron_node: Node = null
+		for iron_uid in world.resource_nodes:
+			var iron_cand: Node = world.resource_nodes[iron_uid]
+			if String(iron_cand.resource_type) == "iron":
+				iron_node = iron_cand
+				break
+		_assert_true(iron_node != null, "World spawns iron nodes for bronze-age gate test")
+		if iron_node != null:
+			_assert_true(String(p1.get("pick_tier_id")) != "bronze_pickaxe", "Iron gate test starts without an owned bronze pickaxe")
+			iron_node.call("set_depleted_state", false, int(iron_node.get("max_hp")))
+			var iron_pos: Vector3 = iron_node.global_position
+			p1.global_position = Vector3(iron_pos.x + 2.0, world.get_terrain_height(iron_pos.x + 2.0, iron_pos.z), iron_pos.z)
+			p1.rotation.y = PI / 2.0
+			var iron_head: Node3D = p1.get("_head")
+			if iron_head != null:
+				iron_head.rotation.x = -0.30
+			p1.set("_pitch", -0.30)
+			await get_tree().physics_frame
+			var iron_cam: Camera3D = p1.get("_camera")
+			var iron_hp_before: int = int(iron_node.get("hp"))
+			var iron_xp_before: int = int(p1.get("total_xp"))
+			var iron_inv_before: int = int(p1.inventory.get("iron", 0))
+			for bad_weapon: String in ["stone_pickaxe", "stone_axe", "bronze_axe", "hands", "bronze_pickaxe"]:
+				world.call("server_handle_melee", p1, iron_cam.global_position, -iron_cam.global_transform.basis.z, bad_weapon)
+				_assert_eq(int(p1.inventory.get("iron", 0)), iron_inv_before, "%s on iron grants no iron" % bad_weapon)
+				_assert_eq(int(p1.get("total_xp")), iron_xp_before, "%s on iron grants no XP" % bad_weapon)
+				_assert_eq(int(iron_node.get("hp")), iron_hp_before, "%s on iron deals no node damage" % bad_weapon)
+				_assert_true(not bool(iron_node.get("depleted")), "%s on iron does not deplete the node" % bad_weapon)
+			p1.bag_items.append("bronze_pickaxe")
+			p1.call("_recompute_derived_gear_from_state")
+			_assert_eq(String(p1.get("pick_tier_id")), "bronze_pickaxe", "Server gear state now owns a bronze pickaxe")
+			world.call("server_handle_melee", p1, iron_cam.global_position, -iron_cam.global_transform.basis.z, "bronze_pickaxe")
+			_assert_eq(int(p1.inventory.get("iron", 0)) - iron_inv_before, 5, "Owned bronze pickaxe mines iron for 4 + 1 bonus through World path")
+			_assert_true(int(iron_node.get("hp")) < iron_hp_before and not bool(iron_node.get("depleted")), "Owned bronze pickaxe damages iron node without depleting it in one hit")
 		var earned_before_death: int = int(p1.get("_tp_earned_total"))
 		var tp_before_death: int = p1.tech_points
 		world.call("_respawn_player", p1)
@@ -1839,8 +1886,10 @@ func _test_world_territory_building_combat_scoring() -> void:
 
 
 func _test_mining() -> void:
-	for tool in ["stone_pickaxe", "bronze_pickaxe", "stone_axe"]:
-		_assert_eq(TechTree.can_tool_harvest_node(tool, "iron").ok, tool != "stone_axe", tool + " iron permission")
+	for tool in ["stone_pickaxe", "bronze_pickaxe", "stone_axe", "bronze_axe", "hands"]:
+		_assert_eq(TechTree.can_tool_harvest_node(tool, "iron").ok, tool == "bronze_pickaxe", tool + " iron permission")
+	for mineral in ["stone", "copper", "tin"]:
+		_assert_true(bool(TechTree.can_tool_harvest_node("stone_pickaxe", mineral).ok), "Stone pickaxe keeps access to " + mineral)
 	for kind in ["stone", "copper", "tin", "iron", "outcrop"]:
 		var mineral: String = "stone" if kind == "outcrop" else kind
 		var rock := ResourceNode.new()
