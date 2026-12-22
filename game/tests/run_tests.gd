@@ -573,12 +573,40 @@ func _test_survival_tools_and_pickups() -> void:
 		p1.set("_pitch", -0.37)
 		await get_tree().physics_frame
 		var sn_cam: Camera3D = p1.get("_camera")
-		var stone_before: int = int(p1.inventory.get("stone", 0))
-		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "bronze_pickaxe")
-		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before, 5, "Bronze pickaxe hit yields 4 + 1 built-in prospecting bonus")
+		# Server-authoritative ownership: with no pickaxe owned, forged
+		# bronze/stone pickaxe strings must deal no damage and grant
+		# nothing. Ownership is then granted server-side (bag + derived
+		# gear recompute) before each successful harvesting case.
+		_assert_eq(String(p1.get("pick_tier_id")), "", "Mining ownership test starts with no pickaxe owned")
+		var stone_inv0: int = int(p1.inventory.get("stone", 0))
+		var stone_xp0: int = int(p1.get("total_xp"))
+		var stone_hp0: int = int(stone_node_t.get("hp"))
+		for bad_pick: String in ["bronze_pickaxe", "stone_pickaxe"]:
+			world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, bad_pick)
+			_assert_eq(int(p1.inventory.get("stone", 0)), stone_inv0, "Unowned %s on stone grants no stone" % bad_pick)
+			_assert_eq(int(p1.get("total_xp")), stone_xp0, "Unowned %s on stone grants no XP" % bad_pick)
+			_assert_eq(int(stone_node_t.get("hp")), stone_hp0, "Unowned %s on stone deals no damage" % bad_pick)
+			_assert_true(not bool(stone_node_t.get("depleted")), "Unowned %s on stone does not deplete it" % bad_pick)
+		p1.bag_items.append("stone_pickaxe")
+		p1.call("_recompute_derived_gear_from_state")
+		_assert_eq(String(p1.get("pick_tier_id")), "stone_pickaxe", "Server gear state now owns a stone pickaxe")
 		var stone_before2: int = int(p1.inventory.get("stone", 0))
 		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "stone_pickaxe")
-		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before2, 2, "Stone pickaxe hit yields 2 with no bonus")
+		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before2, 2, "Owned stone pickaxe hit yields 2 with no bonus")
+		# Forged bronze pickaxe while owning only stone: no upgraded benefit.
+		var stone_inv1: int = int(p1.inventory.get("stone", 0))
+		var stone_xp1: int = int(p1.get("total_xp"))
+		var stone_hp1: int = int(stone_node_t.get("hp"))
+		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "bronze_pickaxe")
+		_assert_eq(int(p1.inventory.get("stone", 0)), stone_inv1, "Unowned bronze pickaxe on stone grants no upgraded stone")
+		_assert_eq(int(p1.get("total_xp")), stone_xp1, "Unowned bronze pickaxe on stone grants no XP")
+		_assert_eq(int(stone_node_t.get("hp")), stone_hp1, "Unowned bronze pickaxe on stone deals no damage")
+		p1.bag_items.append("bronze_pickaxe")
+		p1.call("_recompute_derived_gear_from_state")
+		_assert_eq(String(p1.get("pick_tier_id")), "bronze_pickaxe", "Server gear state now owns a bronze pickaxe")
+		var stone_before: int = int(p1.inventory.get("stone", 0))
+		world.call("server_handle_melee", p1, sn_cam.global_position, -sn_cam.global_transform.basis.z, "bronze_pickaxe")
+		_assert_eq(int(p1.inventory.get("stone", 0)) - stone_before, 5, "Owned bronze pickaxe hit yields 4 + 1 built-in prospecting bonus")
 		# Same bronze bonus on copper and tin through the World path.
 		# (Iron has its own bronze-age gate block below.)
 		for mineral_type: String in ["copper", "tin"]:
@@ -599,9 +627,25 @@ func _test_survival_tools_and_pickups() -> void:
 				p1.set("_pitch", -0.30)
 				await get_tree().physics_frame
 				var mn_cam: Camera3D = p1.get("_camera")
+				# Drop bronze ownership server-side first: a forged bronze
+				# pickaxe while owning only stone must grant nothing on
+				# this mineral. Re-grant it before the successful case.
+				p1.bag_items.erase("bronze_pickaxe")
+				p1.call("_recompute_derived_gear_from_state")
+				_assert_eq(String(p1.get("pick_tier_id")), "stone_pickaxe", "%s gate starts owning only a stone pickaxe" % mineral_type)
 				var mn_before: int = int(p1.inventory.get(mineral_type, 0))
+				var mn_xp0: int = int(p1.get("total_xp"))
+				var mn_hp0: int = int(m_node.get("hp"))
 				world.call("server_handle_melee", p1, mn_cam.global_position, -mn_cam.global_transform.basis.z, "bronze_pickaxe")
-				_assert_eq(int(p1.inventory.get(mineral_type, 0)) - mn_before, 5, "Bronze pickaxe hit yields 4 + 1 bonus on %s" % mineral_type)
+				_assert_eq(int(p1.inventory.get(mineral_type, 0)), mn_before, "Unowned bronze pickaxe on %s grants no upgraded ore" % mineral_type)
+				_assert_eq(int(p1.get("total_xp")), mn_xp0, "Unowned bronze pickaxe on %s grants no XP" % mineral_type)
+				_assert_eq(int(m_node.get("hp")), mn_hp0, "Unowned bronze pickaxe on %s deals no damage" % mineral_type)
+				_assert_true(not bool(m_node.get("depleted")), "Unowned bronze pickaxe on %s does not deplete it" % mineral_type)
+				p1.bag_items.append("bronze_pickaxe")
+				p1.call("_recompute_derived_gear_from_state")
+				_assert_eq(String(p1.get("pick_tier_id")), "bronze_pickaxe", "Server gear state owns bronze pickaxe for %s case" % mineral_type)
+				world.call("server_handle_melee", p1, mn_cam.global_position, -mn_cam.global_transform.basis.z, "bronze_pickaxe")
+				_assert_eq(int(p1.inventory.get(mineral_type, 0)) - mn_before, 5, "Owned bronze pickaxe hit yields 4 + 1 bonus on %s" % mineral_type)
 				m_node.call("set_depleted_state", false, int(m_node.get("max_hp")))
 				var mn_before2: int = int(p1.inventory.get(mineral_type, 0))
 				world.call("server_handle_melee", p1, mn_cam.global_position, -mn_cam.global_transform.basis.z, "stone_pickaxe")
@@ -619,6 +663,8 @@ func _test_survival_tools_and_pickups() -> void:
 				break
 		_assert_true(iron_node != null, "World spawns iron nodes for bronze-age gate test")
 		if iron_node != null:
+			p1.bag_items.erase("bronze_pickaxe")
+			p1.call("_recompute_derived_gear_from_state")
 			_assert_true(String(p1.get("pick_tier_id")) != "bronze_pickaxe", "Iron gate test starts without an owned bronze pickaxe")
 			iron_node.call("set_depleted_state", false, int(iron_node.get("max_hp")))
 			var iron_pos: Vector3 = iron_node.global_position
