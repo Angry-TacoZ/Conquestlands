@@ -584,7 +584,7 @@ func _build_hud() -> void:
 	_style_text_outline(_tp_lbl, 3, 1)
 	meta_row.add_child(_tp_lbl)
 
-	# Iconized 8-Resource Strip (floating outlined icon + count pairs)
+	# Resource strip (floating outlined icon + count pairs)
 	var res_strip := HBoxContainer.new()
 	res_strip.add_theme_constant_override("separation", 9)
 	res_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE

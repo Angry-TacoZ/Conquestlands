@@ -245,3 +245,11 @@ $check = @('--resolution', '2560x1440', 'res://tests/capture_graphics_tiers.tscn
 Compared `ddead37` and `e5dfb9b` in the same 1200 × 800 orthographic view at 60 steps per second. The scene advances the actual game rigs in place at each species' walk and flee speeds. Rabbits are shown at 2.05× for visibility. Compare the planted hooves, foreleg flexion and rear paw extension.
 
 Use Blender with `-b --factory-startup -P tools/generate_blender_assets.py -- --wildlife-only` to regenerate the rigged meshes. Godot drives the poses. After import, run `tools/run_godot_bg.ps1 -PassArgs @("--resolution","1200x800","--fixed-fps","60","res://tests/wildlife_motion.tscn")` to produce 180 frames under `build/wildlife_motion`.
+
+## Mining depletion · 2026-12-21
+
+[Original stone](art/previews/comparisons/mining/before.png) · [Stone](art/previews/comparisons/mining/stone.png) · [Copper](art/previews/comparisons/mining/copper.png) · [Tin](art/previews/comparisons/mining/tin.png) · [Iron](art/previews/comparisons/mining/iron.png) · [All four at normal and half speed](art/previews/comparisons/mining/fracture.mp4)
+
+Fixed 960 × 540 Godot camera, 60 steps per second. The preview calls ResourceNode.apply_harvest on frame 24. Watch the seam open, then the two halves separate with their mineral faces still attached. The last frame of each sheet shows the cleared ground. The fixture uses a flat plane and studio light.
+
+Rebuild one GLB with Blender using `-b --factory-startup -P tools/generate_blender_assets.py -- --mineral iron`. After import, run Godot with `--path game --windowed --resolution 960x540 --fixed-fps 60 res://tests/mining_motion.tscn -- iron`. Replace iron with stone, copper or tin for the other models.

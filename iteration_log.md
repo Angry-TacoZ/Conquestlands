@@ -37,7 +37,8 @@ Chronological log of iterative improvements, design decisions, and major passes 
 | 31 | `PR #3` | Score Display & 5,000 Point Cap | Changed HUD & Tactical Map score readouts to start at plain `0` and climb up (removed `/300` suffix), raised `DEFAULT_POINT_CAP` from `300` to `5000`, and updated launcher Point Cap options to `1500 / 3000 / 5000` (default `5000`). |
 | 32 | `7139bd3` | Main menu music | Installed the supplied MP3 using the existing looping menu and lobby channel. Exploration and combat tracks are unchanged. |
 | 33 | `f0da4d4` | Gameplay recordings | Added seven MP3s for chopping, ore mining, placement, punches, metal impacts on armor or structures, deer fleeing and bears chasing. Keep WAVs for other hits. Verified all eight supplied files inside the Windows export. |
-| 34 | `e5dfb9b` | Wildlife gaits | New articulated deer and rabbit GLBs. Travel drives foot placement for walk, gallop and both hops. Verified with 883 assertions, a fixed camera comparison and two-peer world load. |
+| 34 | `0ee7069` | Wildlife gaits | New articulated deer and rabbit GLBs. Travel drives foot placement for walk, gallop and both hops. Verified with 883 assertions, a fixed camera comparison and two-peer world load. |
+| 35 | `b3765be` | Mining nodes | Paired stone, copper, tin and iron GLBs crack and split on depletion, including forest stone. Six iron deposits per round, pickaxe harvesting, inventory icon and counters. Ironworking remains planned. See visual comparisons and PR #12. |
 
 ---
 
