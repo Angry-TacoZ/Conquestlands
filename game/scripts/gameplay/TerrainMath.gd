@@ -191,6 +191,12 @@ static func get_trail_distance(x: float, z: float) -> float:
 static func get_forest_density(x: float, z: float) -> float:
 	var best: float = 0.0
 	for patch in FOREST_PATCHES:
+		# Bounding reject: outside this box the normalized distance
+		# squared exceeds the 1.35 cutoff below, so the result is unchanged.
+		if absf(x - float(patch[0])) > absf(float(patch[2])) * 1.162:
+			continue
+		if absf(z - float(patch[1])) > absf(float(patch[3])) * 1.162:
+			continue
 		var dx: float = (x - float(patch[0])) / float(patch[2])
 		var dz: float = (z - float(patch[1])) / float(patch[3])
 		var d_sq: float = dx * dx + dz * dz
@@ -241,9 +247,12 @@ static func get_height(x: float, z: float) -> float:
 	for pl in PLATEAUS:
 		var dx: float = x - float(pl[0])
 		var dz: float = z - float(pl[1])
-		var d: float = sqrt(dx * dx + dz * dz)
 		var flat_r: float = float(pl[3])
 		var blend_r: float = float(pl[4])
+		# Bounding reject: beyond blend_r the weight below is zero.
+		if absf(dx) > blend_r or absf(dz) > blend_r:
+			continue
+		var d: float = sqrt(dx * dx + dz * dz)
 		if d < blend_r:
 			var w: float = 1.0 - _smoothstep(flat_r, blend_r, d)
 			h = lerpf(h, float(pl[2]), w)
@@ -271,8 +280,11 @@ static func get_height(x: float, z: float) -> float:
 	for pl in PLATEAUS:
 		var pdx: float = x - float(pl[0])
 		var pdz: float = z - float(pl[1])
-		var pd: float = sqrt(pdx * pdx + pdz * pdz)
 		var p_blend: float = float(pl[4])
+		# Bounding reject: beyond blend+12 the factor below is 1.0.
+		if absf(pdx) > p_blend + 12.0 or absf(pdz) > p_blend + 12.0:
+			continue
+		var pd: float = sqrt(pdx * pdx + pdz * pdz)
 		if pd < p_blend + 12.0:
 			relief_mask *= _smoothstep(float(pl[3]) + 2.0, p_blend + 12.0, pd)
 	if relief_mask > 0.001:

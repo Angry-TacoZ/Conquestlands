@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://nksvbg1n40b2"
-path="res://.godot/imported/clutter_wildflower_wood_bark.png-ed5f441f9aadeef2f0cd95986e2fe105.ctex"
+path.s3tc="res://.godot/imported/clutter_wildflower_wood_bark.png-ed5f441f9aadeef2f0cd95986e2fe105.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "89bc01aff98ea6915a9e7657f334d533"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/clutter_wildflower_wood_bark.png"
-dest_files=["res://.godot/imported/clutter_wildflower_wood_bark.png-ed5f441f9aadeef2f0cd95986e2fe105.ctex"]
+dest_files=["res://.godot/imported/clutter_wildflower_wood_bark.png-ed5f441f9aadeef2f0cd95986e2fe105.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

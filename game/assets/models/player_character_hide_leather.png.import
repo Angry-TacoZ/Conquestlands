@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://ylixf1rfm5vi"
-path="res://.godot/imported/player_character_hide_leather.png-4230d82a120a228295dadf375aaf8819.ctex"
+path.s3tc="res://.godot/imported/player_character_hide_leather.png-4230d82a120a228295dadf375aaf8819.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "94b16e5c155cc5603d154813b69cc270"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/player_character_hide_leather.png"
-dest_files=["res://.godot/imported/player_character_hide_leather.png-4230d82a120a228295dadf375aaf8819.ctex"]
+dest_files=["res://.godot/imported/player_character_hide_leather.png-4230d82a120a228295dadf375aaf8819.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

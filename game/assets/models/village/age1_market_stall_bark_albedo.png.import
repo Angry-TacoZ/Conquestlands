@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dk4vlpmtfskcv"
-path="res://.godot/imported/age1_market_stall_bark_albedo.png-2356b04f403e73ebac87ed10824f9f60.ctex"
+path.s3tc="res://.godot/imported/age1_market_stall_bark_albedo.png-2356b04f403e73ebac87ed10824f9f60.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "33aa74a6660fd0e2e455f9872310e2ad"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_market_stall_bark_albedo.png"
-dest_files=["res://.godot/imported/age1_market_stall_bark_albedo.png-2356b04f403e73ebac87ed10824f9f60.ctex"]
+dest_files=["res://.godot/imported/age1_market_stall_bark_albedo.png-2356b04f403e73ebac87ed10824f9f60.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

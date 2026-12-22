@@ -34,6 +34,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_texture_compression_policy()
 	_test_mining()
 	var transitions := preload("res://tests/gait_transitions.gd").new()
 	add_child(transitions)
@@ -1929,6 +1930,39 @@ func _test_world_territory_building_combat_scoring() -> void:
 
 	world.queue_free()
 	await get_tree().process_frame
+
+
+func _test_texture_compression_policy() -> void:
+	# Future-proofing: every 3D texture under terrain/models/textures must
+	# stay VRAM-compressed (compress/mode=2). New textures added later fail
+	# here until their .import is set, instead of silently bloating the
+	# build. Icons/UI under assets/icons and assets/ui are excluded by
+	# design (crisp HUD text/sprites, negligible size).
+	var roots: Array[String] = ["res://assets/terrain", "res://assets/models", "res://assets/textures"]
+	var checked: int = 0
+	var stack: Array[String] = []
+	stack.append_array(roots)
+	while not stack.is_empty():
+		var dir_path: String = stack.pop_back()
+		var dir := DirAccess.open(dir_path)
+		_assert_true(dir != null, "Texture policy can open " + dir_path)
+		if dir == null:
+			continue
+		dir.list_dir_begin()
+		var entry: String = dir.get_next()
+		while entry != "":
+			var full: String = dir_path.path_join(entry)
+			if dir.current_is_dir():
+				stack.append(full)
+			elif entry.ends_with(".png.import"):
+				checked += 1
+				var text: String = FileAccess.get_file_as_string(full)
+				_assert_true(text.contains("compress/mode=2"), "VRAM compressed texture import: " + full)
+				var want_normal: String = "compress/normal_map=1" if "normal" in entry.to_lower() else "compress/normal_map=0"
+				_assert_true(text.contains(want_normal), "Normal-map flag matches texture kind: " + full)
+			entry = dir.get_next()
+		dir.list_dir_end()
+	_assert_true(checked >= 250, "Texture policy checked the asset set (%d imports)" % checked)
 
 
 func _test_mining() -> void:

@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2mtglmb8l58u"
-path="res://.godot/imported/age1_longhouse_interior_albedo.png-9b494e75db4d9550f286dfc8b0855bd0.ctex"
+path.s3tc="res://.godot/imported/age1_longhouse_interior_albedo.png-9b494e75db4d9550f286dfc8b0855bd0.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b86d88868a64dccc23444b00241c3209"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_longhouse_interior_albedo.png"
-dest_files=["res://.godot/imported/age1_longhouse_interior_albedo.png-9b494e75db4d9550f286dfc8b0855bd0.ctex"]
+dest_files=["res://.godot/imported/age1_longhouse_interior_albedo.png-9b494e75db4d9550f286dfc8b0855bd0.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

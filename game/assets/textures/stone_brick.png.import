@@ -3,19 +3,20 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cdox1duje4v0a"
-path="res://.godot/imported/stone_brick.png-73a533fed54530e2167c67a3835dc8eb.ctex"
+path.s3tc="res://.godot/imported/stone_brick.png-73a533fed54530e2167c67a3835dc8eb.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/stone_brick.png"
-dest_files=["res://.godot/imported/stone_brick.png-73a533fed54530e2167c67a3835dc8eb.ctex"]
+dest_files=["res://.godot/imported/stone_brick.png-73a533fed54530e2167c67a3835dc8eb.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

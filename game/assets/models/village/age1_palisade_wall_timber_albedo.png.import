@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8fp5nhm5g1uh"
-path="res://.godot/imported/age1_palisade_wall_timber_albedo.png-fa313e59d509adbfdf60a2b729675683.ctex"
+path.s3tc="res://.godot/imported/age1_palisade_wall_timber_albedo.png-fa313e59d509adbfdf60a2b729675683.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b90bad5a49af52e19e634dd1643cd41b"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_palisade_wall_timber_albedo.png"
-dest_files=["res://.godot/imported/age1_palisade_wall_timber_albedo.png-fa313e59d509adbfdf60a2b729675683.ctex"]
+dest_files=["res://.godot/imported/age1_palisade_wall_timber_albedo.png-fa313e59d509adbfdf60a2b729675683.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

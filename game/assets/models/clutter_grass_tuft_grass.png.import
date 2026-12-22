@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://vod1rtmk52g3"
-path="res://.godot/imported/clutter_grass_tuft_grass.png-ab151d6a63ca3e69d4526aaac391d757.ctex"
+path.s3tc="res://.godot/imported/clutter_grass_tuft_grass.png-ab151d6a63ca3e69d4526aaac391d757.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9483e8ce6e34ec003cdbd5cec06570fd"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/clutter_grass_tuft_grass.png"
-dest_files=["res://.godot/imported/clutter_grass_tuft_grass.png-ab151d6a63ca3e69d4526aaac391d757.ctex"]
+dest_files=["res://.godot/imported/clutter_grass_tuft_grass.png-ab151d6a63ca3e69d4526aaac391d757.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

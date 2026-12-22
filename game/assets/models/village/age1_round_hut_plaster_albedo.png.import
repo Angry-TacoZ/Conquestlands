@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfiyybuk47yin"
-path="res://.godot/imported/age1_round_hut_plaster_albedo.png-21e8d6a172db7b004437ca56819de043.ctex"
+path.s3tc="res://.godot/imported/age1_round_hut_plaster_albedo.png-21e8d6a172db7b004437ca56819de043.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "f086e23eee4521b3924f9c9f303538ed"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_round_hut_plaster_albedo.png"
-dest_files=["res://.godot/imported/age1_round_hut_plaster_albedo.png-21e8d6a172db7b004437ca56819de043.ctex"]
+dest_files=["res://.godot/imported/age1_round_hut_plaster_albedo.png-21e8d6a172db7b004437ca56819de043.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

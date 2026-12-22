@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqub0awskmj4l"
-path="res://.godot/imported/age1_longhouse_bark_normal.png-df00f1bba0f2d5ead61e4d713ddb470f.ctex"
+path.s3tc="res://.godot/imported/age1_longhouse_bark_normal.png-df00f1bba0f2d5ead61e4d713ddb470f.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "874560e8fcfec6d3d022dd07758cd6c8"
@@ -14,18 +15,18 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/village/age1_longhouse_bark_normal.png"
-dest_files=["res://.godot/imported/age1_longhouse_bark_normal.png-df00f1bba0f2d5ead61e4d713ddb470f.ctex"]
+dest_files=["res://.godot/imported/age1_longhouse_bark_normal.png-df00f1bba0f2d5ead61e4d713ddb470f.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
-compress/normal_map=0
+compress/normal_map=1
 compress/channel_pack=0
 mipmaps/generate=true
 mipmaps/limit=-1

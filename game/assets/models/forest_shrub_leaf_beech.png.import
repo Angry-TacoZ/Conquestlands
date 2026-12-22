@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cfr0cqvene3dm"
-path="res://.godot/imported/forest_shrub_leaf_beech.png-716bc7c3535b31423a61ade97fce5bb4.ctex"
+path.s3tc="res://.godot/imported/forest_shrub_leaf_beech.png-716bc7c3535b31423a61ade97fce5bb4.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "375e0d7b4ffee443b60995d8c73f7997"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/forest_shrub_leaf_beech.png"
-dest_files=["res://.godot/imported/forest_shrub_leaf_beech.png-716bc7c3535b31423a61ade97fce5bb4.ctex"]
+dest_files=["res://.godot/imported/forest_shrub_leaf_beech.png-716bc7c3535b31423a61ade97fce5bb4.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

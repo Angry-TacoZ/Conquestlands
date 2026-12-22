@@ -3,9 +3,10 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dfthrkdljv32b"
-path="res://.godot/imported/wall_bronze_stone_stone_brick.png-e7a4dc8939042ce09a5c5951df6b59af.ctex"
+path.s3tc="res://.godot/imported/wall_bronze_stone_stone_brick.png-e7a4dc8939042ce09a5c5951df6b59af.s3tc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b77f5ea9afe207ee0bf85437651e27a7"
@@ -14,11 +15,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/wall_bronze_stone_stone_brick.png"
-dest_files=["res://.godot/imported/wall_bronze_stone_stone_brick.png-e7a4dc8939042ce09a5c5951df6b59af.ctex"]
+dest_files=["res://.godot/imported/wall_bronze_stone_stone_brick.png-e7a4dc8939042ce09a5c5951df6b59af.s3tc.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=2
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7
