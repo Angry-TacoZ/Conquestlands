@@ -40,6 +40,7 @@ Chronological log of iterative improvements, design decisions, and major passes 
 | 34 | `0ee7069` | Wildlife gaits | New articulated deer and rabbit GLBs. Travel drives foot placement for walk, gallop and both hops. Verified with 883 assertions, a fixed camera comparison and two-peer world load. |
 | 35 | `b3765be` | Mining nodes | Paired stone, copper, tin and iron GLBs crack and split on depletion, including forest stone. Six iron deposits per round, pickaxe harvesting, inventory icon and counters. Ironworking remains planned. See visual comparisons and PR #12. |
 | 36 | `298fdef` | PR #12 corrections | Stance-matched transitions and grounded idle on both wildlife rigs. 1,126 checks passed. [100 deposit seeds](art/previews/comparisons/mining/deposit_seeds.csv) all met quotas twice with valid spacing and terrain. No planner change. ENet world load, four mineral respawns and local Windows boot passed. |
+| 37 | `097ba2c` | Wildlife respawn | Reset visual alignment and gait state only on revival. 1,174 checks passed including all prior 1,126. ENet world load and local Windows boot passed. [Matched views](art/previews/comparisons/wildlife/respawn.png) |
 
 ---
 

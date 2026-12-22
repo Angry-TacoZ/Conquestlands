@@ -26,6 +26,7 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-020` | 2026-12-20 | `PR #3` | Researching Stone Smelter left no build option in `[C]`, showing only a greyed-out `Smelt Bronze` bar | `Stone Smelter` wasn't in `TechTree.RECIPES` or surfaced as a structure row in `[C]`, lacked hints, and placement only allowed claimed Territory Node rings (not Base Camp/Village) | Fixed & Verified |
 | `BUG-022` | 2026-12-21 | `e5dfb9b` | Walking deer floated above the ground during a stride | Rigid legs rotated with no foot compensation and a positive body bounce | Fixed & Verified |
 | `BUG-023` | 2026-12-22 | `298fdef` | Wildlife feet snap on gait changes and sink when stopping | Immediate stride switch and independent joint easing | Fixed & Verified |
+| `BUG-024` | 2026-12-22 | `097ba2c` | Remote wildlife retains slope tilt after respawn | Stationary clients retain the previous life’s visual floor transform | Fixed & Verified |
 
 ---
 
@@ -98,3 +99,9 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 
 - `298fdef` updates Animal.gd to match the supporting foot, blend targets before the leg solver and compensate for breathing and ground tilt. Character travel and AI are unchanged.
 - run_tests.gd and the gait_transitions and wildlife_transitions fixtures check the original GLBs. At 60 Hz, deer walk-to-flee fell from 0.701 to 0.150 m per frame and rabbit hop-to-flee from 0.246 to 0.143 m. Flat-ground settling stayed within 1 mm across 200 starting phases per gait. See [measurements and limits](visual_comparisons.md#wildlife-transitions--2026-12-22).
+
+### BUG-024 — Stale terrain alignment across wildlife lives
+
+- At `914a39f`, a remote animal on an 8° slope retained the old tilt and capsule height correction after dying and reappearing on level ground. Stationary interpolation supplies no grade to replace that transform.
+- `097ba2c` resets the visual transform, stride and idle phases, displayed speed, and leg blend on the dead-to-alive edge in Animal.gd. Host respawn uses the same reset. Ordinary snapshots, stops and nonlethal health updates keep the slope.
+- gait_transitions.gd and run_tests.gd cover deer and rabbits at 30, 60 and 120 Hz, including repeated cycles and death while blending. All 120 standalone checks passed. [Signed sole measurements](art/previews/comparisons/wildlife/respawn.csv) and [matched views](art/previews/comparisons/wildlife/respawn.png) show zero retained tilt and less than 0.001 mm of flat contact error after two seconds.

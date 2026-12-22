@@ -279,3 +279,13 @@ Stopping now uses a short lifted recovery step. Its peak travel increases slight
 
 - Run Godot 4.8 with `--headless --path game res://tests/gait_transitions.tscn`. The full suite also runs this fixture. It samples actual foot pivots and all unique triangle vertices in animal-local space at 30, 60 and 120 Hz. It uses 16 phase seeds and 200 for each 60 Hz stopping case. Idle cases first settle for one second. Remote tests feed the client path 10 Hz targets. Normal peak pivot speed of 8.2 m/s sets the scale, with 15% headroom for blending and 22% for rotating extremities. The ground tolerance is 1 mm. The CSV contains the worst value across phases per case. Settled error applies to stop cases only.
 - Run Godot with `--path game --resolution 1280x720 --fixed-fps 60 res://tests/wildlife_transitions.tscn` for frames in `build/transitions`. To reproduce the baseline in a scratch checkout, use the animal script from `b24c4ba` with the new fixtures and omit the physical fixture's call to the new floor alignment helper. Baseline measurements predate the client grade assertion. Run fixtures separately to avoid overwriting frames.
+
+## Wildlife respawn · 2026-12-22
+
+[Matched Godot close-ups](art/previews/comparisons/wildlife/respawn.png) · [Before and after measurements](art/previews/comparisons/wildlife/respawn.csv)
+
+The green line marks the flat ground plane. Each 640 × 340 view shows the submitted GLB two seconds after a remote respawn at 60 Hz. The deer climbed 8° and the rabbit descended 8° before dying. Both retained their old tilt at `914a39f`. At `097ba2c` the visible hooves and paws meet the line. The camera and lighting match within each row.
+
+Run Godot 4.8 with `--headless --path game res://tests/gait_transitions.tscn`. The fixture sends synthetic 10 Hz targets through the client interpolation path at 30, 60 and 120 Hz. It checks both slopes on the same rig, including a stationary snapshot, nonlethal damage, death and flat respawn. Another death interrupts an active blend. The local host path is checked separately. Signed distances use the lowest transformed mesh vertex of each foot, relative to the test plane. The CSV gives the minimum and maximum of those four distances after two stationary seconds. The regression tolerance is 1 mm.
+
+A stationary remote spawn has no transmitted ground normal. It begins level until displayed travel provides a new grade. An ordinary stop retains the previous grade.
