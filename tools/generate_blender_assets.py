@@ -1,5 +1,7 @@
 """Generate all 27 Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
 
+Pass -- --wildlife-only to rebuild only the deer and rabbit GLBs and wildlife.blend.
+
 Outputs:
 - game/assets/models/*.glb (27 glTF Binary files)
 - art/blender/conquestlands_assets.blend
@@ -9,6 +11,7 @@ Outputs:
 """
 
 import math
+import sys
 from pathlib import Path
 import bpy
 import bmesh
@@ -16,6 +19,9 @@ from mathutils import Vector, Euler
 
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+from mining_boulders import build_boulder
+
 TEX_DIR = ROOT / "game" / "assets" / "textures"
 MODEL_DIR = ROOT / "game" / "assets" / "models"
 BLEND_PATH = ROOT / "art" / "blender" / "conquestlands_assets.blend"
@@ -691,6 +697,30 @@ def build_tree_autumn(mats: dict) -> bpy.types.Object:
     return join_parts(parts, "tree_autumn", origin_at_z0=True)
 
 
+def articulated_leg(parent, name, x, profile, radii, fur, sole, foot_size, toe_offset):
+    """Four independent pivots. Profile pairs are forward distance and height."""
+    points = [Vector((x, y, z)) for y, z in profile]
+    for i, suffix in enumerate(("", "_shin", "_ankle")):
+        start, end = points[i:i + 2]
+        delta = end - start
+        tilt = math.atan2(delta.y, -delta.z)
+        radius = radii[i]
+        parts = [
+            create_mesh_part("segment", bm_cylinder(radii[i+1], radius, delta.length, 9),
+                             fur, (start + end) * 0.5, (tilt, 0, 0)),
+            create_mesh_part("joint", bm_icosphere(radius, 2), fur, start),
+        ]
+        if i == 0:
+            parts.append(create_mesh_part("muscle", bm_icosphere(radius, 2, (1, 1.22, 1.65)),
+                                          fur, start + delta * 0.33, (tilt, 0, 0)))
+        joint = join_parts_at_pivot(parts, name + suffix, start)
+        attach_child(joint, parent)
+        parent = joint
+    foot = create_mesh_part("sole", bm_beveled_box(*foot_size, foot_size[2] * 0.28),
+                            sole, points[-1] + Vector((0, toe_offset, 0)))
+    attach_child(join_parts_at_pivot([foot], name + "_foot", points[-1]), parent)
+
+
 def build_animal_rabbit(mats: dict) -> bpy.types.Object:
     """Articulated cottontail rabbit facing +Y (~0.58m long, ~0.48m tall) with hop rig."""
     root = make_empty_root("animal_rabbit", (0.0, 0.0, 0.0))
@@ -732,19 +762,15 @@ def build_animal_rabbit(mats: dict) -> bpy.types.Object:
     )
     attach_child(tail_obj, body_root)
 
-    # Hind legs pivoted at hip, front legs pivoted at shoulder (feet rest at exact z=0.0)
-    for sx, h_name, f_name in ((-0.115, "rabbit_hind_l", "rabbit_front_l"), (0.115, "rabbit_hind_r", "rabbit_front_r")):
-        hind_obj = join_parts_at_pivot([
-            create_mesh_part("hind_thigh", bm_icosphere(0.085, 1, (0.68, 1.28, 0.95)), mats["rabbit_fur"], (sx, -0.10, 0.11)),
-            create_mesh_part("hind_foot", bm_beveled_box(0.055, 0.155, 0.042, 0.015, 0.021), mats["rabbit_fur"], (sx, -0.01, 0.0)),
-        ], h_name, (sx, -0.09, 0.12))
-        attach_child(hind_obj, body_root)
-
-        front_obj = join_parts_at_pivot([
-            create_mesh_part("front_leg", bm_cylinder(0.026, 0.032, 0.14, 8, 0.07), mats["rabbit_fur"], (sx * 0.62, 0.15, 0.0)),
-            create_mesh_part("front_paw", bm_icosphere(0.032, 1, (0.90, 1.20, 0.60)), mats["fur_white"], (sx * 0.62, 0.17, 0.022)),
-        ], f_name, (sx * 0.62, 0.15, 0.13))
-        attach_child(front_obj, body_root)
+    for side, tag in ((-1, "l"), (1, "r")):
+        articulated_leg(body_root, "rabbit_hind_" + tag, side * 0.115,
+                        [(-0.09, 0.15), (-0.015, 0.095), (-0.15, 0.066), (-0.09, 0.022)],
+                        (0.056, 0.038, 0.023, 0.018), mats["rabbit_fur"], mats["rabbit_fur"],
+                        (0.059, 0.146, 0.044), 0.045)
+        articulated_leg(body_root, "rabbit_front_" + tag, side * 0.072,
+                        [(0.15, 0.16), (0.121, 0.105), (0.179, 0.073), (0.15, 0.018)],
+                        (0.031, 0.023, 0.018, 0.014), mats["rabbit_fur"], mats["fur_white"],
+                        (0.049, 0.076, 0.036), 0.016)
 
     return root
 
@@ -770,16 +796,12 @@ def build_animal_deer(mats: dict) -> bpy.types.Object:
     )
     attach_child(tail_obj, body_obj)
 
-    # 4 slender two-segment legs with dark hooves pivoted at shoulder/hip
-    for sx, x_tag in ((-0.16, "l"), (0.16, "r")):
-        for sy, is_rear, y_tag in ((0.38, False, "f"), (-0.36, True, "b")):
-            up_tilt = 0.08 if is_rear else -0.05
-            leg_obj = join_parts_at_pivot([
-                create_mesh_part("upper_leg", bm_cylinder(0.052, 0.088, 0.42, 8, 0.0), mats["deer_fur"], (sx, sy, 0.56), (up_tilt, 0.0, 0.0)),
-                create_mesh_part("lower_leg", bm_cylinder(0.036, 0.050, 0.38, 8, 0.0), mats["deer_fur"], (sx, sy + (0.02 if is_rear else -0.01), 0.22)),
-                create_mesh_part("hoof", bm_cylinder(0.044, 0.036, 0.07, 8, 0.035), mats["animal_eye"], (sx, sy + (0.02 if is_rear else -0.01), 0.0)),
-            ], f"deer_leg_{y_tag}{x_tag}", (sx, sy, 0.76))
-            attach_child(leg_obj, body_obj)
+    for sx, tag in ((-0.16, "l"), (0.16, "r")):
+        for y, bend, end in ((0.38, -1, "f"), (-0.36, 1, "b")):
+            articulated_leg(body_obj, "deer_leg_" + end + tag, sx,
+                            [(y, 0.76), (y + bend * 0.08, 0.54), (y - bend * (0.08 * 0.28 / 0.22), 0.32), (y, 0.04)],
+                            (0.096 if bend > 0 else 0.082, 0.052, 0.041, 0.029),
+                            mats["deer_fur"], mats["animal_eye"], (0.088, 0.125, 0.08), 0.012)
 
     # Angled graceful neck + head + muzzle + ears + connected forked antlers pivoted at chest base
     nh_parts = [
@@ -838,28 +860,6 @@ def build_animal_bear(mats: dict) -> bpy.types.Object:
         parts.append(create_mesh_part("eye", bm_icosphere(0.028, 1), mats["animal_eye"], (sx, 0.96, 1.03)))
         parts.append(create_mesh_part("ear", bm_icosphere(0.072, 1, (0.85, 0.55, 0.95)), mats["bear_fur"], (sx * 1.28, 0.72, 1.19)))
     return join_parts(parts, "animal_bear", origin_at_z0=True)
-
-
-def build_boulder_cluster(name: str, base_mat: bpy.types.Material, accent_mat: bpy.types.Material | None, seed: int) -> bpy.types.Object:
-    parts = []
-    parts.append(create_mesh_part("main_rock", bm_icosphere(1.05, 2, (1.15, 0.95, 0.82), 0.18, seed), base_mat, (0.0, 0.0, 0.72)))
-    parts.append(create_mesh_part("side_rock_a", bm_icosphere(0.65, 1, (1.1, 1.0, 0.8), 0.2, seed + 1), base_mat, (0.75, 0.35, 0.45)))
-    parts.append(create_mesh_part("side_rock_b", bm_icosphere(0.58, 1, (1.0, 1.15, 0.75), 0.2, seed + 2), base_mat, (-0.68, -0.35, 0.42)))
-    if accent_mat:
-        offsets = [
-            ((0.52, 0.55, 1.15), (0.35, -0.55, 0.2)),
-            ((-0.58, 0.38, 1.05), (-0.45, 0.50, -0.2)),
-            ((0.22, -0.68, 0.92), (0.65, 0.25, 0.4)),
-            ((-0.12, 0.02, 1.56), (0.12, 0.18, 0.0)),
-            ((0.88, -0.15, 0.72), (0.20, -0.75, 0.1)),
-        ]
-        for idx, (loc, rot) in enumerate(offsets):
-            parts.append(create_mesh_part(f"ore_{idx}", bm_cylinder(0.28, 0.05, 0.72, 5, 0.0), accent_mat, loc, rot))
-    obj = join_parts(parts, name, origin_at_z0=True)
-    # Embed wide boulder base cleanly into terrain so no floating shadow gap appears
-    for v in obj.data.vertices:
-        v.co.z -= 0.26
-    return obj
 
 
 def build_territory_node(mats: dict) -> bpy.types.Object:
@@ -1221,6 +1221,7 @@ def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
         "stone_node": (0.8, 4.5, 0.0),
         "copper_node": (4.4, 4.5, 0.0),
         "tin_node": (8.0, 4.5, 0.0),
+        "iron_node": (9.8, 1.0, 0.0),
         "territory_node": (11.6, 4.5, 0.0),
         "wall_wood": (15.6, 4.5, 0.0),
         "wall_bronze_stone": (19.6, 4.5, 0.0),
@@ -1253,10 +1254,6 @@ def main() -> None:
         "stone": make_textured_material("MatStone", "stone.png", roughness=0.88),
         "pickup_stone": make_textured_material("MatPickupStone", "stone.png", (1.35, 1.32, 1.24, 1.0), roughness=0.82),
         "stone_brick": make_textured_material("MatStoneBrick", "stone_brick.png", roughness=0.84),
-        "copper": make_textured_material("MatCopper", "copper_ore.png", metallic=0.35, roughness=0.62),
-        "copper_crystal": make_textured_material("MatCopperCrystal", None, (0.88, 0.44, 0.16, 1.0), metallic=0.78, roughness=0.32),
-        "tin": make_textured_material("MatTin", "tin_ore.png", metallic=0.35, roughness=0.60),
-        "tin_crystal": make_textured_material("MatTinCrystal", None, (0.78, 0.86, 0.94, 1.0), metallic=0.85, roughness=0.28),
         "bronze": make_textured_material("MatBronze", "bronze_metal.png", metallic=0.82, roughness=0.32),
         "hide": make_textured_material("MatHide", "hide_leather.png", roughness=0.78),
         "rabbit_fur": make_textured_material("MatRabbitFur", None, (0.38, 0.31, 0.25, 1.0), roughness=0.88),
@@ -1308,13 +1305,36 @@ def main() -> None:
         ("tree_oak.glb", lambda: build_tree_oak(mats)),
         ("tree_birch.glb", lambda: build_tree_birch(mats)),
         ("tree_autumn.glb", lambda: build_tree_autumn(mats)),
-        ("stone_node.glb", lambda: build_boulder_cluster("stone_node", mats["stone"], None, 11)),
-        ("copper_node.glb", lambda: build_boulder_cluster("copper_node", mats["copper"], mats["copper_crystal"], 22)),
-        ("tin_node.glb", lambda: build_boulder_cluster("tin_node", mats["tin"], mats["tin_crystal"], 33)),
+        ("stone_node.glb", lambda: build_boulder("stone")),
+        ("copper_node.glb", lambda: build_boulder("copper")),
+        ("tin_node.glb", lambda: build_boulder("tin")),
+        ("iron_node.glb", lambda: build_boulder("iron")),
         ("territory_node.glb", lambda: build_territory_node(mats)),
         ("wall_wood.glb", lambda: build_wall_wood(mats)),
         ("wall_bronze_stone.glb", lambda: build_wall_bronze_stone(mats)),
     ]
+
+    if "--mineral" in sys.argv:
+        kind = sys.argv[sys.argv.index("--mineral") + 1]
+        export_glb(build_boulder(kind), kind + "_node.glb")
+        return
+
+    if "--wildlife-only" in sys.argv:
+        for filename, fn in builders:
+            if filename in ("animal_rabbit.glb", "animal_deer.glb"):
+                animal = fn()
+                export_glb(animal, filename)
+                if filename == "animal_rabbit.glb":
+                    animal.location.x = 0.78
+        bpy.ops.object.select_all(action="DESELECT")
+        for area in bpy.context.screen.areas:
+            if area.type == "VIEW_3D":
+                space = area.spaces.active
+                space.region_3d.view_distance = 3.4
+                space.region_3d.view_location = (0.3, 0.0, 0.74)
+                space.shading.color_type = "MATERIAL"
+        bpy.ops.wm.save_as_mainfile(filepath=str(BLEND_PATH.with_name("wildlife.blend")))
+        return
 
     objs_by_name = {}
     for filename, fn in builders:

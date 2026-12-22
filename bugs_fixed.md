@@ -24,6 +24,9 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-018` | 2026-12-20 | `PR #2` | A failed package can become LATEST without metadata | ZIP publication precedes local copy, retention and index update. A live download locks the oldest ZIP on Windows and aborts retention. | Fixed & Verified |
 | `BUG-019` | 2026-12-20 | `PR #2` | Unrelated files enter shared builds | Packaging selects every file in the Windows output directory after checking the required pair. | Fixed & Verified |
 | `BUG-020` | 2026-12-20 | `PR #3` | Researching Stone Smelter left no build option in `[C]`, showing only a greyed-out `Smelt Bronze` bar | `Stone Smelter` wasn't in `TechTree.RECIPES` or surfaced as a structure row in `[C]`, lacked hints, and placement only allowed claimed Territory Node rings (not Base Camp/Village) | Fixed & Verified |
+| `BUG-022` | 2026-12-21 | `e5dfb9b` | Walking deer floated above the ground during a stride | Rigid legs rotated with no foot compensation and a positive body bounce | Fixed & Verified |
+| `BUG-023` | 2026-12-22 | `298fdef` | Wildlife feet snap on gait changes and sink when stopping | Immediate stride switch and independent joint easing | Fixed & Verified |
+| `BUG-024` | 2026-12-22 | `097ba2c` | Remote wildlife retains slope tilt after respawn | Stationary clients retain the previous life’s visual floor transform | Fixed & Verified |
 
 ---
 
@@ -86,3 +89,19 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Files** — `game/scripts/autoload/TechTree.gd`, `game/scripts/gameplay/World.gd`, `game/scripts/gameplay/Player.gd`, `game/scripts/ui/HUD.gd`, `game/tests/run_tests.gd`.
 - **Fix** — Added a `BUILD STRUCTURES (Direct Placement)` section at the top of `[C]` for `Stone Smelter` (`Place [6]`, `8 Stone, 2 Wood`), `Wood Palisade` (`Place [5]`), and `Bronze-Stone Wall` (`Place [5]`); updated Smelt Bronze header, `TechTree` descriptions, and the live build HUD prompt (priority above pickup/tree prompts) with exact cost and placement status; allowed placing `Stone Smelter` at the player's own Base Camp / Village (off the stone spawn pad, excluding enemy camps; walls remain Territory Node rings only); and replicated grounded `s.global_position` in `server_handle_place_structure()`.
 - **Verification** — `710/710` headless unit tests pass (15 new assertions covering `[C]` locked/Need Res/Place `[6]` states, `enter_build_mode()`, spawn-pad/enemy/wall rejections, Base Camp smelter placement, and bronze smelting), plus 2-process ENet loopback pass.
+
+### BUG-022 — Deer walk contact
+
+- Changed the Blender wildlife generator, both animal GLBs, Animal.gd and run_tests.gd. The rig solves for a moving contact point relative to the torso using distance travelled.
+- At 200 samples on a level plane, the walking deer kept at least one hoof within 1 mm of the ground. Each gait compensated for a 5 cm forward step during stance. See the [comparison](art/previews/comparisons/wildlife/gaits.mp4). No terrain sampling for individual feet.
+
+### BUG-023 — Wildlife gait changes and settling
+
+- `298fdef` updates Animal.gd to match the supporting foot, blend targets before the leg solver and compensate for breathing and ground tilt. Character travel and AI are unchanged.
+- run_tests.gd and the gait_transitions and wildlife_transitions fixtures check the original GLBs. At 60 Hz, deer walk-to-flee fell from 0.701 to 0.150 m per frame and rabbit hop-to-flee from 0.246 to 0.143 m. Flat-ground settling stayed within 1 mm across 200 starting phases per gait. See [measurements and limits](visual_comparisons.md#wildlife-transitions--2026-12-22).
+
+### BUG-024 — Stale terrain alignment across wildlife lives
+
+- At `914a39f`, a remote animal on an 8° slope retained the old tilt and capsule height correction after dying and reappearing on level ground. Stationary interpolation supplies no grade to replace that transform.
+- `097ba2c` resets the visual transform, stride and idle phases, displayed speed, and leg blend on the dead-to-alive edge in Animal.gd. Host respawn uses the same reset. Ordinary snapshots, stops and nonlethal health updates keep the slope.
+- gait_transitions.gd and run_tests.gd cover deer and rabbits at 30, 60 and 120 Hz, including repeated cycles and death while blending. All 120 standalone checks passed. [Signed sole measurements](art/previews/comparisons/wildlife/respawn.csv) and [matched views](art/previews/comparisons/wildlife/respawn.png) show zero retained tilt and less than 0.001 mm of flat contact error after two seconds.

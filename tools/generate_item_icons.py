@@ -335,6 +335,7 @@ def main() -> None:
     icons["hide"] = draw_hide()
     icons["copper"] = draw_ore((228, 118, 48, 255), (255, 192, 128, 255))
     icons["tin"] = draw_ore((186, 208, 228, 255), (238, 246, 255, 255))
+    icons["iron"] = draw_ore((132, 72, 49, 255), (229, 181, 151, 255))
     icons["bronze"] = draw_bronze()
     icons["arrows"] = draw_arrows()
     icons["yarrow"] = draw_yarrow()

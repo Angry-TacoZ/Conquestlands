@@ -1440,7 +1440,7 @@ func _spawn_mineral_node(r_type: String, pos: Vector3, yaw: float, spatial_hash:
 func _plan_mineral_deposits(rng: RandomNumberGenerator) -> Array[Dictionary]:
 	# Pure planning (no nodes spawned): same RNG seed + same terrain gives
 	# the same deposits on every peer. Quotas are deposits, not nodes:
-	# stone is common, tin is rarest. Bushes plan as sparse singles only.
+	# stone is common, iron is rarest. Bushes plan as sparse singles only.
 	var plan: Array[Dictionary] = []
 	var centers: Array[Vector2] = []
 	var quotas: Array[Array] = [
@@ -1448,6 +1448,7 @@ func _plan_mineral_deposits(rng: RandomNumberGenerator) -> Array[Dictionary]:
 		["copper", 12],
 		["tin", 8],
 		["bush", 14],
+		["iron", 6],
 	]
 	for q in quotas:
 		var r_type: String = String(q[0])
@@ -1668,7 +1669,7 @@ func _spawn_harvestable_forest(_spatial_hash: Dictionary, _cell_size: float, sta
 	# Large forest outcrops used to be decorative MultiMesh with no
 	# collider. They are boulder-sized, so players read them as mineable
 	# stone and get nothing. Spawn every one as a real mineable stone
-	# ResourceNode instead (forest_outcrop model variant), keeping the
+	# ResourceNode instead (scaled stone boulder), keeping the
 	# same positions, yaw, and scale the ecosystem generated. The small
 	# Layer5_Rocks above stay as forest-floor detail: at ~0.8 m wide they
 	# are far below mineable-boulder size and carry no such promise.
@@ -2555,11 +2556,11 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 		var res: Dictionary = col.apply_harvest(20 * harvest_mult, tool_tier)
 		var amt: int = int(res.get("amount", 0))
 		if amt > 0:
-			if col.resource_type in ["stone", "copper", "tin"] and attacker.unlocked_techs.has("prospecting"):
+			if col.resource_type in GameConfig.MINERALS and attacker.unlocked_techs.has("prospecting"):
 				amt += 1
 			var r_type: String = str(res["resource"])
 			attacker.inventory[r_type] = int(attacker.inventory.get(r_type, 0)) + amt
-			var xp_key: String = "harvest_ore" if col.resource_type in ["copper", "tin"] else ("harvest_stone" if col.resource_type == "stone" else "harvest_wood")
+			var xp_key: String = "harvest_ore" if col.resource_type in GameConfig.MINERALS and col.resource_type != "stone" else ("harvest_stone" if col.resource_type == "stone" else "harvest_wood")
 			var xp_gain: int = int(GameConfig.XP_REWARDS[xp_key])
 			if bool(res.get("depleted", false)):
 				xp_gain += int(GameConfig.XP_REWARDS["node_depleted_bonus"])
@@ -2571,6 +2572,7 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 				"stone": "mine_ore",
 				"copper": "mine_ore",
 				"tin": "mine_ore",
+				"iron": "mine_ore",
 				"hide": "harvest_hide",
 			}
 			var harvest_sid: String = str(sfx_map.get(col.resource_type, "mine_ore"))

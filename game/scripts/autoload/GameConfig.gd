@@ -31,12 +31,14 @@ const DEFAULT_MATCH_DURATION_SEC: float = 3600.0
 const RESPAWN_TIME_SEC: float = 5.0
 const SMELTER_INTERACT_RADIUS: float = 6.0
 
+const MINERALS := ["stone", "copper", "tin", "iron"]
 const RESOURCE_LABELS := {
 	"wood": "Wood",
 	"stone": "Stone",
 	"hide": "Hide",
 	"copper": "Copper",
 	"tin": "Tin",
+	"iron": "Iron",
 	"bronze": "Bronze",
 	"arrows": "Arrows",
 	"yarrow": "Yarrow",
@@ -86,6 +88,7 @@ const STARTING_INVENTORY := {
 	"hide": 0,
 	"copper": 0,
 	"tin": 0,
+	"iron": 0,
 	"bronze": 0,
 	"arrows": 0,
 	"yarrow": 0,

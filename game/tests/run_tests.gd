@@ -34,6 +34,14 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_mining()
+	var transitions := preload("res://tests/gait_transitions.gd").new()
+	add_child(transitions)
+	transitions.run()
+	_assert_eq(transitions.results.size(), transitions.EXPECTED_CHECKS, "All gait and client checks ran")
+	for label in transitions.results:
+		_assert_true(transitions.results[label], label)
+	transitions.free()
 	await _test_audio_manager()
 	_test_solo_test_mode()
 	await _test_survival_tools_and_pickups()
@@ -566,6 +574,7 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_eq(int(dep_by_type.get("stone", 0)), 24, "Round plans 24 randomized stone deposits")
 	_assert_eq(int(dep_by_type.get("copper", 0)), 12, "Round plans 12 randomized copper deposits")
 	_assert_eq(int(dep_by_type.get("tin", 0)), 8, "Round plans 8 randomized tin deposits")
+	_assert_eq(int(dep_by_type.get("iron", 0)), 6, "Round plans 6 randomized iron deposits")
 	_assert_eq(int(dep_by_type.get("bush", 0)), 14, "Round plans 14 randomized bush deposits")
 	_assert_true(dep_nodes_total >= 80, "Randomized deposits spawn >= 80 field nodes in a round (actual=%d)" % dep_nodes_total)
 	_assert_eq(dep_wrong_type, 0, "Every deposit node is a mineable node of the deposit type")
@@ -579,6 +588,7 @@ func _test_survival_tools_and_pickups() -> void:
 			var cj: Vector2 = world.mineral_deposits[j]["center2d"]
 			dep_min_center_dist = minf(dep_min_center_dist, ci.distance_to(cj))
 	_assert_true(dep_min_center_dist >= 52.0, "Deposit centres stay >= 52 m apart (actual min=%.1f m)" % dep_min_center_dist)
+	_check_deposit_seeds(world)
 	var rng_a := RandomNumberGenerator.new()
 	rng_a.seed = 424242
 	var plan_a: Array = world._plan_mineral_deposits(rng_a)
@@ -786,6 +796,43 @@ func _test_wildlife_and_forest() -> void:
 	NetworkManager.leave_game()
 
 
+func _check_footfalls(animal: Animal, running: bool) -> void:
+	var gait := animal.species + (" run" if running else " walk")
+	var min_height := INF
+	var max_clearance := 0.0
+	var min_bend := INF
+	var max_bend := -INF
+	var period := TAU if animal.species == "deer" else 1.0
+	for step in 200:
+		animal.set_animation_pose(period * step / 200.0, running)
+		var lowest := INF
+		for leg in animal._legs:
+			var foot := leg.foot as MeshInstance3D
+			var relative := animal.global_transform.affine_inverse() * foot.global_transform
+			var bounds := relative * foot.get_aabb()
+			lowest = minf(lowest, bounds.position.y)
+		min_height = minf(min_height, lowest)
+		max_clearance = maxf(max_clearance, lowest)
+		min_bend = minf(min_bend, animal._legs[0].shin.rotation.x)
+		max_bend = maxf(max_bend, animal._legs[0].shin.rotation.x)
+	_assert_true(absf(min_height) < 0.001, gait + " touches ground without penetrating")
+	_assert_true(max_bend - min_bend > 0.25, gait + " flexes the foreleg during recovery")
+	if animal.species == "deer" and not running:
+		_assert_true(max_clearance < 0.001, "Walking deer always has a supporting hoof")
+	else:
+		_assert_true(max_clearance > 0.04, gait + " has an airborne phase")
+
+	# During stance, moving the animal forward must leave its planted foot in place.
+	var deer := animal.species == "deer"
+	var leg := animal._legs[0 if deer else 2]
+	animal.set_animation_pose(PI * 0.5 if deer and not running else 0.0, running)
+	var pos := animal.to_local(leg.foot.global_position)
+	var speed := animal.run_speed if running else animal.walk_speed
+	animal.update_procedural_animation(0.05 / speed, speed, running)
+	var shift := animal.to_local(leg.foot.global_position) - pos
+	_assert_true(shift.distance_to(Vector3.BACK * 0.05) < 0.001, gait + " compensates for 5 cm of travel")
+
+
 func _test_animal_animations() -> void:
 	# 1. Verify exported articulated joint hierarchies exist with exact names (no .001 suffixes)
 	var deer_scene: PackedScene = load("res://assets/models/animal_deer.glb") as PackedScene
@@ -824,19 +871,25 @@ func _test_animal_animations() -> void:
 
 	_assert_true(deer != null and deer._rig_body != null, "Live deer has bound articulated rig")
 	if deer and deer._rig_body:
+		_check_footfalls(deer, false)
+		_check_footfalls(deer, true)
 		deer.set_animation_pose(PI * 0.5, false)
-		_assert_true(deer._rig_leg_fl.rotation.x > 0.35, "Deer walk swings front-left leg forward")
-		_assert_true(deer._rig_leg_fr.rotation.x < -0.35, "Deer walk swings front-right leg backward")
-		_assert_true(deer._rig_leg_br.rotation.x > 0.30, "Deer walk moves back-right leg diagonally with front-left")
+		_assert_true(deer._legs[0].upper.rotation.x > 0.35, "Deer walk swings front-left leg forward")
+		var right := deer._legs[1]
+		var extension := deer.to_local(right.foot.global_position) - deer.to_local(right.upper.global_position)
+		_assert_true(extension.z > 0.30, "Deer walk swings front-right leg backward")
+		_assert_true(deer._legs[3].upper.rotation.x > 0.30, "Deer walk moves back-right leg diagonally with front-left")
 		for _i in range(45):
 			deer.update_procedural_animation(0.05, 0.0, false)
-		_assert_true(absf(deer._rig_leg_fl.rotation.x) < 0.05, "Deer legs settle smoothly toward rest when idle")
+		_assert_true(absf(deer._legs[0].upper.rotation.x) < 0.05, "Deer legs settle smoothly toward rest when idle")
 
 	_assert_true(rabbit != null and rabbit._rig_body != null, "Live rabbit has bound articulated rig")
 	if rabbit and rabbit._rig_body:
+		_check_footfalls(rabbit, false)
+		_check_footfalls(rabbit, true)
 		rabbit.set_animation_pose(0.45, true)
 		_assert_true(rabbit._rig_body.position.y > rabbit._body_rest_pos.y + 0.25, "Rabbit hop apex lifts body clearly airborne")
-		_assert_true(absf(rabbit._rig_hind_l.rotation.x) > 0.20, "Rabbit hop swings hind legs dynamically")
+		_assert_true(absf(rabbit._legs[2].upper.rotation.x) > 0.20, "Rabbit hop swings hind legs dynamically")
 		_assert_true(rabbit._rig_ear_l.rotation.x > 0.20, "Rabbit hop sweeps ears back midair")
 		rabbit.set_animation_pose(0.10, false)
 		_assert_true(rabbit._rig_body.position.y <= rabbit._body_rest_pos.y + 0.01, "Rabbit crouch keeps body grounded before takeoff")
@@ -936,7 +989,7 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_inventory_panel()
 		await get_tree().process_frame
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
-		_assert_eq(world.hud._resource_row.get_child_count(), 8, "Resources pouch displays 8 icon tiles")
+		_assert_eq(world.hud._resource_row.get_child_count(), 9, "Resources pouch displays 9 icon tiles")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
@@ -1127,6 +1180,7 @@ func _test_glb_models() -> void:
 		"stone_node.glb",
 		"copper_node.glb",
 		"tin_node.glb",
+		"iron_node.glb",
 		"yarrow_plant.glb",
 		"yarrow_bundle.glb",
 		"territory_node.glb",
@@ -1622,7 +1676,7 @@ func _test_world_territory_building_combat_scoring() -> void:
 		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
 		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
-		_assert_eq(world.hud._hud_res_counts.size(), 8, "Stylized HUD renders 8 iconized resource counters")
+		_assert_eq(world.hud._hud_res_counts.size(), 9, "Stylized HUD renders 9 iconized resource counters")
 		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
 		if world.local_player != null:
 			world.local_player.active_slot = 4
@@ -1668,3 +1722,64 @@ func _test_world_territory_building_combat_scoring() -> void:
 
 	world.queue_free()
 	await get_tree().process_frame
+
+
+func _test_mining() -> void:
+	for tool in ["stone_pickaxe", "bronze_pickaxe", "stone_axe"]:
+		_assert_eq(TechTree.can_tool_harvest_node(tool, "iron").ok, tool != "stone_axe", tool + " iron permission")
+	for kind in ["stone", "copper", "tin", "iron", "outcrop"]:
+		var mineral: String = "stone" if kind == "outcrop" else kind
+		var rock := ResourceNode.new()
+		rock.setup("test", mineral, Vector3.ZERO, 0.0, "outcrop" if kind == "outcrop" else "")
+		add_child(rock)
+		var fx = rock._fracture
+		_assert_eq(rock.apply_harvest(rock.hp - 1).amount, 2, kind + " normal yield")
+		_assert_true(not fx.cracks[0].visible and not rock.depleted, kind + " intact until final hit")
+		var result := rock.apply_harvest(1, 2)
+		_assert_true(result.resource == mineral and result.amount == 6, kind + " bronze finishing yield")
+		var tween: Tween = fx.sequence
+		rock.set_depleted_state(true, 0)
+		_assert_true(tween == fx.sequence and rock._collider.disabled and fx.cracks[0].visible, kind + " single fracture on sync")
+		_assert_eq(rock.apply_harvest(1).amount, 0, kind + " no repeat payout")
+		tween.custom_step(1.0)
+		_assert_true(fx.halves[1].position.x - fx.halves[0].position.x > 0.5 and fx.model.visible, kind + " split")
+		tween.custom_step(1.0)
+		_assert_true(not fx.model.visible and fx.fragments.is_empty(), kind + " debris cleared")
+		rock._process(ResourceNode.RESPAWN_SECONDS + 1.0)
+		_assert_true(rock.hp == rock.max_hp and not rock._collider.disabled and fx.model.visible, kind + " respawn")
+		rock.set_depleted_state(true, 0)
+		fx.sequence.custom_step(0.6)
+		rock.set_depleted_state(false, rock.max_hp)
+		_assert_true(fx.fragments.is_empty() and fx.halves[0].transform == Transform3D.IDENTITY and not fx.cracks[0].visible, kind + " early restore")
+		rock.free()
+
+
+func _check_deposit_seeds(world: World) -> void:
+	const QUOTAS := {"stone": 24, "copper": 12, "tin": 8, "bush": 14, "iron": 6}
+	var rng := RandomNumberGenerator.new()
+	for index in 100:
+		var seed_id := 90210 + index * 7919
+		rng.seed = seed_id
+		var plan := world._plan_mineral_deposits(rng)
+		rng.seed = seed_id
+		var same := plan == world._plan_mineral_deposits(rng)
+		var counts := {}
+		var centers: Array[Vector2] = []
+		var valid := true
+		var nodes := 0
+		for dep in plan:
+			var c: Vector2 = dep.center2d
+			counts[dep.type] = counts.get(dep.type, 0) + 1
+			valid = valid and maxf(absf(c.x), absf(c.y)) <= 470.0
+			for other in centers:
+				valid = valid and c.distance_to(other) >= 52.0
+			centers.append(c)
+			if dep.type == "bush":
+				valid = valid and dep["size"] == 1 and TerrainMath.get_forest_density(c.x, c.y) >= 0.25
+			valid = valid and dep.positions.size() == dep["size"] and dep.positions[0] == dep.center
+			for pos: Vector3 in dep.positions:
+				nodes += 1
+				valid = valid and world._is_valid_mineral_spot(pos.x, pos.z)
+				valid = valid and is_equal_approx(pos.y, world.get_terrain_height(pos.x, pos.z))
+		print("PLAN,", seed_id, ",", nodes, ",", same, ",", valid, ",", counts)
+		_assert_true(same and valid and counts == QUOTAS, "Deposit quotas, repeatability, terrain and separation seed %d" % seed_id)
