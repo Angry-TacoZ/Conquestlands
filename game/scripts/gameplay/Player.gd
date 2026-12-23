@@ -58,6 +58,9 @@ var _bow_string_bottom: MeshInstance3D = null
 var _stride_phase: float = 0.0
 var _stride_blend: float = 0.0
 var _air_blend: float = 0.0
+var is_swimming: bool = false
+var _swim_blend: float = 0.0
+var _target_swimming: bool = false
 var _tp_action_anim: float = 0.0
 var _tp_action_code: int = 0
 var _remote_prev_pos: Vector3 = Vector3.ZERO
@@ -139,6 +142,10 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	hp = max_hp
 	stamina = 100.0
 	is_dead = false
+	is_swimming = false
+	_swim_blend = 0.0
+	_target_swimming = false
+	floor_snap_length = 0.45
 	if is_inside_tree():
 		_update_local_or_remote_setup()
 
@@ -748,6 +755,7 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 	var target_blend: float = clampf(horiz / MOVE_SPEED, 0.0, 1.35) if horiz > 0.25 else 0.0
 	_stride_blend = lerpf(_stride_blend, target_blend, minf(1.0, delta * 10.0))
 	_air_blend = lerpf(_air_blend, 0.0 if on_floor else 1.0, minf(1.0, delta * 9.0))
+	_swim_blend = lerpf(_swim_blend, 1.0 if (is_swimming or _target_swimming) else 0.0, minf(1.0, delta * 6.0))
 	if _stride_blend > 0.02:
 		_stride_phase += delta * (4.6 + clampf(horiz, 0.0, SPRINT_SPEED) * 0.72) * fwd_sign
 
@@ -763,6 +771,14 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		r_hip_x = lerpf(r_hip_x, -0.25, _air_blend)
 		r_knee_x = lerpf(r_knee_x, -0.45, _air_blend)
 		pelvis_y_off = lerpf(pelvis_y_off, 0.04, _air_blend)
+	if _swim_blend > 0.01:
+		# Flutter kick: smaller, faster, opposite-phase legs, knees straighter.
+		var flutter: float = sin(_stride_phase * 2.2)
+		l_hip_x = lerpf(l_hip_x, flutter * 0.20, _swim_blend)
+		r_hip_x = lerpf(r_hip_x, -flutter * 0.20, _swim_blend)
+		l_knee_x = lerpf(l_knee_x, -0.10, _swim_blend)
+		r_knee_x = lerpf(r_knee_x, -0.10, _swim_blend)
+		pelvis_y_off = lerpf(pelvis_y_off, 0.02 * flutter, _swim_blend)
 
 	if _fp_legs_rig != null and is_local_player():
 		_fp_legs_rig.apply_pose(l_hip_x, l_knee_x, r_hip_x, r_knee_x, Vector3.ZERO, Vector3.ZERO, pelvis_y_off, 0.0)
@@ -782,6 +798,10 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		var l_arm := Vector3(-l_hip_x * 0.65, 0.0, 0.0)
 		var r_arm := Vector3(-r_hip_x * 0.65, 0.0, 0.0)
 		var twist: float = sin(_stride_phase) * 0.08 * _stride_blend
+		if _swim_blend > 0.01 and _tp_action_anim <= 0.0:
+			var stroke: float = sin(_stride_phase * 2.2)
+			l_arm.x = lerpf(l_arm.x, -0.7 + stroke * 0.65, _swim_blend)
+			r_arm.x = lerpf(r_arm.x, -0.7 - stroke * 0.65, _swim_blend)
 		if _tp_action_anim > 0.0:
 			var act: float = sin(_tp_action_anim * PI)
 			if _tp_action_code == 1:
@@ -813,6 +833,12 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		var r_rot := Vector3.ZERO
 		var l_pos := Vector3((-0.28 if unarmed else -0.36) - bob_x * 0.65, (-0.21 if unarmed else -0.24) - bob_y * 0.85, (-0.44 if unarmed else -0.46))
 		var l_rot := Vector3.ZERO
+		if _swim_blend > 0.01:
+			var paddling: float = sin(_stride_phase * 2.2)
+			r_rot.x += paddling * 0.45 * _swim_blend
+			l_rot.x += -paddling * 0.45 * _swim_blend
+			r_pos.y -= 0.05 * _swim_blend
+			l_pos.y -= 0.05 * _swim_blend
 
 		if _swing_anim > 0.0:
 			var sc := sin(_swing_anim * PI)
@@ -870,7 +896,18 @@ func _process_local_movement(delta: float) -> void:
 	var wish_dir := (global_transform.basis * Vector3(input_dir.x, 0.0, input_dir.y)).normalized()
 	var sprinting: bool = Input.is_action_pressed("sprint") and wish_dir.length_squared() > 0.1 and stamina > 4.0 and not ui_blocked
 	var speed := SPRINT_SPEED if sprinting else MOVE_SPEED
-	if global_position.y < TerrainMath.get_water_level(global_position.x, global_position.z) - 0.15:
+	# Swimming: analytic buoyancy against the water-level field. Depth uses
+	# terrain height under the player (not feet position, which buoyancy
+	# itself moves). Hysteresis (enter >1.15 m, exit <0.85 m) stops bank
+	# flicker; shallower water stays wading with the existing slowdown.
+	var water_y: float = TerrainMath.get_water_level(global_position.x, global_position.z)
+	var bed_y: float = float(world_ref.call("get_terrain_height", global_position.x, global_position.z)) if world_ref != null else TerrainMath.get_height(global_position.x, global_position.z)
+	var water_depth: float = water_y - bed_y
+	if not is_swimming and water_depth > 1.15:
+		is_swimming = true
+	elif is_swimming and water_depth < 0.85:
+		is_swimming = false
+	if global_position.y < water_y - 0.15 or is_swimming:
 		speed *= 0.72
 	if sprinting:
 		stamina = maxf(0.0, stamina - 22.0 * delta)
@@ -879,17 +916,28 @@ func _process_local_movement(delta: float) -> void:
 
 	velocity.x = wish_dir.x * speed
 	velocity.z = wish_dir.z * speed
-	if not is_on_floor():
-		velocity.y -= GRAVITY * delta
-	elif not ui_blocked and not NetworkManager.autotest_mp and Input.is_action_just_pressed("jump"):
-		velocity.y = JUMP_VELOCITY
+	if is_swimming:
+		floor_snap_length = 0.0
+		var float_target_y: float = water_y - 1.33
+		# Acceleration-form spring (k=22, c=7.5, near-critical damping).
+		# A velocity-form term without delta oscillates at physics rate.
+		var spring_accel: float = (float_target_y - global_position.y) * 22.0 - velocity.y * 7.5
+		velocity.y = clampf(velocity.y + spring_accel * delta, -3.0, 3.0)
+		if not ui_blocked and Input.is_action_pressed("jump"):
+			velocity.y = minf(velocity.y + 14.0 * delta, 1.6)
+	else:
+		floor_snap_length = 0.45
+		if not is_on_floor():
+			velocity.y -= GRAVITY * delta
+		elif not ui_blocked and not NetworkManager.autotest_mp and Input.is_action_just_pressed("jump"):
+			velocity.y = JUMP_VELOCITY
 
 	move_and_slide()
 	global_position.x = clampf(global_position.x, -GameConfig.ARENA_HALF_EXTENT + 1.5, GameConfig.ARENA_HALF_EXTENT - 1.5)
 	global_position.z = clampf(global_position.z, -GameConfig.ARENA_HALF_EXTENT + 1.5, GameConfig.ARENA_HALF_EXTENT - 1.5)
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
-	if is_on_floor() and horiz_speed > 1.0 and not ui_blocked:
+	if is_on_floor() and horiz_speed > 1.0 and not ui_blocked and not is_swimming:
 		_step_accum += delta
 		var step_interval := 0.29 if sprinting else 0.42
 		if _step_accum >= step_interval:
@@ -902,7 +950,7 @@ func _process_local_movement(delta: float) -> void:
 		_net_send_accum += delta
 		if _net_send_accum >= 0.05:
 			_net_send_accum = 0.0
-			sync_transform.rpc(global_position, rotation.y, _pitch)
+			sync_transform.rpc(global_position, rotation.y, _pitch, is_swimming)
 
 
 func _update_build_ghost() -> void:
@@ -958,13 +1006,14 @@ func _sender_matches_owner() -> bool:
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered")
-func sync_transform(pos: Vector3, yaw: float, pitch_val: float) -> void:
+func sync_transform(pos: Vector3, yaw: float, pitch_val: float, swimming: bool = false) -> void:
 	var sender := multiplayer.get_remote_sender_id()
 	if sender != peer_id:
 		return
 	_target_pos = pos
 	_target_yaw = yaw
 	_target_pitch = pitch_val
+	_target_swimming = swimming
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1294,6 +1343,10 @@ func apply_respawn_teleport(pos: Vector3) -> void:
 	global_position = pos
 	_target_pos = pos
 	velocity = Vector3.ZERO
+	is_swimming = false
+	_swim_blend = 0.0
+	_target_swimming = false
+	floor_snap_length = 0.45
 
 
 @rpc("authority", "call_local", "reliable")

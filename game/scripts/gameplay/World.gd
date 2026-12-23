@@ -604,6 +604,21 @@ func _apply_time_of_day(snap_ambient: bool = false) -> void:
 		_world_env_res.fog_light_color = fog_col
 		_world_env_res.fog_light_energy = lerpf(0.55, 0.85, day_t)
 		_world_env_res.fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
+		# Underwater fog swap: when the active camera sits below the local
+		# water surface, pull fog in to a few metres of teal murk. Applied
+		# after the time-of-day values above (which reset every call), so
+		# surfacing restores the normal atmosphere automatically.
+		var active_cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+		if active_cam != null and active_cam.global_position.y < TerrainMath.get_water_level(active_cam.global_position.x, active_cam.global_position.z):
+			_world_env_res.fog_depth_begin = 0.3
+			_world_env_res.fog_depth_end = 7.0
+			_world_env_res.fog_light_color = Color(0.05, 0.23, 0.28)
+			_world_env_res.fog_aerial_perspective = 0.0
+			_world_env_res.fog_sun_scatter = 0.0
+		else:
+			_world_env_res.fog_depth_begin = 140.0
+			_world_env_res.fog_depth_end = 1350.0
+			_world_env_res.fog_aerial_perspective = 0.16
 
 	if _water_mat != null and _sun_light != null:
 		_water_mat.set_shader_parameter("sky_horizon_col", sky_horizon)
@@ -2412,6 +2427,8 @@ func _process(delta: float) -> void:
 	var active_cam := get_viewport().get_camera_3d()
 	var cam_pos: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
 	_update_clutter_streaming(cam_pos)
+	if _water_mat != null and local_player != null:
+		_water_mat.set_shader_parameter("player_pos", local_player.global_position)
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
 		var shade_t: float = smoothstep(0.18, 0.92, c_here)

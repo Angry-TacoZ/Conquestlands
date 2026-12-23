@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_back, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
 uniform vec3 shallow_color : source_color = vec3(0.14, 0.56, 0.56);
 uniform vec3 mid_color : source_color = vec3(0.06, 0.34, 0.48);
@@ -16,6 +16,7 @@ uniform float depth_fade = 0.72;
 uniform float foam_width = 0.62;
 uniform float normal_strength = 0.52;
 uniform int quality_level = 2; // 0 = Low, 1 = Medium, 2 = High
+uniform vec3 player_pos = vec3(0.0, -9999.0, 0.0); // local swimmer, for ripple rings
 
 uniform sampler2D wave_noise : repeat_enable, filter_linear_mipmap;
 uniform sampler2D detail_noise : repeat_enable, filter_linear_mipmap;
@@ -52,6 +53,19 @@ void vertex() {
 void fragment() {
 	vec2 xz = v_world_pos.xz;
 	float t = TIME;
+
+	// Underwater view of the surface (Snell-window approximation): bright
+	// sky cone overhead, deep teal elsewhere. Runs before any depth maths,
+	// whose reconstructed depth is meaningless for back faces.
+	if (!FRONT_FACING) {
+		vec3 vd = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
+		float up_look = clamp(vd.y, 0.0, 1.0);
+		ALBEDO = mix(deep_color * 1.3, sky_horizon_col * 1.15, pow(up_look, 1.6));
+		METALLIC = 0.0;
+		ROUGHNESS = 0.12;
+		SPECULAR = 0.55;
+		ALPHA = 0.94;
+	} else {
 
 	// Analytical-style finite-difference normal from smooth seamless noise textures
 	float eps = 0.45;
@@ -147,6 +161,10 @@ void fragment() {
 		}
 		foam_mask = clamp(shore_foam * 0.90 + current_foam, 0.0, 0.95);
 	}
+	// Expanding ripple rings around the local swimmer.
+	float pdist = distance(xz, player_pos.xz);
+	float ripple = sin(pdist * 6.0 - t * 5.0) * exp(-pdist * 0.45);
+	foam_mask = clamp(foam_mask + ripple * 0.30 * step(0.3, water_depth), 0.0, 1.0);
 	col = mix(col, foam_color, foam_mask);
 
 	ALBEDO = col;
@@ -154,4 +172,5 @@ void fragment() {
 	ROUGHNESS = mix(0.16, 0.58, foam_mask);
 	SPECULAR = 0.55;
 	ALPHA = clamp(0.55 + beer * 0.40 + foam_mask * 0.30, 0.0, 0.99);
+	}
 }

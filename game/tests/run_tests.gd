@@ -695,6 +695,27 @@ func _test_survival_tools_and_pickups() -> void:
 			world.call("server_handle_melee", p1, iron_cam.global_position, -iron_cam.global_transform.basis.z, "bronze_pickaxe")
 			_assert_eq(int(p1.inventory.get("iron", 0)) - iron_inv_before, 5, "Owned bronze pickaxe mines iron for 4 + 1 bonus through World path")
 			_assert_true(int(iron_node.get("hp")) < iron_hp_before and not bool(iron_node.get("depleted")), "Owned bronze pickaxe damages iron node without depleting it in one hit")
+		# Swimming: deep main-river water floats the player off the bed,
+		# shallow island water exits swim, respawn teleport clears it.
+		var swim_wy: float = TerrainMath.get_water_level(46.0, 190.0)
+		p1.global_position = Vector3(46.0, swim_wy + 0.4, 190.0)
+		p1.velocity = Vector3.ZERO
+		for _swim_i in range(100):
+			await get_tree().physics_frame
+		_assert_true(bool(p1.get("is_swimming")), "Player enters swim state in deep river water")
+		_assert_true(absf(p1.global_position.y - (swim_wy - 1.33)) < 0.45, "Swimming player floats at surface height (y=%.2f wy=%.2f)" % [p1.global_position.y, swim_wy])
+		_assert_true(not p1.is_on_floor(), "Swimming player is not floor-snapped to the riverbed")
+		p1.global_position = Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 0.4, 60.0)
+		p1.velocity = Vector3.ZERO
+		for _swim_j in range(30):
+			await get_tree().physics_frame
+		_assert_true(not bool(p1.get("is_swimming")), "Player exits swim state in shallow island water")
+		p1.global_position = Vector3(46.0, swim_wy + 0.4, 190.0)
+		p1.velocity = Vector3.ZERO
+		for _swim_k in range(100):
+			await get_tree().physics_frame
+		p1.call("apply_respawn_teleport", Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 1.0, 60.0))
+		_assert_true(not bool(p1.get("is_swimming")), "Respawn teleport clears swim state")
 		var earned_before_death: int = int(p1.get("_tp_earned_total"))
 		var tp_before_death: int = p1.tech_points
 		world.call("_respawn_player", p1)
