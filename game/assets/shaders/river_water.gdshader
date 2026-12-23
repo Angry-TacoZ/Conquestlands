@@ -37,6 +37,11 @@ float water_height(vec2 xz, float t) {
 	return h1 * 0.60 + h2 * 0.40;
 }
 
+float flow_height(vec2 fuv) {
+	return texture(wave_noise, vec2(fuv.x * 0.10, fuv.y * 0.030)).r * 0.6
+		+ texture(detail_noise, vec2(fuv.x * 0.28 + 7.3, fuv.y * 0.075)).r * 0.4;
+}
+
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Subtle animated southward surface swell
@@ -54,6 +59,21 @@ void fragment() {
 	float h_x = water_height(xz + vec2(eps, 0.0), t);
 	float h_z = water_height(xz + vec2(0.0, eps), t);
 	vec3 world_n = normalize(vec3((h_c - h_x) * normal_strength * 6.5 / eps, 1.0, (h_c - h_z) * normal_strength * 6.5 / eps));
+	// Flow-space layer: UV carries (across_m, along_m) baked from the river
+	// polylines; COLOR packs (dir, speed/1.2, half_width/16). Scrolling in
+	// along-coordinate makes ripples travel downstream around every bend.
+	vec2 flow_dir = COLOR.rg * 2.0 - 1.0;
+	float flow_speed_mps = COLOR.b * 1.2;
+	float flow_half_w = max(COLOR.a * 16.0, 1.0);
+	float lat_profile = clamp(1.0 - pow(clamp(UV.x / flow_half_w, -1.0, 1.0), 2.0), 0.15, 1.0);
+	float along_scroll = UV.y - t * flow_speed_mps * lat_profile;
+	vec2 flow_uv = vec2(UV.x, along_scroll);
+	float fh_c = flow_height(flow_uv);
+	float fh_a = flow_height(flow_uv + vec2(0.45, 0.0));
+	float fh_l = flow_height(flow_uv + vec2(0.0, 1.2));
+	vec2 flow_perp = vec2(-flow_dir.y, flow_dir.x);
+	vec2 flow_grad_world = flow_perp * (fh_a - fh_c) + flow_dir * (fh_l - fh_c);
+	world_n = normalize(world_n + vec3(-flow_grad_world.x, 0.0, -flow_grad_world.y) * 0.55);
 	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	NORMAL = view_n;
 
@@ -79,8 +99,8 @@ void fragment() {
 
 		if (quality_level >= 2) {
 			// High: dual-layer animated underwater riverbed caustics
-			vec2 c_uv1 = xz * 0.055 + vec2(0.04, -t * flow_speed * 1.15) + world_n.xz * 0.05;
-			vec2 c_uv2 = xz * 0.072 + vec2(-0.10, -t * flow_speed * 0.88) - world_n.xz * 0.04;
+			vec2 c_uv1 = vec2(flow_uv.x * 0.055, flow_uv.y * 0.055) + world_n.xz * 0.05;
+			vec2 c_uv2 = vec2(flow_uv.x * 0.072 + 3.1, flow_uv.y * 0.072) - world_n.xz * 0.04;
 			float c1 = abs(texture(detail_noise, c_uv1).r - 0.5);
 			float c2 = abs(texture(wave_noise, c_uv2 + vec2(0.31, 0.67)).r - 0.5);
 			float caustics = pow(clamp(1.0 - (c1 + c2) * 2.1, 0.0, 1.0), 3.0);
@@ -117,12 +137,12 @@ void fragment() {
 	if (quality_level <= 0) {
 		foam_mask = (1.0 - smoothstep(0.0, foam_width * 0.85, water_depth)) * 0.65;
 	} else {
-		float shore_noise = texture(detail_noise, xz * 0.065 + vec2(0.0, -t * flow_speed * 1.1)).r;
+		float shore_noise = texture(detail_noise, vec2(flow_uv.x * 0.065, flow_uv.y * 0.065)).r;
 		float foam_edge = 1.0 - smoothstep(0.0, foam_width + shore_noise * 0.38, water_depth);
 		float shore_foam = smoothstep(0.32, 0.72, foam_edge * (0.58 + 0.65 * shore_noise));
 		float current_foam = 0.0;
 		if (quality_level >= 2) {
-			float streak_noise = texture(detail_noise, vec2(xz.x * 0.075, xz.y * 0.022 - t * flow_speed * 1.45)).r;
+			float streak_noise = texture(detail_noise, vec2(flow_uv.x * 0.30, flow_uv.y * 0.028)).r;
 			current_foam = smoothstep(0.62, 0.86, h_c) * smoothstep(0.48, 0.82, streak_noise) * 0.36 * smoothstep(0.25, 1.2, water_depth);
 		}
 		foam_mask = clamp(shore_foam * 0.90 + current_foam, 0.0, 0.95);

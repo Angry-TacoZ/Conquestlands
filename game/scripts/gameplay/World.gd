@@ -659,9 +659,13 @@ func _build_sloped_water_mesh(grid_segs: int, span: float, z_min: float = -640.0
 		var nrm := Vector3(0.0, 2.0, -(wy_p - wy)).normalized()
 		for gx in range(row_stride):
 			var vx: float = -half + float(gx) * step_x
-			var u_uv: float = float(gx) / float(grid_segs)
+			# Bake the downstream flow field: UV = (across_m, along_m),
+			# COLOR = (dir.x, dir.y packed 0..1, speed/1.2, half_width/16).
+			var flow: Dictionary = TerrainMath.get_flow_at(vx, vz)
+			var fdir: Vector2 = flow["dir"]
+			st.set_color(Color(fdir.x * 0.5 + 0.5, fdir.y * 0.5 + 0.5, clampf(float(flow["speed"]) / 1.2, 0.0, 1.0), clampf(float(flow["half_width"]) / 16.0, 0.0, 1.0)))
 			st.set_normal(nrm)
-			st.set_uv(Vector2(u_uv, v_uv))
+			st.set_uv(Vector2(float(flow["across"]), float(flow["along"])))
 			st.add_vertex(Vector3(vx, wy, vz_local))
 	for gz in range(z_segs):
 		for gx in range(grid_segs):

@@ -1789,6 +1789,23 @@ func _test_chunked_world_build() -> void:
 		waited2 += 1
 	_assert_true(bool(sw.get("_build_complete")), "Sync world build completes (frames=%d)" % waited2)
 	_assert_eq(_resource_signature(sw), sig_chunked, "Sync and chunked builds produce identical resource IDs, positions and types")
+	# Flow field: downstream directions follow each reach (main southward,
+	# NW trib south-east, east trib south-west, island ring south on both
+	# sides), with per-branch speeds.
+	var flow_main: Dictionary = TerrainMath.get_flow_at(-42.0, -500.0)
+	_assert_true((flow_main["dir"] as Vector2).y > 0.9, "Main river flow points downstream (south)")
+	_assert_eq(float(flow_main["speed"]), 0.9, "Main river flow speed is 0.9 m/s")
+	var flow_nw: Dictionary = TerrainMath.get_flow_at(-228.0, -200.0)
+	_assert_true((flow_nw["dir"] as Vector2).x > 0.6 and (flow_nw["dir"] as Vector2).y > 0.4, "NW tributary flow points south-east downstream")
+	_assert_eq(float(flow_nw["speed"]), 0.6, "Tributary flow speed is 0.6 m/s")
+	var flow_east: Dictionary = TerrainMath.get_flow_at(250.0, 11.0)
+	_assert_true((flow_east["dir"] as Vector2).x < -0.4 and (flow_east["dir"] as Vector2).y > 0.5, "East tributary flow points south-west downstream")
+	var flow_ring_e: Dictionary = TerrainMath.get_flow_at(48.0, 60.0)
+	_assert_true((flow_ring_e["dir"] as Vector2).y > 0.9, "Island ring east side flows south")
+	_assert_eq(float(flow_ring_e["speed"]), 0.4, "Ring flow speed is 0.4 m/s")
+	var flow_ring_w: Dictionary = TerrainMath.get_flow_at(-48.0, 60.0)
+	_assert_true((flow_ring_w["dir"] as Vector2).y > 0.9, "Island ring west side flows south")
+	_assert_true(absf(float(TerrainMath.get_flow_at(14.0, 136.0)["across"])) < 2.0, "Flow across is ~0 on the south reach centerline")
 	# Water reflection setup: static probes along the river, SSR gated to
 	# the High water tier through the existing settings signal.
 	var probe_count: int = 0

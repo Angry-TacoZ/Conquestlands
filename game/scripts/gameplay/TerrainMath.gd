@@ -178,6 +178,62 @@ static func get_river_signed_distance(x: float, z: float) -> float:
 	return minf(get_main_river_distance(x, z), get_tributary_distance(x, z) * 1.55)
 
 
+static func _closest_on_polyline(p: Vector2, pts: Array[Vector2]) -> Dictionary:
+	var best_d: float = 99999.0
+	var best: Dictionary = {"dist": best_d, "point": p, "dir": Vector2(0.0, 1.0), "across": 0.0, "along": 0.0}
+	var cum: float = 0.0
+	for i in range(pts.size() - 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var ab: Vector2 = b - a
+		var seg_len: float = ab.length()
+		if seg_len < 0.0001:
+			continue
+		var dir: Vector2 = ab / seg_len
+		var t: float = clampf((p - a).dot(ab) / (seg_len * seg_len), 0.0, 1.0)
+		var cp: Vector2 = a + ab * t
+		var d: float = p.distance_to(cp)
+		if d < best_d:
+			best_d = d
+			var perp := Vector2(-dir.y, dir.x)
+			best = {"dist": d, "point": cp, "dir": dir, "across": (p - a).dot(perp), "along": cum + t * seg_len}
+		cum += seg_len
+	return best
+
+
+static func get_flow_at(x: float, z: float) -> Dictionary:
+	# Downstream flow field for the water shader: nearest river reach wins.
+	# Reach polylines are listed upstream -> downstream. The island ring is
+	# analytic: flow splits at the north point and runs south on both
+	# sides, rejoining at the south point (along is continuous there).
+	var p := Vector2(x, z)
+	var best: Dictionary = _closest_on_polyline(p, MAIN_RIVER_NORTH)
+	var best_speed: float = 0.9
+	var best_half: float = 11.5
+	for cand: Array in [[MAIN_RIVER_SOUTH, 0.9, 11.5], [NW_TRIB_PTS, 0.6, 7.0], [EAST_TRIB_PTS, 0.6, 7.0]]:
+		var c: Dictionary = _closest_on_polyline(p, cand[0])
+		if float(c["dist"]) < float(best["dist"]):
+			best = c
+			best_speed = float(cand[1])
+			best_half = float(cand[2])
+	var rel: Vector2 = p - ISLAND_CENTER
+	var rlen: float = rel.length()
+	var rdir: Vector2 = rel / rlen if rlen > 0.001 else Vector2(0.0, -1.0)
+	var ring_d: float = absf(rlen - ISLAND_RING_RADIUS)
+	if ring_d < float(best["dist"]):
+		var tangent := Vector2(-rdir.y, rdir.x)
+		if tangent.y < 0.0 or (tangent.y == 0.0 and tangent.x < 0.0):
+			tangent = -tangent
+		var phi: float = fmod(atan2(rel.y, rel.x) + PI * 0.5, TAU)
+		if phi < 0.0:
+			phi += TAU
+		var ring_along: float = (phi if phi <= PI else TAU - phi) * ISLAND_RING_RADIUS
+		best = {"dist": ring_d, "point": ISLAND_CENTER + rdir * ISLAND_RING_RADIUS, "dir": tangent, "across": rlen - ISLAND_RING_RADIUS, "along": ring_along}
+		best_speed = 0.4
+		best_half = 11.5
+	return {"dir": best["dir"], "across": float(best["across"]), "along": float(best["along"]), "speed": best_speed, "half_width": best_half}
+
+
 static func get_trail_distance(x: float, z: float) -> float:
 	var p := Vector2(x, z)
 	var best: float = 99999.0
