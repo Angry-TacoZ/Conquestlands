@@ -14,7 +14,7 @@ uniform float flow_speed = 0.038;
 uniform float wave_scale = 0.018;
 uniform float depth_fade = 0.72;
 uniform float foam_width = 0.62;
-uniform float normal_strength = 0.52;
+uniform float normal_strength = 0.34;
 uniform int quality_level = 2; // 0 = Low, 1 = Medium, 2 = High
 uniform vec3 player_pos = vec3(0.0, -9999.0, 0.0); // local swimmer, for ripple rings
 
@@ -73,21 +73,27 @@ void fragment() {
 	float h_x = water_height(xz + vec2(eps, 0.0), t);
 	float h_z = water_height(xz + vec2(0.0, eps), t);
 	vec3 world_n = normalize(vec3((h_c - h_x) * normal_strength * 6.5 / eps, 1.0, (h_c - h_z) * normal_strength * 6.5 / eps));
-	// Flow-space layer: UV carries (across_m, along_m) baked from the river
-	// polylines; COLOR packs (dir, speed/1.2, half_width/16). Scrolling in
-	// along-coordinate makes ripples travel downstream around every bend.
-	vec2 flow_dir = COLOR.rg * 2.0 - 1.0;
+	// Flow-space layer: COLOR packs (dir, speed/1.2, half_width/16) baked
+	// from the river polylines; UV.x is baked across-distance for the
+	// lateral profile. Sampling coordinates are built by rotating world
+	// XZ into the local flow frame per fragment — NOT from baked along
+	// distance, which is discontinuous where the nearest reach switches
+	// and smeared into diverging chevron streaks across those seams.
+	vec2 flow_dir = normalize(COLOR.rg * 2.0 - 1.0 + vec2(0.00001, 0.0));
 	float flow_speed_mps = COLOR.b * 1.2;
 	float flow_half_w = max(COLOR.a * 16.0, 1.0);
 	float lat_profile = clamp(1.0 - pow(clamp(UV.x / flow_half_w, -1.0, 1.0), 2.0), 0.15, 1.0);
-	float along_scroll = UV.y - t * flow_speed_mps * lat_profile;
-	vec2 flow_uv = vec2(UV.x, along_scroll);
+	vec2 flow_perp = vec2(-flow_dir.y, flow_dir.x);
+	vec2 flow_local = vec2(dot(xz, flow_perp), dot(xz, flow_dir));
+	float along_scroll = flow_local.y - t * flow_speed_mps * lat_profile;
+	vec2 flow_uv = vec2(flow_local.x, along_scroll);
 	float fh_c = flow_height(flow_uv);
 	float fh_a = flow_height(flow_uv + vec2(0.45, 0.0));
 	float fh_l = flow_height(flow_uv + vec2(0.0, 1.2));
-	vec2 flow_perp = vec2(-flow_dir.y, flow_dir.x);
 	vec2 flow_grad_world = flow_perp * (fh_a - fh_c) + flow_dir * (fh_l - fh_c);
-	world_n = normalize(world_n + vec3(-flow_grad_world.x, 0.0, -flow_grad_world.y) * 0.55);
+	// Fade flow detail at grazing angles, where elongated sampling smears.
+	float graze_fade = clamp(dot(world_n, normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz)) * 2.5, 0.35, 1.0);
+	world_n = normalize(world_n + vec3(-flow_grad_world.x, 0.0, -flow_grad_world.y) * 0.28 * graze_fade);
 	vec3 view_n = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	NORMAL = view_n;
 
@@ -156,8 +162,8 @@ void fragment() {
 		float shore_foam = smoothstep(0.32, 0.72, foam_edge * (0.58 + 0.65 * shore_noise));
 		float current_foam = 0.0;
 		if (quality_level >= 2) {
-			float streak_noise = texture(detail_noise, vec2(flow_uv.x * 0.30, flow_uv.y * 0.028)).r;
-			current_foam = smoothstep(0.62, 0.86, h_c) * smoothstep(0.48, 0.82, streak_noise) * 0.36 * smoothstep(0.25, 1.2, water_depth);
+			float streak_noise = texture(detail_noise, vec2(flow_uv.x * 0.30, flow_uv.y * 0.050)).r;
+			current_foam = smoothstep(0.62, 0.86, h_c) * smoothstep(0.48, 0.82, streak_noise) * 0.22 * smoothstep(0.25, 1.2, water_depth);
 		}
 		foam_mask = clamp(shore_foam * 0.90 + current_foam, 0.0, 0.95);
 	}
@@ -169,8 +175,8 @@ void fragment() {
 
 	ALBEDO = col;
 	METALLIC = 0.0;
-	ROUGHNESS = mix(0.16, 0.58, foam_mask);
-	SPECULAR = 0.55;
+	ROUGHNESS = mix(0.24, 0.58, foam_mask);
+	SPECULAR = 0.42;
 	ALPHA = clamp(0.55 + beer * 0.40 + foam_mask * 0.30, 0.0, 0.99);
 	}
 }
