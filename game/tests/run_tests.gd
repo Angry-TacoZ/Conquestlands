@@ -406,6 +406,11 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(world_env != null and world_env.environment != null and world_env.environment.ssao_enabled, "WorldEnvironment enables real-time SSAO")
 	_assert_true(world_env != null and world_env.environment != null and world_env.environment.sky != null and world_env.environment.sky.sky_material is ShaderMaterial, "Sky uses drifting cloud ShaderMaterial")
 	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
+	# Clutter expectations below are written for the High tier (9x9 grid,
+	# doubled visibility ranges). Pin the tier for this section so saved
+	# user settings on the test machine cannot change the outcome.
+	var orig_clutter_setting: int = GraphicsManager.get_setting("clutter")
+	GraphicsManager.set_setting("clutter", GraphicsManager.QUALITY_HIGH, false)
 	world.force_refresh_clutter_around(Vector3(-425.0, 15.0, 50.0))
 	var grass_root: Node = world.find_child("GrassClutter", true, false)
 	var grass_chunk_count: int = 0
@@ -453,6 +458,7 @@ func _test_survival_tools_and_pickups() -> void:
 	# Move camera center by 1 chunk to verify incremental slot recycling stays intact
 	world._update_clutter_streaming(Vector3(-393.0, 15.0, 50.0))
 	_assert_eq(world._chunk_slot_by_coord.size(), 81, "Clutter slot recycling keeps all 81 chunk slots mapped after shifting center")
+	GraphicsManager.set_setting("clutter", orig_clutter_setting, false)
 	var all_pickups_labeled: bool = true
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
@@ -716,6 +722,20 @@ func _test_survival_tools_and_pickups() -> void:
 			await get_tree().physics_frame
 		p1.call("apply_respawn_teleport", Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 1.0, 60.0))
 		_assert_true(not bool(p1.get("is_swimming")), "Respawn teleport clears swim state")
+		# Bridge regression: deep water under a deck must not trigger swim
+		# while walking on the deck, but swimming under the bridge works.
+		var ring_wy: float = TerrainMath.get_water_level(-48.0, 60.0)
+		p1.global_position = Vector3(-48.0, ring_wy + 6.0, 60.0)
+		p1.velocity = Vector3.ZERO
+		for _bridge_i in range(60):
+			await get_tree().physics_frame
+		_assert_true(not bool(p1.get("is_swimming")), "Walking on a bridge over deep water does not trigger swim")
+		_assert_true(p1.is_on_floor(), "Player lands and stands on the bridge deck")
+		p1.global_position = Vector3(-48.0, ring_wy + 0.4, 60.0)
+		p1.velocity = Vector3.ZERO
+		for _bridge_j in range(70):
+			await get_tree().physics_frame
+		_assert_true(bool(p1.get("is_swimming")), "Swimming under a bridge still enters swim state")
 		var earned_before_death: int = int(p1.get("_tp_earned_total"))
 		var tp_before_death: int = p1.tech_points
 		world.call("_respawn_player", p1)

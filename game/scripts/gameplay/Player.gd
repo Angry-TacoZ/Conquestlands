@@ -903,9 +903,14 @@ func _process_local_movement(delta: float) -> void:
 	var water_y: float = TerrainMath.get_water_level(global_position.x, global_position.z)
 	var bed_y: float = float(world_ref.call("get_terrain_height", global_position.x, global_position.z)) if world_ref != null else TerrainMath.get_height(global_position.x, global_position.z)
 	var water_depth: float = water_y - bed_y
-	if not is_swimming and water_depth > 1.15:
+	# Depth alone is not enough: bridges cross deep channels, and terrain
+	# depth under a deck would falsely trigger swimming (and its pose)
+	# while walking over the river. Entry also requires the feet to
+	# actually be in the water; exit also fires if feet rise above the
+	# surface (e.g. landing on a deck while swimming).
+	if not is_swimming and water_depth > 1.15 and global_position.y < water_y - 0.25:
 		is_swimming = true
-	elif is_swimming and water_depth < 0.85:
+	elif is_swimming and (water_depth < 0.85 or global_position.y > water_y + 0.2):
 		is_swimming = false
 	if global_position.y < water_y - 0.15 or is_swimming:
 		speed *= 0.72

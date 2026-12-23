@@ -2428,7 +2428,10 @@ func _process(delta: float) -> void:
 	var cam_pos: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
 	_update_clutter_streaming(cam_pos)
 	if _water_mat != null and local_player != null:
-		_water_mat.set_shader_parameter("player_pos", local_player.global_position)
+		# Ripple rings only while actually swimming (not when crossing a
+		# bridge over deep water, where terrain depth also exceeds 1.15 m).
+		var ripple_pos: Vector3 = local_player.global_position if bool(local_player.get("is_swimming")) else Vector3(0.0, -9999.0, 0.0)
+		_water_mat.set_shader_parameter("player_pos", ripple_pos)
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
 		var shade_t: float = smoothstep(0.18, 0.92, c_here)
