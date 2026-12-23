@@ -212,6 +212,14 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_pickaxe", "wood").get("ok", true)), "Stone Pickaxe cannot harvest trees")
 	_assert_true(not bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "bush").get("ok", true)), "Bronze Pickaxe cannot harvest bushes")
 
+	for plant_type: String in ["tall_grass", "reed"]:
+		for tool: String in ["stone_axe", "bronze_axe", "stone_sickle"]:
+			_assert_true(bool(TechTree.can_tool_harvest_node(tool, plant_type).ok), "%s cuts %s" % [tool, plant_type])
+		for tool: String in ["hands", "stone_pickaxe", "bronze_pickaxe", "spear", "bronze_spear", "light_bow"]:
+			_assert_true(not bool(TechTree.can_tool_harvest_node(tool, plant_type).ok), "%s cannot cut %s" % [tool, plant_type])
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_sickle", "short_grass").ok), "Short grass is decorative")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_sickle", "wood").ok), "Stone Sickle cannot harvest trees")
+
 	# 2. Live World spawn (Solo Test Mode host), empty-handed start, tech sync, crafting UI, ground pickups, and bush resource nodes
 	var solo_err: int = NetworkManager.start_solo_test("TestBlue", GameConfig.TEAM_BLUE, {}, false)
 	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for survival regression")
@@ -845,9 +853,90 @@ func _test_survival_tools_and_pickups() -> void:
 		_assert_eq(String(oc_hit.get("resource", "")), "stone", "Converted outcrop harvests as stone")
 		_assert_true(int(oc_hit.get("amount", 0)) > 0, "Converted outcrop yields stone on pickaxe harvest")
 
+	if p1 != null:
+		await _test_fiber_harvest(world, p1)
 	world.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()
+
+
+func _test_fiber_harvest(world: World, player: Player) -> void:
+	var harvest_pos := Vector3(0.0, 120.0, 0.0)
+	var strike_origin := harvest_pos + Vector3(0.0, 0.5, 1.5)
+	player.global_position = strike_origin - Vector3(0.0, 1.5, 0.0)
+	player.inventory["wood"] = 2
+	player.inventory["stone"] = 2
+	player.equipment["weapon"] = ""
+	player.bag_items.assign(["stone_axe", "bronze_axe"])
+	player._recompute_derived_gear_from_state()
+	_assert_eq(int(player.inventory.get("plant_fiber", -1)), 0, "Plant Fiber starts at zero")
+
+	for plant_type: String in ["tall_grass", "reed"]:
+		var visual := MultiMesh.new()
+		visual.transform_format = MultiMesh.TRANSFORM_3D
+		visual.mesh = BoxMesh.new()
+		visual.instance_count = 1
+		var visible_transform := Transform3D(Basis.IDENTITY, harvest_pos)
+		visual.set_instance_transform(0, visible_transform)
+		var plant := ResourceNode.new()
+		plant.setup_multimesh_fiber("test_fiber_" + plant_type, plant_type, harvest_pos, 0.0, [[visual, 0, visible_transform]], 0.45, 1.0)
+		world.add_child(plant)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var fiber_before := int(player.inventory["plant_fiber"])
+		var rejected: Array[String] = ["hands", "bronze_pickaxe", "spear"]
+		if not player.sickle_owned:
+			rejected.append("stone_sickle")
+		for tool: String in rejected:
+			world.server_handle_melee(player, strike_origin, Vector3.FORWARD, tool)
+			_assert_eq(plant.hp, plant.max_hp, "%s leaves %s intact" % [tool, plant_type])
+			_assert_eq(int(player.inventory["plant_fiber"]), fiber_before, "%s gains no Fiber" % tool)
+
+		if not player.sickle_owned:
+			player.request_craft_item("stone_sickle")
+			_assert_true(player.sickle_owned, "Crafting Stone Sickle grants ownership")
+			_assert_eq(player.active_slot, Player.SICKLE_SLOT, "Crafted sickle selects hotbar slot 7")
+			_assert_true(player._vm_sickle.visible and player._vm_sickle.get_child_count() > 0, "Crafted sickle shows its first-person model")
+			_assert_eq(int(player.inventory["wood"]) + int(player.inventory["stone"]), 0, "Sickle recipe consumes two wood and two stone")
+
+		for tool: String in ["stone_axe", "bronze_axe", "stone_sickle"]:
+			var expected_yield: int = {"stone_axe": 1, "bronze_axe": 2, "stone_sickle": 3}[tool]
+			player.request_select_hotbar_weapon(tool)
+			fiber_before = int(player.inventory["plant_fiber"])
+			world.server_handle_melee(player, strike_origin, Vector3.FORWARD, tool)
+			_assert_eq(int(player.inventory["plant_fiber"]) - fiber_before, expected_yield, "%s cuts %s for %d Fiber" % [tool, plant_type, expected_yield])
+			_assert_true(plant.depleted and plant._collider.disabled and plant._mm_hidden, "Cut %s is depleted, hidden, and has no collider" % plant_type)
+			if DisplayServer.get_name() != "headless":
+				_assert_true(visual.get_instance_transform(0).origin.y < -900.0, "Cut %s hides its clump on the GPU" % plant_type)
+			_assert_eq(int(plant.apply_harvest(20).amount), 0, "Cut clump gives no repeat payout")
+			plant.respawn_node()
+			_assert_true(not plant.depleted and not plant._collider.disabled and not plant._mm_hidden, "Respawn restores %s" % plant_type)
+			if DisplayServer.get_name() != "headless":
+				_assert_true(visual.get_instance_transform(0).is_equal_approx(visible_transform), "Respawn restores %s GPU transform" % plant_type)
+			await get_tree().physics_frame
+		plant.queue_free()
+		await get_tree().process_frame
+
+	# Exercise real map instances and their registered sync IDs as well as isolated fixtures.
+	for kind: String in ["reed","tall_grass"]:
+		var target: ResourceNode
+		for node: ResourceNode in world.resource_nodes.values():
+			if node.resource_type == kind:
+				target = node
+				break
+		_assert_true(target != null, "World generated " + kind)
+		if target == null:
+			continue
+		var eye := target.global_position + Vector3.UP * 1.9
+		player.global_position = target.global_position + Vector3.RIGHT * 8.0
+		world.server_handle_melee(player, eye, Vector3.DOWN, "stone_sickle")
+		_assert_true(not target.depleted, "Reject remote strike on " + kind)
+		player.global_position = target.global_position
+		var before := int(player.inventory["plant_fiber"])
+		world.server_handle_melee(player, eye, Vector3.DOWN, "stone_sickle")
+		_assert_true(target.depleted and target._mm_hidden and int(player.inventory["plant_fiber"]) == before + 3, "Cut generated " + kind)
+		world.sync_resource_node(target.node_uid, false, target.max_hp)
+		_assert_true(not target.depleted and not target._mm_hidden, "Restore registered " + kind)
 
 
 func _test_wildlife_and_forest() -> void:
@@ -1211,7 +1300,9 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_inventory_panel()
 		await get_tree().process_frame
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
-		_assert_eq(world.hud._resource_row.get_child_count(), 9, "Resources pouch displays 9 icon tiles")
+		var resource_tiles: Array[Node] = world.hud._resource_grid.get_children()
+		_assert_eq(resource_tiles.size(), 10, "Resources pouch displays 10 icon tiles")
+		_assert_true(resource_tiles.any(func(tile: InventorySlot) -> bool: return tile.item_id == "plant_fiber"), "Resources pouch includes a Plant Fiber tile")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
@@ -1429,6 +1520,7 @@ func _test_glb_models() -> void:
 	var expected_models: Array[String] = [
 		"player_character.glb",
 		"fp_stone_axe.glb",
+		"fp_stone_sickle.glb",
 		"fp_stone_pickaxe.glb",
 		"fp_bronze_axe.glb",
 		"fp_bronze_pickaxe.glb",
@@ -2088,8 +2180,8 @@ func _test_world_territory_building_combat_scoring() -> void:
 		_assert_true(world.hud._score_red_lbl.text == "CRIMSON  12" and world.hud._score_blue_lbl.text == "COBALT  7", "HUD score labels climb cleanly without /cap suffix")
 		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
-		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
-		_assert_eq(world.hud._hud_res_counts.size(), 9, "Stylized HUD renders 9 iconized resource counters")
+		_assert_eq(world.hud._hotbar_slots.size(), 7, "Stylized HUD renders 7 visual icon hotbar slots")
+		_assert_eq(world.hud._hud_res_counts.size(), 10, "Stylized HUD renders 10 iconized resource counters")
 		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
 		if world.local_player != null:
 			world.local_player.active_slot = 4

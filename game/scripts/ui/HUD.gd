@@ -51,7 +51,7 @@ var _inv_preview_yaw: float = PI + 0.28
 var _inv_preview_dragging: bool = false
 var _inv_preview_time: float = 0.0
 var _equip_slots: Dictionary = {} # slot_name -> InventorySlot
-var _resource_row: HBoxContainer
+var _resource_grid: GridContainer
 var _bag_grid: GridContainer
 var _smelt_status_lbl: Label
 var _smelt_btn: Button
@@ -634,12 +634,12 @@ func _build_hud() -> void:
 	_style_text_outline(_prompt_lbl, 5, 2)
 	add_child(_prompt_lbl)
 
-	# Bottom-Center 6-Slot Visual Icon Hotbar (replaces debug text box)
+	# Bottom-center hotbar
 	var hotbar_row := HBoxContainer.new()
 	hotbar_row.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	hotbar_row.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	hotbar_row.offset_left = -206
-	hotbar_row.offset_right = 206
+	hotbar_row.offset_left = -241
+	hotbar_row.offset_right = 241
 	hotbar_row.offset_top = -76
 	hotbar_row.offset_bottom = -14
 	hotbar_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -648,7 +648,7 @@ func _build_hud() -> void:
 	add_child(hotbar_row)
 
 	_hotbar_slots.clear()
-	for si in range(6):
+	for si in range(Player.SICKLE_SLOT + 1):
 		var slot_p := PanelContainer.new()
 		slot_p.custom_minimum_size = Vector2(62, 62)
 		slot_p.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -940,9 +940,11 @@ func _build_hud() -> void:
 	res_hdr.add_theme_font_size_override("font_size", 14)
 	bag_panel.add_child(res_hdr)
 
-	_resource_row = HBoxContainer.new()
-	_resource_row.add_theme_constant_override("separation", 6)
-	bag_panel.add_child(_resource_row)
+	_resource_grid = GridContainer.new()
+	_resource_grid.columns = 5
+	_resource_grid.add_theme_constant_override("h_separation", 6)
+	_resource_grid.add_theme_constant_override("v_separation", 6)
+	bag_panel.add_child(_resource_grid)
 
 	var bag_sep := HSeparator.new()
 	bag_panel.add_child(bag_sep)
@@ -1362,20 +1364,37 @@ func _update_context_prompt(p: Player) -> void:
 		var space := _world.get_world_3d().direct_space_state
 		var origin: Vector3 = p._camera.global_position
 		var aim_dir: Vector3 = -p._camera.global_transform.basis.z
-		var rq := PhysicsRayQueryParameters3D.create(origin, origin + aim_dir * 4.5, 4)
+		var rq := PhysicsRayQueryParameters3D.create(origin, origin + aim_dir * 4.5, 31 | ResourceNode.FIBER_COLLISION_LAYER)
+		rq.exclude = [p.get_rid()]
 		var r_hit := space.intersect_ray(rq)
 		if not r_hit.is_empty():
 			var hit_col: Object = r_hit["collider"]
-			if hit_col is ResourceNode and not hit_col.depleted and hit_col.resource_type == "wood":
-				var t_name: String = str(ResourceNode.TREE_LABELS.get(hit_col.tree_variant, "Tree (Wood)"))
-				_prompt_lbl.text = "[LMB with Axe] Chop %s" % t_name
-				return
+			if hit_col is ResourceNode and not hit_col.depleted:
+				if hit_col.resource_type == "wood":
+					var t_name: String = str(ResourceNode.TREE_LABELS.get(hit_col.tree_variant, "Tree (Wood)"))
+					_prompt_lbl.text = "[LMB with Axe] Chop %s" % t_name
+					return
+				if hit_col.resource_type in ResourceNode.FIBER_TYPES:
+					var plant_name := "Tall Grass" if hit_col.resource_type == "tall_grass" else "Reeds"
+					var cutter := ""
+					if p.active_slot == 0:
+						cutter = p.axe_tier_id
+					elif p.active_slot == Player.SICKLE_SLOT and p.sickle_owned:
+						cutter = "stone_sickle"
+					var hit_position: Vector3 = r_hit["position"]
+					if cutter.is_empty():
+						_prompt_lbl.text = "Select an axe or sickle to cut %s for Plant Fiber" % plant_name
+					elif origin.distance_to(hit_position) > float(TechTree.get_weapon_stats(cutter)["range"]):
+						_prompt_lbl.text = "Move closer to cut %s" % plant_name
+					else:
+						_prompt_lbl.text = "[LMB] Cut %s for Plant Fiber" % plant_name
+					return
 
 	if p.axe_tier_id == "" and p.pick_tier_id == "":
 		_prompt_lbl.text = "Gather Sticks & Stones [E], then craft Stone Axe & Pickaxe [C]!"
 		return
 
-	_prompt_lbl.text = "[M] Map  |  [Tab] Inventory  |  [T] Tech Tree  |  [C] Craft & Smelt  |  [1-6] Hotbar"
+	_prompt_lbl.text = "[M] Map  |  [Tab] Inventory  |  [T] Tech Tree  |  [C] Craft & Smelt  |  [1-7] Hotbar"
 
 
 func _refresh_map_panel() -> void:
@@ -1458,7 +1477,7 @@ func refresh_player(p: Player) -> void:
 	for rk: String in _hud_res_counts:
 		var lbl: Label = _hud_res_counts[rk]
 		lbl.text = str(int(inv.get(rk, 0)))
-	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Iron:%d  Bronze:%d  Arrows:%d  Yarrow:%d" % [
+	_inv_lbl.text = "Wood:%d  Stone:%d  Hide:%d  Copper:%d  Tin:%d  Iron:%d  Bronze:%d  Arrows:%d  Yarrow:%d  Fiber:%d" % [
 		int(inv.get("wood", 0)),
 		int(inv.get("stone", 0)),
 		int(inv.get("hide", 0)),
@@ -1468,6 +1487,7 @@ func refresh_player(p: Player) -> void:
 		int(inv.get("bronze", 0)),
 		int(inv.get("arrows", 0)),
 		int(inv.get("yarrow", 0)),
+		int(inv.get("plant_fiber", 0)),
 	]
 	refresh_hotbar(p)
 	if _tech_panel.visible:
@@ -1491,6 +1511,7 @@ func refresh_hotbar(p: Player) -> void:
 		{"icon": "light_bow", "avail": p.has_bow, "tag": ("Bow" if p.has_bow else "Lock"), "badge": ("x%d" % arrows_n if p.has_bow else "")},
 		{"icon": wall_id, "avail": true, "tag": ("B.Wall" if wall_id == "reinforced_wall" else "Wall"), "badge": ""},
 		{"icon": "smelter", "avail": p.unlocked_techs.has("bronze_smelter"), "tag": ("Smelt" if p.unlocked_techs.has("bronze_smelter") else "Lock"), "badge": ""},
+		{"icon": "stone_sickle", "avail": p.sickle_owned, "tag": ("Sickle" if p.sickle_owned else "Empty"), "badge": ""},
 	]
 	var labels: Array[String] = []
 	for i in range(slot_defs.size()):
@@ -1666,7 +1687,7 @@ func _create_equip_slot_widget(slot_name: String) -> InventorySlot:
 
 
 func _rebuild_inventory_panel() -> void:
-	if not _world or not _world.local_player or not _resource_row or not _bag_grid:
+	if not _world or not _world.local_player or not _resource_grid or not _bag_grid:
 		return
 	var p: Player = _world.local_player
 
@@ -1698,14 +1719,14 @@ func _rebuild_inventory_panel() -> void:
 	var off_name: String = str(TechTree.get_item_data(off_id).get("name", "None")) if off_id != "" else "None"
 	_inv_stats_lbl.text = "HP: %d/%d   |   Armor DR: %d%%\nWeapon: %s (%d DMG)   |   Off-Hand: %s" % [p.hp, p.max_hp, dr_pct, w_name, w_dmg, off_name]
 
-	# 2. Refresh 7 Resources Pouch icon tiles
-	for c in _resource_row.get_children():
-		_resource_row.remove_child(c)
+	# 2. Refresh resource pouch icon tiles
+	for c in _resource_grid.get_children():
+		_resource_grid.remove_child(c)
 		c.queue_free()
 	for r_id: String in GameConfig.RESOURCE_LABELS:
 		var r_slot := InventorySlot.new()
 		r_slot.setup_slot("resource", "", -1, r_id, int(p.inventory.get(r_id, 0)), "", str(GameConfig.RESOURCE_LABELS.get(r_id, r_id)))
-		_resource_row.add_child(r_slot)
+		_resource_grid.add_child(r_slot)
 
 	# 3. Refresh 24-slot Gear Bag grid
 	for c in _bag_grid.get_children():

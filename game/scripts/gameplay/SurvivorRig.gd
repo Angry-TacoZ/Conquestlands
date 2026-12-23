@@ -2,6 +2,7 @@ extends Node3D
 class_name SurvivorRig
 
 const WEAPON_MODELS := {
+	"stone_sickle": "res://assets/models/fp_stone_sickle.glb",
 	"stone_axe": "res://assets/models/fp_stone_axe.glb",
 	"bronze_axe": "res://assets/models/fp_bronze_axe.glb",
 	"stone_pickaxe": "res://assets/models/fp_stone_pickaxe.glb",

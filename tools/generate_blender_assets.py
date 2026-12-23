@@ -1,9 +1,10 @@
-"""Generate all 27 Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
+"""Generate Conquestlands 3D assets in Blender 5.2.3 LTS with PBR normal maps.
 
-Pass -- --wildlife-only to rebuild only the deer and rabbit GLBs and wildlife.blend.
+Pass -- --wildlife-only to rebuild the deer and rabbit GLBs and wildlife.blend,
+or -- --sickle-only to rebuild the Stone Sickle GLB.
 
 Outputs:
-- game/assets/models/*.glb (27 glTF Binary files)
+- game/assets/models/*.glb (glTF Binary files)
 - art/blender/conquestlands_assets.blend
 - art/blender/previews/player_and_tools_closeup.png
 - art/blender/previews/animals_and_trees_closeup.png
@@ -513,6 +514,40 @@ def build_fp_stone_axe(mats: dict) -> bpy.types.Object:
     # Beveled chipped-flint wedge axe head pointing +Y
     parts.append(create_mesh_part("blade", bm_axe_wedge(0.165, 0.098, 0.038, 0.004), mats["stone"], (0.0, 0.055, 0.43)))
     return join_parts(parts, "fp_stone_axe")
+
+
+def build_fp_stone_sickle(mats: dict) -> bpy.types.Object:
+    blade = bmesh.new()
+    previous = None
+    for step in range(10):
+        t = step / 9
+        angle = math.pi - t * 2.82
+        outer_radius = 0.145 - 0.008 * t
+        inner_radius = outer_radius - 0.060 * (1.0 - t) ** 0.7 - 0.004
+        cy, cz = math.cos(angle), math.sin(angle)
+        thickness = 0.012 * (1.0 - 0.88 * t)
+        section = [
+            blade.verts.new((-thickness, 0.145 + outer_radius * cy, 0.35 + outer_radius * cz)),
+            blade.verts.new((thickness, 0.145 + outer_radius * cy, 0.35 + outer_radius * cz)),
+            blade.verts.new((0.0, 0.145 + inner_radius * cy, 0.35 + inner_radius * cz)),
+        ]
+        if previous is None:
+            blade.faces.new(section)
+        else:
+            for i in range(3):
+                j = (i + 1) % 3
+                blade.faces.new((previous[i], previous[j], section[j], section[i]))
+        previous = section
+    blade.faces.new(previous)
+    bmesh.ops.recalc_face_normals(blade, faces=list(blade.faces))
+
+    parts = [
+        create_mesh_part("sickle_handle", bm_cylinder(0.021, 0.018, 0.36, 10, 0.0), mats["sickle_wood"], (0.0, 0.0, 0.17)),
+        create_mesh_part("sickle_grip", bm_cylinder(0.023, 0.021, 0.13, 10, 0.0), mats["sickle_lash"], (0.0, 0.0, 0.07)),
+        create_mesh_part("sickle_lash", bm_cylinder(0.028, 0.028, 0.05, 10, 0.0), mats["sickle_lash"], (0.0, 0.008, 0.335)),
+        create_mesh_part("flint_hook", blade, mats["sickle_flint"], (0.0, 0.0, 0.0)),
+    ]
+    return join_parts(parts, "fp_stone_sickle")
 
 
 def build_fp_bronze_axe(mats: dict) -> bpy.types.Object:
@@ -1076,6 +1111,7 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
     focus_names = [
         "player_character",
         "fp_stone_axe",
+        "fp_stone_sickle",
         "fp_bronze_axe",
         "fp_stone_pickaxe",
         "fp_bronze_pickaxe",
@@ -1094,6 +1130,7 @@ def render_closeup_player_and_tools(objs_by_name: dict[str, bpy.types.Object]) -
     objs_by_name["player_character"].rotation_euler = (0.0, 0.0, math.pi + 0.35)
     objs_by_name["fp_stone_axe"].location = (-1.35, 0.0, 0.60)
     objs_by_name["fp_stone_axe"].rotation_euler = (0.0, 0.0, -1.25)
+    objs_by_name["fp_stone_sickle"].location = (-0.85, -0.95, 0.55)
     objs_by_name["fp_bronze_axe"].location = (-0.75, 0.0, 0.60)
     objs_by_name["fp_bronze_axe"].rotation_euler = (0.0, 0.0, -1.25)
     objs_by_name["fp_stone_pickaxe"].location = (-0.15, 0.0, 0.60)
@@ -1195,6 +1232,7 @@ def build_showcase(objs_by_name: dict[str, bpy.types.Object]) -> None:
     positions = {
         "player_character": (-14.5, -4.5, 0.0),
         "fp_stone_axe": (-12.5, -4.5, 0.6),
+        "fp_stone_sickle": (-11.65, -4.5, 0.6),
         "fp_bronze_axe": (-10.8, -4.5, 0.6),
         "fp_stone_pickaxe": (-9.1, -4.5, 0.6),
         "fp_bronze_pickaxe": (-7.4, -4.5, 0.6),
@@ -1279,9 +1317,19 @@ def main() -> None:
         "ember": make_textured_material("MatEmber", None, (1.0, 0.42, 0.08, 1.0), roughness=0.5, emission_color=(1.0, 0.38, 0.06, 1.0), emission_strength=4.0),
     }
 
+    mats.update({
+        "sickle_wood": make_textured_material("SickleAsh", None, (0.30, 0.15, 0.059, 1.0), roughness=0.85),
+        "sickle_lash": make_textured_material("SickleRawhide", None, (0.14, 0.067, 0.030, 1.0), roughness=0.91),
+        "sickle_flint": make_textured_material("SickleFlint", None, (0.20, 0.22, 0.25, 1.0), roughness=0.65),
+    })
+    if "--sickle-only" in sys.argv:
+        export_glb(build_fp_stone_sickle(mats), "fp_stone_sickle.glb")
+        return
+
     builders = [
         ("player_character.glb", lambda: build_player_character(mats)),
         ("fp_stone_axe.glb", lambda: build_fp_stone_axe(mats)),
+        ("fp_stone_sickle.glb", lambda: build_fp_stone_sickle(mats)),
         ("fp_bronze_axe.glb", lambda: build_fp_bronze_axe(mats)),
         ("fp_stone_pickaxe.glb", lambda: build_fp_stone_pickaxe(mats)),
         ("fp_bronze_pickaxe.glb", lambda: build_fp_bronze_pickaxe(mats)),

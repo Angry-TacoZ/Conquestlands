@@ -29,7 +29,7 @@ const TECHS: Dictionary = {
 		"prereqs": [],
 		"starter": true,
 		"implemented": true,
-		"desc": "Starter blueprint unlocking Stone Axe and Stone Pickaxe.",
+		"desc": "Starter blueprint unlocking Stone Axe, Stone Pickaxe, and Stone Sickle.",
 	},
 	"wood_palisade": {
 		"id": "wood_palisade",
@@ -400,12 +400,14 @@ const ITEM_DATA: Dictionary = {
 	"tin": {"id": "tin", "name": "Tin Ore", "short": "Tin", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/tin.png", "desc": "Smelt 2 Copper + 1 Tin into 2 Bronze Ingots."},
 	"iron": {"id": "iron", "name": "Iron Ore", "short": "Iron", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/iron.png", "desc": "Requires a Bronze Pickaxe to mine Iron. Reserved for future ironworking."},
 	"bronze": {"id": "bronze", "name": "Bronze Ingot", "short": "Bronze", "kind": "resource", "slot": "", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze.png", "desc": "Smelted Age 2 alloy for weapons, armor, and masonry."},
+	"plant_fiber": {"id": "plant_fiber", "name": "Plant Fiber", "short": "Fiber", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/plant_fiber.png", "desc": "Cut from tall grass and reeds with an axe or sickle."},
 	"arrows": {"id": "arrows", "name": "Arrows", "short": "Arrows", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/arrows.png", "desc": "Ammunition for the Light Bow."},
 	"yarrow": {"id": "yarrow", "name": "Yarrow", "short": "Yarrow", "kind": "resource", "slot": "", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/yarrow.png", "desc": "Gathered flowering herb. Reserved for a future healing poultice at an alchemy bench."},
 
 	# Tools & Weapons (7)
-	"stone_axe": {"id": "stone_axe", "name": "Stone Axe", "short": "S.Axe", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_axe.png", "desc": "Harvests Trees & Bushes. 16 DMG."},
-	"bronze_axe": {"id": "bronze_axe", "name": "Bronze Axe", "short": "B.Axe", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_axe.png", "desc": "2x Tree & Bush yield. 22 DMG."},
+	"stone_sickle": {"id": "stone_sickle", "name": "Stone Sickle", "short": "Sickle", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_sickle.png", "desc": "Yields 3 Plant Fiber per cut from tall grass and reeds. 12 DMG."},
+	"stone_axe": {"id": "stone_axe", "name": "Stone Axe", "short": "S.Axe", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_axe.png", "desc": "Harvests trees, bushes, tall grass, and reeds. 16 DMG."},
+	"bronze_axe": {"id": "bronze_axe", "name": "Bronze Axe", "short": "B.Axe", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_axe.png", "desc": "Improved wood and Plant Fiber yield. 22 DMG."},
 	"stone_pickaxe": {"id": "stone_pickaxe", "name": "Stone Pickaxe", "short": "S.Pick", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/stone_pickaxe.png", "desc": "Mines Stone, Copper & Tin. 15 DMG."},
 	"bronze_pickaxe": {"id": "bronze_pickaxe", "name": "Bronze Pickaxe", "short": "B.Pick", "kind": "gear", "slot": "weapon", "tier": 2, "armor_pct": 0.0, "icon": "res://assets/icons/bronze_pickaxe.png", "desc": "2x Stone & Ore (incl. iron) yield, +1 per hit. 22 DMG."},
 	"spear": {"id": "spear", "name": "Stone Spear", "short": "Spear", "kind": "gear", "slot": "weapon", "tier": 1, "armor_pct": 0.0, "icon": "res://assets/icons/spear.png", "desc": "Long-reach melee spear. 28 DMG."},
@@ -445,7 +447,7 @@ const RECIPES: Dictionary = {
 		"tech": "stone_tools",
 		"category": "tool",
 		"cost": {"wood": 2, "stone": 2},
-		"desc": "Weapon slot / Hotbar 1 (harvests Trees & Bushes only).",
+		"desc": "Hotbar 1. Chops trees and bushes, cuts tall grass and reeds.",
 	},
 	"stone_pickaxe": {
 		"id": "stone_pickaxe",
@@ -454,6 +456,14 @@ const RECIPES: Dictionary = {
 		"category": "tool",
 		"cost": {"wood": 2, "stone": 2},
 		"desc": "Weapon slot / Hotbar 2 (mines Stone & Ore only).",
+	},
+	"stone_sickle": {
+		"id": "stone_sickle",
+		"name": "Stone Sickle",
+		"tech": "stone_tools",
+		"category": "tool",
+		"cost": {"wood": 2, "stone": 2},
+		"desc": "Hotbar 7. Yields 3 Plant Fiber per cut from tall grass and reeds.",
 	},
 	"spear": {
 		"id": "spear",
@@ -582,6 +592,7 @@ const ARMOR_REDUCTION: Dictionary = {
 
 const WEAPON_STATS: Dictionary = {
 	"hands": {"damage": 8, "harvest_mult": 1, "range": 2.8, "cooldown": 0.45, "structure_mult": 0.3},
+	"stone_sickle": {"damage": 12, "harvest_mult": 1, "range": 3.0, "cooldown": 0.40, "structure_mult": 0.3},
 	"stone_axe": {"damage": 16, "harvest_mult": 1, "range": 3.0, "cooldown": 0.45, "structure_mult": 0.8},
 	"bronze_axe": {"damage": 22, "harvest_mult": 2, "range": 3.1, "cooldown": 0.40, "structure_mult": 1.1},
 	"stone_pickaxe": {"damage": 15, "harvest_mult": 1, "range": 3.0, "cooldown": 0.48, "structure_mult": 0.7},
@@ -675,7 +686,17 @@ static func get_weapon_stats(weapon_id: String) -> Dictionary:
 	return WEAPON_STATS.get(weapon_id, WEAPON_STATS["hands"])
 
 
+static func is_fiber_blade(tool_id: String) -> bool:
+	return tool_id in ["stone_axe", "bronze_axe", "stone_sickle"]
+
+
 static func can_tool_harvest_node(tool_id: String, node_type: String) -> Dictionary:
+	if node_type in GameConfig.FIBER_PLANTS:
+		if is_fiber_blade(tool_id):
+			return {"ok": true, "reason": ""}
+		return {"ok": false, "reason": "Use an axe or sickle to cut tall grass and reeds."}
+	if node_type == "short_grass":
+		return {"ok": false, "reason": "Short grass cannot be harvested."}
 	var is_axe := tool_id in ["stone_axe", "bronze_axe"]
 	var is_pick := tool_id in ["stone_pickaxe", "bronze_pickaxe"]
 	if node_type in ["wood", "bush"]:
@@ -692,7 +713,7 @@ static func can_tool_harvest_node(tool_id: String, node_type: String) -> Diction
 		if is_pick:
 			return {"ok": true, "reason": ""}
 		if is_axe:
-			return {"ok": false, "reason": "Axe only works on trees & bushes — use a Pickaxe on stone and ore!"}
+			return {"ok": false, "reason": "Use a Pickaxe on stone and ore!"}
 		return {"ok": false, "reason": "Craft a Stone Pickaxe [C] to mine stone and ore!"}
 	return {"ok": true, "reason": ""}
 

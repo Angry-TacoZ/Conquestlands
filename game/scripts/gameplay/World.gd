@@ -45,6 +45,9 @@ var _grass_mesh: Mesh = null
 var _fern_mesh: Mesh = null
 var _flower_mesh: Mesh = null
 var _pebble_mesh: Mesh = null
+var _fiber_materials := {}
+var _bridge_footprints: Array[Vector4] = []
+var _bridge_clearances: Array[float] = []
 var _grass_mat: ShaderMaterial = null
 var _fern_mat: ShaderMaterial = null
 var _pebble_mat: StandardMaterial3D = null
@@ -168,6 +171,11 @@ func _ready() -> void:
 	if not is_inside_tree():
 		return
 	_spawn_ground_clutter()
+	_fiber_materials = {
+		"reed": _make_wind_material(Color(0.12,0.19,0.035), Color(0.66,0.66,0.22), 1.45, 0.12, 1.1, true),
+		"tall_grass": _make_wind_material(Color(0.08,0.16,0.025), Color(0.58,0.63,0.17), 0.8, 0.12, 1.1, true),
+	}
+	preload("res://scripts/gameplay/FiberPatches.gd").populate(self, _resources_root, _fiber_materials)
 	await _chunk_yield()
 	if not is_inside_tree():
 		return
@@ -701,6 +709,8 @@ func _update_underwater_fog() -> void:
 
 
 func _build_bridge_between(bridge_name: String, p_start: Vector2, p_end: Vector2, width: float = 5.4) -> void:
+	_bridge_footprints.append(Vector4(p_start.x, p_start.y, p_end.x, p_end.y))
+	_bridge_clearances.append(width * 0.5 + 1.0)
 	var bridge_root := StaticBody3D.new()
 	bridge_root.name = bridge_name
 	bridge_root.collision_layer = 1
@@ -843,6 +853,15 @@ func _find_mesh_recursive(node: Node) -> Mesh:
 	return null
 
 
+func _near_bridge(point: Vector2) -> bool:
+	for i in _bridge_footprints.size():
+		var b := _bridge_footprints[i]
+		var closest := Geometry2D.get_closest_point_to_segment(point, Vector2(b.x,b.y), Vector2(b.z,b.w))
+		if point.distance_to(closest) < _bridge_clearances[i]:
+			return true
+	return false
+
+
 func _is_clutter_excluded(pos: Vector3, allow_on_path: bool, known_h: float = -1000000000.0) -> bool:
 	if absf(pos.x) > TERRAIN_VISUAL_HALF_EXTENT or absf(pos.z) > TERRAIN_VISUAL_HALF_EXTENT:
 		return true
@@ -865,7 +884,7 @@ func _is_clutter_excluded(pos: Vector3, allow_on_path: bool, known_h: float = -1
 		if Vector2(pos.x - np.x, pos.z - np.z).length() < 4.5:
 			return true
 	# Exclude dirt trails for grass/ferns/flowers
-	if not allow_on_path and TerrainMath.get_trail_distance(pos.x, pos.z) < 4.5:
+	if not allow_on_path and (TerrainMath.get_trail_distance(pos.x, pos.z) < 4.5 or _near_bridge(Vector2(pos.x,pos.z))):
 		return true
 	return false
 
@@ -917,7 +936,7 @@ func _apply_per_surface_wind(mesh: Mesh, height_m: float, strength: float, speed
 
 func _spawn_ground_clutter() -> void:
 	# Dynamic camera-centered 9x9 streaming pool (active radius scales 5x5 / 7x7 / 9x9 by Ground Clutter setting)
-	_grass_mesh = _extract_first_mesh("res://assets/models/clutter_grass_tuft.glb")
+	_grass_mesh = _build_grass_tuft_mesh(false)
 	_fern_mesh = _extract_first_mesh("res://assets/models/clutter_fern.glb")
 	_pebble_mesh = _extract_first_mesh("res://assets/models/clutter_pebbles.glb")
 	_flower_mats.clear()
@@ -941,9 +960,9 @@ func _spawn_ground_clutter() -> void:
 				_tree_leaf_mats.append(lm)
 
 	_grass_mat = _make_wind_material(
-		Color(0.07, 0.19, 0.05),
-		Color(0.25, 0.43, 0.12),
-		0.50,
+		Color(0.15, 0.25, 0.07),
+		Color(0.36, 0.48, 0.17),
+		0.33,
 		0.22,
 		1.25,
 		true,
@@ -1052,36 +1071,53 @@ func _spawn_ground_clutter() -> void:
 	_build_horizon_grass_layer()
 
 
-func _build_far_grass_mesh() -> ArrayMesh:
+func _build_grass_tuft_mesh(far: bool) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_w: float = 0.275 # 0.55m wide
-	var tip_w: float = 0.11 # softly tapered top
-	var h: float = 0.48
-	for ang_deg: float in [0.0, 60.0, 120.0]:
-		var ang: float = deg_to_rad(ang_deg)
-		var dir := Vector3(cos(ang), 0.0, sin(ang))
-		var bl: Vector3 = -dir * half_w
-		var br: Vector3 = dir * half_w
-		var tl: Vector3 = -dir * tip_w + Vector3(0.0, h, 0.0)
-		var tr: Vector3 = dir * tip_w + Vector3(0.0, h, 0.0)
-		# Triangle 1
-		st.set_uv(Vector2(0.0, 1.0))
-		st.add_vertex(bl)
-		st.set_uv(Vector2(1.0, 1.0))
-		st.add_vertex(br)
-		st.set_uv(Vector2(1.0, 0.0))
-		st.add_vertex(tr)
-		# Triangle 2
-		st.set_uv(Vector2(0.0, 1.0))
-		st.add_vertex(bl)
-		st.set_uv(Vector2(1.0, 0.0))
-		st.add_vertex(tr)
-		st.set_uv(Vector2(0.0, 0.0))
-		st.add_vertex(tl)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	var blade_count: int = 6 if far else 16
+	var blade_uvs := [
+		Vector2(0.0, 1.0), Vector2(1.0, 1.0),
+		Vector2(0.0, 0.44), Vector2(1.0, 0.44), Vector2(0.5, 0.0),
+	]
+	var blade_indices := [0, 1, 4] if far else [0, 1, 3, 0, 3, 2, 2, 3, 4]
+	for i in range(blade_count):
+		var angle: float = TAU * float(i) / float(blade_count) + rng.randf_range(-0.38, 0.38)
+		var outward := Vector3(cos(angle), 0.0, sin(angle))
+		var side := Vector3(-outward.z, 0.0, outward.x)
+		var root: Vector3 = outward * rng.randf_range(0.06, 0.34) + side * rng.randf_range(-0.08, 0.08)
+		var height: float = rng.randf_range(0.16, 0.34)
+		var width: float = rng.randf_range(0.014, 0.030) * (2.6 if far else 1.0)
+		var lean: float = rng.randf_range(0.07, 0.18)
+		var middle: Vector3 = root + Vector3.UP * height * 0.56 + outward * lean * 0.25
+		var tip: Vector3 = root + Vector3.UP * height + outward * lean + side * width * 0.40
+		var blade := [root - side * width, root + side * width, middle - side * width * 0.58, middle + side * width * 0.58, tip]
+		for index: int in blade_indices:
+			st.set_uv(blade_uvs[index])
+			st.add_vertex(blade[index])
 	st.generate_normals()
 	st.generate_tangents()
+	st.index()
 	return st.commit()
+
+
+func _grass_pickup_positions(min_x: float, min_z: float, size: float) -> PackedVector2Array:
+	var bounds := Rect2(min_x, min_z, size, size).grow(1.2)
+	var positions := PackedVector2Array()
+	for pickup: GroundPickup in ground_pickups.values():
+		var pos := Vector2(pickup.global_position.x, pickup.global_position.z)
+		if bounds.has_point(pos):
+			positions.append(pos)
+	return positions
+
+
+func _grass_obscures_pickup(point: Vector2, pickups: PackedVector2Array) -> bool:
+	for pos: Vector2 in pickups:
+		# Reserve clearance through the full harvest / respawn cycle.
+		if point.distance_squared_to(pos) < 1.2 * 1.2:
+			return true
+	return false
 
 
 func _build_horizon_grass_layer() -> void:
@@ -1092,7 +1128,7 @@ func _build_horizon_grass_layer() -> void:
 	_horizon_grass_root.name = "HorizonGrassClutter"
 	add_child(_horizon_grass_root)
 
-	var far_mesh := _build_far_grass_mesh()
+	var far_mesh := _build_grass_tuft_mesh(true)
 	var grid_n: int = 20
 	var world_min: float = -TERRAIN_VISUAL_HALF_EXTENT
 	var world_span: float = TERRAIN_VISUAL_HALF_EXTENT * 2.0
@@ -1119,21 +1155,24 @@ func _build_horizon_grass_layer() -> void:
 			rng.seed = int(gx * 92837111) ^ int(gz * 689287499) ^ 420193
 			var xf_list: Array[Transform3D] = []
 			var col_list: Array[Color] = []
-			var attempts: int = 0
-			while xf_list.size() < 360 and attempts < 480:
-				attempts += 1
-				var px: float = min_x + rng.randf() * cell_sz
-				var pz: float = min_z + rng.randf() * cell_sz
+			var pickups := _grass_pickup_positions(min_x, min_z, cell_sz)
+			var sample_side: int = 43
+			var step: float = cell_sz / float(sample_side)
+			for sample_index in range(sample_side * sample_side):
+				@warning_ignore("integer_division")
+				var row: int = sample_index / sample_side
+				var px: float = min_x + (float(sample_index % sample_side) + rng.randf()) * step
+				var pz: float = min_z + (float(row) + rng.randf()) * step
+				var can_v: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
+				if can_v >= 0.55 or _grass_obscures_pickup(Vector2(px, pz), pickups):
+					continue
 				var py: float = get_terrain_height(px, pz)
 				var pos := Vector3(px, py - 0.05, pz)
 				if _is_clutter_excluded(pos, false, py):
 					continue
-				var can_v: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
-				if can_v >= 0.55:
-					continue
-				var sc: float = rng.randf_range(0.88, 1.42)
+				var sc: float = rng.randf_range(0.74, 1.24)
 				var yaw: float = rng.randf_range(0.0, TAU)
-				var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc * 1.9, sc * 1.05, sc * 1.9))
+				var basis := Basis(Vector3.UP, yaw).scaled(Vector3(sc * 1.50, sc * 0.95, sc * 1.50))
 				xf_list.append(Transform3D(basis, pos))
 				var shade_g: float = lerpf(1.0, 0.36, smoothstep(0.25, 0.90, can_v))
 				var tone: float = rng.randf_range(0.86, 1.12) * shade_g
@@ -1156,7 +1195,7 @@ func _build_horizon_grass_layer() -> void:
 			mmi.material_override = _grass_mat
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.extra_cull_margin = 3.0
-			mmi.visibility_range_begin = 105.0
+			mmi.visibility_range_begin = 90.0
 			mmi.visibility_range_begin_margin = 18.0
 			mmi.visibility_range_end = 780.0
 			mmi.visibility_range_end_margin = 45.0
@@ -1232,34 +1271,37 @@ func _populate_clutter_slot(slot: int, cx: int, cz: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(cx * 73856093) ^ int(cz * 19349663) ^ 20261217
 
-	# 1. Canopy-driven grass tufts (lush meadow grass in open sunlit areas, sparse dark shade sedge under closed canopy)
+	# 1. Jittered meadow coverage with fewer, shorter plants under closed canopy.
 	if slot < _grass_chunks.size():
+		var grass_rng := RandomNumberGenerator.new()
+		grass_rng.seed = rng.seed ^ 409927
 		var g_transforms: Array[Transform3D] = []
 		var g_tints: Array[Color] = []
-		var g_target: int = 1150
-		var g_attempts: int = 0
-		var g_max_attempts: int = 2400
-		while g_transforms.size() < g_target and g_attempts < g_max_attempts:
-			g_attempts += 1
-			var px: float = min_x + rng.randf() * CLUTTER_CHUNK_SIZE
-			var pz: float = min_z + rng.randf() * CLUTTER_CHUNK_SIZE
+		var pickups := _grass_pickup_positions(min_x, min_z, CLUTTER_CHUNK_SIZE)
+		var sample_side: int = 47
+		var step: float = CLUTTER_CHUNK_SIZE / float(sample_side)
+		for sample_index in range(sample_side * sample_side):
+			@warning_ignore("integer_division")
+			var row: int = sample_index / sample_side
+			var px: float = min_x + (float(sample_index % sample_side) + grass_rng.randf()) * step
+			var pz: float = min_z + (float(row) + grass_rng.randf()) * step
+			var can_g: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
+			var meadow_p: float = pow(clampf(1.0 - can_g, 0.0, 1.0), 1.35)
+			var grass_p: float = maxf(meadow_p, 0.17 * smoothstep(0.25, 0.70, can_g))
+			if grass_rng.randf() > grass_p or _grass_obscures_pickup(Vector2(px, pz), pickups):
+				continue
 			var py: float = get_terrain_height(px, pz)
 			var pos := Vector3(px, py - 0.04, pz)
 			if _is_clutter_excluded(pos, false, py):
 				continue
-			var can_g: float = forest_ecosystem.sample_canopy(px, pz) if forest_ecosystem != null else 0.0
-			var w_g: Dictionary = forest_ecosystem.get_ground_cover_weights(px, pz) if forest_ecosystem != null else {"meadow_grass": 1.0, "shade_grass": 0.0}
-			var grass_p: float = maxf(float(w_g["meadow_grass"]), float(w_g["shade_grass"]) * 0.85)
-			if rng.randf() > grass_p:
-				continue
-			var sc: float = rng.randf_range(0.82, 1.38) * (1.0 if can_g < 0.45 else 0.72)
-			var yaw: float = rng.randf_range(0.0, TAU)
-			var scale_vec := Vector3(sc * 1.44, sc * 0.90, sc * 1.44)
+			var sc: float = grass_rng.randf_range(0.76, 1.28) * lerpf(1.0, 0.74, can_g)
+			var yaw: float = grass_rng.randf_range(0.0, TAU)
+			var scale_vec := Vector3(sc * 1.18, sc, sc * 1.18)
 			var basis := Basis(Vector3.UP, yaw).scaled(scale_vec)
 			g_transforms.append(Transform3D(basis, pos))
 			var shade_g: float = lerpf(1.0, 0.36, smoothstep(0.25, 0.90, can_g))
-			var tone: float = rng.randf_range(0.86, 1.12) * shade_g
-			var warm: float = rng.randf_range(-0.04, 0.06) * shade_g
+			var tone: float = grass_rng.randf_range(0.86, 1.12) * shade_g
+			var warm: float = grass_rng.randf_range(-0.04, 0.06) * shade_g
 			g_tints.append(Color(clampf(tone + warm, 0.22, 1.18), clampf(tone + 0.02 * shade_g, 0.26, 1.18), clampf(tone - warm * 0.5, 0.20, 1.12)))
 		var g_mm: MultiMesh = _grass_chunks[slot].multimesh
 		g_mm.instance_count = g_transforms.size()
@@ -1983,7 +2025,7 @@ func apply_graphics_settings() -> void:
 	var peb_end: float = 85.0
 	var fol_q: int = 2
 	var hg_vis: bool = true
-	var hg_begin: float = 105.0
+	var hg_begin: float = 90.0
 	var hg_end: float = 780.0
 	match cl_q:
 		GraphicsManager.QUALITY_LOW:
@@ -2002,7 +2044,7 @@ func apply_graphics_settings() -> void:
 			peb_end = 46.0
 			fol_q = 1
 			hg_vis = true
-			hg_begin = 82.0
+			hg_begin = 70.0
 			hg_end = 280.0
 		_:
 			_clutter_active_radius = 4 # 9x9 = 81 chunks
@@ -2059,6 +2101,10 @@ func apply_graphics_settings() -> void:
 			fl_wind = 0.12
 			fl_flut = 0.018
 			tree_wind = 0.04
+	for mat: ShaderMaterial in _fiber_materials.values():
+		mat.set_shader_parameter("wind_strength", g_wind * 0.6)
+		mat.set_shader_parameter("flutter_strength", g_flut)
+		mat.set_shader_parameter("quality_level", fol_q)
 	if _grass_mat != null:
 		_grass_mat.set_shader_parameter("wind_strength", g_wind)
 		_grass_mat.set_shader_parameter("flutter_strength", g_flut)
@@ -2604,7 +2650,14 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 	var struct_dmg: int = maxi(4, int(round(dmg * float(stats.get("structure_mult", 1.0)))))
 
 	var space := get_world_3d().direct_space_state
-	var query := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * range_m, 31)
+	var blade := TechTree.is_fiber_blade(weapon_id)
+	var owned: bool = attacker.equipment.get("weapon", "") == weapon_id or attacker.bag_items.has(weapon_id)
+	if weapon_id == "stone_sickle" and not owned:
+		return
+	var mask := 31
+	if blade and owned and cam_pos.distance_to(attacker.global_position) <= 2.2:
+		mask |= ResourceNode.FIBER_COLLISION_LAYER
+	var query := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * range_m, mask)
 	query.exclude = [attacker.get_rid()]
 	var hit := space.intersect_ray(query)
 	if hit.is_empty():
@@ -2632,6 +2685,8 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			attacker.play_local_ui_sfx.rpc_id(attacker.peer_id, "ui_click")
 			return
 		var tool_tier := 2 if weapon_id in ["bronze_axe", "bronze_pickaxe"] else 1
+		if weapon_id == "stone_sickle":
+			tool_tier = 3
 		var res: Dictionary = col.apply_harvest(20 * harvest_mult, tool_tier)
 		var amt: int = int(res.get("amount", 0))
 		if amt > 0:
@@ -2648,6 +2703,8 @@ func server_handle_melee(attacker: Player, cam_pos: Vector3, cam_dir: Vector3, w
 			var sfx_map := {
 				"wood": "chop_wood",
 				"bush": "chop_wood",
+				"reed": "chop_wood",
+				"tall_grass": "chop_wood",
 				"stone": "mine_ore",
 				"copper": "mine_ore",
 				"tin": "mine_ore",

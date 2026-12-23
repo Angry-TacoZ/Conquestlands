@@ -148,6 +148,34 @@ def draw_yarrow() -> Image.Image:
 # TOOLS, WEAPONS & SHIELDS (9)
 # ==============================================================================
 
+def draw_plant_fiber() -> Image.Image:
+    img, d = new_canvas()
+    stems = [
+        ([(108, 220), (100, 146), (62, 61)], (169, 186, 85, 255)),
+        ([(119, 224), (125, 143), (111, 35)], (200, 202, 109, 255)),
+        ([(131, 223), (142, 142), (161, 48)], (135, 164, 73, 255)),
+        ([(148, 221), (160, 129), (202, 70)], (188, 177, 93, 255)),
+    ]
+    for points, color in stems:
+        d.line(points, fill=OUTLINE, width=29, joint="curve")
+        d.line(points, fill=color, width=15, joint="curve")
+    poly(d, [(95, 169), (158, 175), (156, 196), (97, 190)], (172, 122, 65, 255), OUTLINE, 6)
+    return img
+
+
+def draw_stone_sickle() -> Image.Image:
+    img, d = new_canvas()
+    d.line([(54, 216), (112, 123)], fill=OUTLINE, width=31)
+    d.line([(54, 216), (112, 123)], fill=(153, 98, 57, 255), width=17)
+    outline = [(96, 133), (93, 99), (110, 64), (142, 43), (181, 43),
+               (213, 64), (229, 101), (204, 80), (178, 76), (151, 86),
+               (134, 111), (129, 143)]
+    poly(d, outline, (137, 151, 158, 255), OUTLINE, 9)
+    d.line(outline[6:12], fill=(211, 223, 222, 255), width=8)
+    poly(d, [(92, 126), (132, 141), (123, 159), (83, 143)], (133, 83, 47, 255), OUTLINE, 6)
+    return img
+
+
 def draw_axe(head_col, hi_col, lash_col) -> Image.Image:
     img, d = new_canvas()
     # Handle
@@ -329,7 +357,7 @@ def draw_silhouette(kind: str) -> Image.Image:
 def main() -> None:
     icons: dict[str, Image.Image] = {}
 
-    # 8 Resources
+    # Resources
     icons["wood"] = draw_wood()
     icons["stone"] = draw_stone()
     icons["hide"] = draw_hide()
@@ -339,8 +367,9 @@ def main() -> None:
     icons["bronze"] = draw_bronze()
     icons["arrows"] = draw_arrows()
     icons["yarrow"] = draw_yarrow()
+    icons["plant_fiber"] = draw_plant_fiber()
 
-    # 7 Tools & Weapons
+    # Tools & Weapons
     icons["stone_axe"] = draw_axe((146, 152, 158, 255), (206, 212, 218, 255), (124, 78, 42, 255))
     icons["bronze_axe"] = draw_axe((214, 154, 62, 255), (255, 220, 140, 255), (112, 68, 34, 255))
     icons["stone_pickaxe"] = draw_pickaxe((146, 152, 158, 255), (206, 212, 218, 255), (124, 78, 42, 255))
@@ -348,6 +377,7 @@ def main() -> None:
     icons["spear"] = draw_spear((156, 162, 168, 255), (224, 230, 236, 255), (132, 82, 46, 255))
     icons["bronze_spear"] = draw_spear((218, 158, 64, 255), (255, 226, 148, 255), (186, 126, 44, 255))
     icons["light_bow"] = draw_bow()
+    icons["stone_sickle"] = draw_stone_sickle()
 
     # 2 Off-Hand Shields
     icons["wood_shield"] = draw_shield((166, 114, 64, 255), (108, 68, 36, 255), (186, 138, 68, 255), True)
