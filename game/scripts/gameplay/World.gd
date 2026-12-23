@@ -178,6 +178,11 @@ func _ready() -> void:
 		return
 	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
 	force_refresh_clutter_around(init_center)
+	if GraphicsManager.get_setting("water") >= GraphicsManager.QUALITY_MEDIUM:
+		await _add_water_reflection_probes()
+	await _chunk_yield()
+	if not is_inside_tree():
+		return
 
 	if not preview_mode and not NetworkManager.autotest_mp:
 		hud = HUD_SCENE.instantiate()
@@ -353,12 +358,9 @@ func _build_environment_and_terrain() -> void:
 		terrain.material.macro_variation_enabled = true
 		terrain.material.dual_scaling_enabled = true
 
-	# Sloped downhill river & tributary water mesh (Forward+ multi-octave flowing water shader)
-	var water_mesh := MeshInstance3D.new()
-	water_mesh.name = "RiverWater"
-	water_mesh.mesh = _build_sloped_water_mesh(128, 1280.0)
-	water_mesh.position = Vector3.ZERO
-	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Sloped downhill river & tributary water mesh (Forward+ multi-octave flowing water shader).
+	# Built as four z-bands so each band's MeshInstance can select its local
+	# reflection probes (probe selection is per-object).
 	var w_mat := ShaderMaterial.new()
 	_water_mat = w_mat
 	w_mat.shader = WATER_SHADER
@@ -366,8 +368,16 @@ func _build_environment_and_terrain() -> void:
 	w_mat.set_shader_parameter("detail_noise", noise_detail)
 	var sun_fwd: Vector3 = -sun.global_transform.basis.z if sun.is_inside_tree() else Basis.from_euler(sun.rotation).z * -1.0
 	w_mat.set_shader_parameter("sun_dir", sun_fwd.normalized())
-	water_mesh.material_override = w_mat
-	add_child(water_mesh)
+	var water_bands: Array = [[-640.0, -200.0], [-200.0, 60.0], [60.0, 260.0], [260.0, 640.0]]
+	for band_idx in range(water_bands.size()):
+		var band: Array = water_bands[band_idx]
+		var water_mesh := MeshInstance3D.new()
+		water_mesh.name = "RiverWater_B%d" % band_idx
+		water_mesh.mesh = _build_sloped_water_mesh(128, 1280.0, float(band[0]), float(band[1]))
+		water_mesh.position = Vector3(0.0, 0.0, float(band[0]))
+		water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		water_mesh.material_override = w_mat
+		add_child(water_mesh)
 
 	# 4 arched timber bridges (2 on Central Citadel 360° moat + 2 East tributary road crossings)
 	_build_bridge_between("CitadelBridge_West", Vector2(-69.0, 60.0), Vector2(-27.0, 60.0), 5.4)
@@ -629,25 +639,31 @@ static func is_in_team_base_camp(team: int, x: float, z: float) -> bool:
 	return near_pad or near_village
 
 
-func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
+func _build_sloped_water_mesh(grid_segs: int, span: float, z_min: float = -640.0, z_max: float = 640.0) -> ArrayMesh:
+	# One z-band of the river sheet in local coordinates (instance sits at
+	# z=z_min). Vertex step stays ~10 m; UVs keep the global mapping.
 	var half: float = span * 0.5
+	var band_h: float = z_max - z_min
+	var z_segs: int = maxi(1, int(round(band_h / (span / float(grid_segs)))))
+	var step_z: float = band_h / float(z_segs)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var row_stride: int = grid_segs + 1
-	var step: float = span / float(grid_segs)
-	for gz in range(row_stride):
-		var vz: float = -half + float(gz) * step
-		var v_uv: float = float(gz) / float(grid_segs)
+	var step_x: float = span / float(grid_segs)
+	for gz in range(z_segs + 1):
+		var vz_local: float = float(gz) * step_z
+		var vz: float = z_min + vz_local
+		var v_uv: float = (vz + half) / span
 		var wy: float = TerrainMath.get_water_level(0.0, vz)
 		var wy_p: float = TerrainMath.get_water_level(0.0, vz + 2.0)
 		var nrm := Vector3(0.0, 2.0, -(wy_p - wy)).normalized()
 		for gx in range(row_stride):
-			var vx: float = -half + float(gx) * step
+			var vx: float = -half + float(gx) * step_x
 			var u_uv: float = float(gx) / float(grid_segs)
 			st.set_normal(nrm)
 			st.set_uv(Vector2(u_uv, v_uv))
-			st.add_vertex(Vector3(vx, wy, vz))
-	for gz in range(grid_segs):
+			st.add_vertex(Vector3(vx, wy, vz_local))
+	for gz in range(z_segs):
 		for gx in range(grid_segs):
 			var i0: int = gz * row_stride + gx
 			var i1: int = i0 + 1
@@ -660,6 +676,48 @@ func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
 			st.add_index(i3)
 			st.add_index(i2)
 	return st.commit()
+
+
+func _add_water_reflection_probe(at: Vector2, yaw: float, extent_xz: Vector2) -> ReflectionProbe:
+	var probe := ReflectionProbe.new()
+	probe.name = "WaterProbe_%d_%d" % [int(at.x), int(at.y)]
+	probe.position = Vector3(at.x, TerrainMath.get_water_level(at.x, at.y) + 2.0, at.y)
+	probe.rotation.y = yaw
+	probe.size = Vector3(extent_xz.x, 18.0, extent_xz.y)
+	probe.box_projection = true
+	probe.enable_shadows = false
+	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
+	probe.max_distance = 160.0
+	probe.update_mode = ReflectionProbe.UPDATE_ONCE
+	add_child(probe)
+	return probe
+
+
+func _add_water_reflection_probes() -> void:
+	# Static probes along every reach, added late in the build (after the
+	# forest and villages exist) with a chunked yield between bakes so the
+	# loading screen stays responsive. Ambient stays disabled: probes feed
+	# reflections only and must not change the flat-color ambient light.
+	var specs: Array = [
+		# at (x,z), yaw, size(x,z)
+		[Vector2(-38.0, -560.0), 3.083, Vector2(70.0, 170.0)],
+		[Vector2(-55.0, -445.0), -0.266, Vector2(70.0, 170.0)],
+		[Vector2(-85.0, -327.0), -0.232, Vector2(70.0, 170.0)],
+		[Vector2(-73.0, -172.0), 0.229, Vector2(70.0, 180.0)],
+		[Vector2(0.0, 12.0), PI * 0.5, Vector2(110.0, 60.0)],
+		[Vector2(-48.0, 60.0), 0.0, Vector2(60.0, 110.0)],
+		[Vector2(48.0, 60.0), 0.0, Vector2(60.0, 110.0)],
+		[Vector2(0.0, 108.0), PI * 0.5, Vector2(110.0, 60.0)],
+		[Vector2(14.0, 136.0), 0.455, Vector2(70.0, 140.0)],
+		[Vector2(44.0, 287.0), 0.130, Vector2(70.0, 180.0)],
+		[Vector2(-228.0, -200.0), 0.915, Vector2(70.0, 130.0)],
+		[Vector2(250.0, 11.0), -0.645, Vector2(70.0, 130.0)],
+	]
+	for spec: Array in specs:
+		_add_water_reflection_probe(spec[0], float(spec[1]), spec[2])
+		await _chunk_yield()
+		if not is_inside_tree():
+			return
 
 
 func _build_bridge_between(bridge_name: String, p_start: Vector2, p_end: Vector2, width: float = 5.4) -> void:
@@ -2036,6 +2094,10 @@ func apply_graphics_settings() -> void:
 	# 5. Water & Sky Shader Tiers
 	if _water_mat != null:
 		_water_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("water"))
+	if _world_env_res != null:
+		# Screen-space reflections on High tier only (half-size by project
+		# default). Probes + sky radiance carry Medium/Low.
+		_world_env_res.ssr_enabled = GraphicsManager.get_setting("water") >= GraphicsManager.QUALITY_HIGH
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("sky_clouds"))
 

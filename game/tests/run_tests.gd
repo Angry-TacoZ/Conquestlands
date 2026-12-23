@@ -347,8 +347,11 @@ func _test_survival_tools_and_pickups() -> void:
 
 	_assert_eq(GameConfig.ARENA_HALF_EXTENT, 500.0, "1 km x 1 km map uses ARENA_HALF_EXTENT == 500.0")
 	_assert_true(world.terrain != null and world.terrain.collision_mode == 3, "Terrain3D loaded with FULL_GAME collision")
-	var water_node: MeshInstance3D = world.find_child("RiverWater", true, false) as MeshInstance3D
-	_assert_true(water_node != null and water_node.mesh is ArrayMesh and water_node.material_override is ShaderMaterial, "RiverWater uses sloped ArrayMesh with flowing water ShaderMaterial")
+	var water_bands_ok: bool = true
+	for band_idx in range(4):
+		var water_node: MeshInstance3D = world.find_child("RiverWater_B%d" % band_idx, true, false) as MeshInstance3D
+		water_bands_ok = water_bands_ok and water_node != null and water_node.mesh is ArrayMesh and water_node.material_override is ShaderMaterial
+	_assert_true(water_bands_ok, "RiverWater uses sloped ArrayMesh bands with flowing water ShaderMaterial")
 	for br_name: String in ["CitadelBridge_West", "CitadelBridge_East", "EastTribBridge_Main", "EastTribBridge_South"]:
 		_assert_true(world.find_child(br_name, true, false) != null, "Timber bridge spawned: " + br_name)
 
@@ -1786,6 +1789,24 @@ func _test_chunked_world_build() -> void:
 		waited2 += 1
 	_assert_true(bool(sw.get("_build_complete")), "Sync world build completes (frames=%d)" % waited2)
 	_assert_eq(_resource_signature(sw), sig_chunked, "Sync and chunked builds produce identical resource IDs, positions and types")
+	# Water reflection setup: static probes along the river, SSR gated to
+	# the High water tier through the existing settings signal.
+	var probe_count: int = 0
+	var node_stack: Array[Node] = [sw]
+	while not node_stack.is_empty():
+		var cur: Node = node_stack.pop_back()
+		if cur is ReflectionProbe:
+			probe_count += 1
+		for child_node in cur.get_children():
+			node_stack.append(child_node)
+	_assert_true(probe_count >= 10, "World registers river reflection probes (actual=%d)" % probe_count)
+	var water_env: Environment = sw.get("_world_env_res")
+	var orig_water_setting: int = GraphicsManager.get_setting("water")
+	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_LOW, false)
+	_assert_true(not water_env.ssr_enabled, "SSR stays off below High water tier")
+	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_HIGH, false)
+	_assert_true(water_env.ssr_enabled, "SSR turns on at High water tier")
+	GraphicsManager.set_setting("water", orig_water_setting, false)
 	sw.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()

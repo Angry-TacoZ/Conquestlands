@@ -90,18 +90,20 @@ void fragment() {
 		transmitted = mix(bg_col * mix(vec3(1.0), shallow_color * 1.35, 0.22), absorb_col, clamp(0.24 + beer * 0.72, 0.0, 0.94));
 	}
 
-	// Schlick Fresnel sky (and cloud reflection on High)
+	// Reflections come from the engine (sky radiance / reflection probes /
+	// SSR) through ROUGHNESS/SPECULAR below. ALBEDO carries only the
+	// transmitted water body; the old hand-mixed fake sky gradient is gone
+	// (it duplicated and flattened the engine reflection). A small
+	// procedural cloud glint remains on High as an additive sparkle.
 	vec3 world_view_dir = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz);
 	float ndv = clamp(dot(world_n, world_view_dir), 0.0, 1.0);
 	float fresnel = 0.05 + 0.90 * pow(1.0 - ndv, 4.0);
 	vec3 refl_dir = reflect(-world_view_dir, world_n);
-	vec3 sky_refl = mix(sky_horizon_col, sky_zenith_col, clamp(refl_dir.y * 1.4, 0.0, 1.0));
+	vec3 col = transmitted;
 	if (quality_level >= 2) {
 		float refl_cloud = smoothstep(0.47, 0.72, texture(wave_noise, refl_dir.xz / (max(refl_dir.y, 0.08) + 0.16) * 0.16 - vec2(0.85, 0.52) * t * 0.009).r);
-		sky_refl = mix(sky_refl, cloud_refl_col, refl_cloud * 0.52 * smoothstep(0.02, 0.25, refl_dir.y));
+		col += cloud_refl_col * refl_cloud * 0.10 * smoothstep(0.02, 0.25, refl_dir.y) * fresnel;
 	}
-
-	vec3 col = mix(transmitted, sky_refl, clamp(fresnel * 0.78, 0.0, 0.85));
 
 	// Directional sun specular sparkle / glints
 	vec3 l_dir = normalize(-sun_dir);
@@ -128,7 +130,8 @@ void fragment() {
 	col = mix(col, foam_color, foam_mask);
 
 	ALBEDO = col;
-	ROUGHNESS = mix(0.06, 0.58, foam_mask);
-	SPECULAR = 0.72;
+	METALLIC = 0.0;
+	ROUGHNESS = mix(0.16, 0.58, foam_mask);
+	SPECULAR = 0.55;
 	ALPHA = clamp(0.55 + beer * 0.40 + foam_mask * 0.30, 0.0, 0.99);
 }
