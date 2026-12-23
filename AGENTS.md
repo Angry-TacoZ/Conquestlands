@@ -26,6 +26,8 @@ This protocol applies to **every** coding agent working in this repository regar
    - YYYY-MM-DD | <AgentFamily> | <branch>@<ref> | <one-line status, caveats, and next priority>
    ```
 
+4. **When a sub-agent finishes an assignment:** The worker submits one concise entry for [sub-agent-work-log.md](sub-agent-work-log.md) with the date, role, model and reasoning effort, completed work, checks, reference and any gaps. Mark unknown settings explicitly. The lead consolidates entries once per assignment, including read-only reviews, and reconciles overlapping edits before committing. Keep entries privacy-clean. Logging grants no authority to start work, push or merge.
+
 ## Living Project Documentation
 Use each root markdown register consistently:
 - **`agents_handoff.md`** — Cross-agent continuity ledger. Read at session start; append one concise line at the end of every completed turn.
