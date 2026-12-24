@@ -12,6 +12,11 @@ const MOUSE_SENSITIVITY: float = 0.0022
 var peer_id: int = 1
 var player_name: String = "Survivor"
 var team: int = GameConfig.TEAM_RED
+var gender: String = "male"
+var _built_gender: String = ""
+var _fp_arm_mats: Dictionary = {}
+var _fp_right_bracers: Dictionary = {}
+var _fp_left_bracers: Dictionary = {}
 
 var hp: int = 100
 var max_hp: int = 100
@@ -118,10 +123,13 @@ func _ready() -> void:
 	_update_local_or_remote_setup()
 
 
-func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world: Node) -> void:
+func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world: Node, p_gender: String = "male") -> void:
 	peer_id = p_id
 	player_name = p_name
 	team = p_team
+	var new_gender: String = NetworkManager.sanitize_gender(p_gender)
+	var gender_changed: bool = (new_gender != _built_gender)
+	gender = new_gender
 	world_ref = world
 	global_position = spawn_pos
 	_target_pos = spawn_pos
@@ -147,6 +155,8 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	_target_swimming = false
 	floor_snap_length = 0.45
 	if is_inside_tree():
+		if gender_changed:
+			_rebuild_gender_rigs()
 		_update_local_or_remote_setup()
 
 
@@ -185,12 +195,12 @@ func _build_rig() -> void:
 	_fp_right_bracer = r_arm_built["bracer"]
 	_vm_pivot.add_child(_fp_right_arm)
 
-	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
-	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
+	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(-0.024, -0.002, 0.18), Vector3(0.06, 0.06, 0.0))
+	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(-0.024, -0.002, 0.18), Vector3(0.06, 0.06, 0.0))
 
 	_offhand_pivot = Node3D.new()
 	_offhand_pivot.position = Vector3(-0.36, -0.26, -0.46)
@@ -199,7 +209,7 @@ func _build_rig() -> void:
 	_fp_left_arm = l_arm_built["root"]
 	_fp_left_bracer = l_arm_built["bracer"]
 	_offhand_pivot.add_child(_fp_left_arm)
-	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.0, 0.05, 0.015), Vector3(0.0, 0.08, 0.0))
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.024, 0.0, -0.080), Vector3(0.0, 0.08, -0.26))
 	_setup_bow_nodes()
 	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
@@ -210,7 +220,7 @@ func _build_rig() -> void:
 	_fp_legs_root.position = Vector3(0.0, 0.0, 0.22)
 	add_child(_fp_legs_root)
 	_fp_legs_rig = SurvivorRigScript.new()
-	_fp_legs_rig.build(true)
+	_fp_legs_rig.build(true, gender)
 	_fp_legs_rig.set_team(team)
 	_fp_legs_rig.set_render_layer_and_shadows(4, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_fp_legs_root.add_child(_fp_legs_rig)
@@ -220,9 +230,10 @@ func _build_rig() -> void:
 	_tp_root.name = "ThirdPersonBody"
 	add_child(_tp_root)
 	_tp_rig = SurvivorRigScript.new()
-	_tp_rig.build(false)
+	_tp_rig.build(false, gender)
 	_tp_rig.set_team(team)
 	_tp_root.add_child(_tp_rig)
+	_built_gender = gender
 
 	_nameplate = Label3D.new()
 	_nameplate.position = Vector3(0, 2.08, 0)
@@ -267,80 +278,89 @@ func _set_layer_recursive(node: Node, mask: int) -> void:
 		_set_layer_recursive(child, mask)
 
 
+func _rebuild_gender_rigs() -> void:
+	_built_gender = gender
+	_fp_arm_mats = SurvivorRigScript.make_shared_materials(gender, team)
+	if _fp_right_arm != null:
+		_vm_pivot.remove_child(_fp_right_arm)
+		_fp_right_arm.queue_free()
+	var r_arm_built := _build_fp_arm(1.0)
+	_fp_right_arm = r_arm_built["root"]
+	_fp_right_bracer = r_arm_built["bracer"]
+	_fp_right_bracers = r_arm_built["bracers"]
+	_vm_pivot.add_child(_fp_right_arm)
+
+	if _fp_left_arm != null:
+		_offhand_pivot.remove_child(_fp_left_arm)
+		_fp_left_arm.queue_free()
+	var l_arm_built := _build_fp_arm(-1.0)
+	_fp_left_arm = l_arm_built["root"]
+	_fp_left_bracer = l_arm_built["bracer"]
+	_fp_left_bracers = l_arm_built["bracers"]
+	_offhand_pivot.add_child(_fp_left_arm)
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.024, 0.0, -0.080), Vector3(0.0, 0.08, -0.26))
+	_setup_bow_nodes()
+
+	if _fp_legs_rig != null:
+		_fp_legs_root.remove_child(_fp_legs_rig)
+		_fp_legs_rig.queue_free()
+	_fp_legs_rig = SurvivorRigScript.new()
+	_fp_legs_rig.build(true, gender)
+	_fp_legs_rig.set_team(team)
+	_fp_legs_rig.set_render_layer_and_shadows(4, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+	_fp_legs_root.add_child(_fp_legs_rig)
+
+	if _tp_rig != null:
+		_tp_root.remove_child(_tp_rig)
+		_tp_rig.queue_free()
+	_tp_rig = SurvivorRigScript.new()
+	_tp_rig.build(false, gender)
+	_tp_rig.set_team(team)
+	_tp_root.add_child(_tp_rig)
+
+
 func _build_fp_arm(side_sign: float) -> Dictionary:
 	var arm_root := Node3D.new()
-	var skin_mat := StandardMaterial3D.new()
-	skin_mat.albedo_color = Color(0.84, 0.67, 0.54)
-	skin_mat.roughness = 0.78
-
-	# Forearm angling smoothly from off-screen lower corner up to the wrist/fist
-	var forearm := MeshInstance3D.new()
-	var f_cyl := CylinderMesh.new()
-	f_cyl.top_radius = 0.046
-	f_cyl.bottom_radius = 0.060
-	f_cyl.height = 0.42
-	f_cyl.radial_segments = 10
-	forearm.mesh = f_cyl
-	forearm.material_override = skin_mat
-	forearm.position = Vector3(0.055 * side_sign, -0.10, 0.19)
-	forearm.rotation = Vector3(-1.12, 0.25 * side_sign, 0.0)
-	arm_root.add_child(forearm)
-
-	# Wrist bracer overlay (swaps material & visibility based on equipped wrists slot)
-	var bracer := MeshInstance3D.new()
-	var b_cyl := CylinderMesh.new()
-	b_cyl.top_radius = 0.056
-	b_cyl.bottom_radius = 0.064
-	b_cyl.height = 0.20
-	b_cyl.radial_segments = 10
-	bracer.mesh = b_cyl
-	bracer.position = Vector3(0.032 * side_sign, -0.06, 0.105)
-	bracer.rotation = Vector3(-1.12, 0.25 * side_sign, 0.0)
-	bracer.visible = false
-	arm_root.add_child(bracer)
-
-	# Palm with four curled two-segment fingers + thumb
-	var fist := MeshInstance3D.new()
-	var palm_box := BoxMesh.new()
-	palm_box.size = Vector3(0.088, 0.095, 0.108)
-	fist.mesh = palm_box
-	fist.material_override = skin_mat
-	fist.position = Vector3(0.0, -0.01, -0.01)
-	arm_root.add_child(fist)
-
-	for fi in range(4):
-		var fx: float = -0.033 + float(fi) * 0.022
-		var f1 := MeshInstance3D.new()
-		f1.name = "Finger%dA" % fi
-		var fb1 := BoxMesh.new()
-		fb1.size = Vector3(0.019, 0.024, 0.058)
-		f1.mesh = fb1
-		f1.material_override = skin_mat
-		f1.position = Vector3(fx, -0.016, -0.080)
-		f1.rotation = Vector3(-0.85, 0.0, 0.0)
-		arm_root.add_child(f1)
-		var f2 := MeshInstance3D.new()
-		f2.name = "Finger%dB" % fi
-		var fb2 := BoxMesh.new()
-		fb2.size = Vector3(0.017, 0.021, 0.046)
-		f2.mesh = fb2
-		f2.material_override = skin_mat
-		f2.position = Vector3(fx, -0.055, -0.100)
-		f2.rotation = Vector3(-1.65, 0.0, 0.0)
-		arm_root.add_child(f2)
-
-	var thumb := MeshInstance3D.new()
-	var t_box := BoxMesh.new()
-	t_box.size = Vector3(0.042, 0.048, 0.072)
-	thumb.mesh = t_box
-	thumb.material_override = skin_mat
-	thumb.position = Vector3(-0.048 * side_sign, 0.025, -0.04)
-	thumb.rotation = Vector3(0.0, -0.35 * side_sign, 0.0)
-	arm_root.add_child(thumb)
-
+	var side_name := "right" if side_sign > 0.0 else "left"
+	var arm_path := "res://assets/models/fp_survivor_arm_%s_%s.glb" % [side_name, gender]
+	if _fp_arm_mats.is_empty():
+		_fp_arm_mats = SurvivorRigScript.make_shared_materials(gender, team)
+	var bracers: Dictionary = {}
+	var first_bracer: MeshInstance3D = null
+	if ResourceLoader.exists(arm_path):
+		var packed := load(arm_path) as PackedScene
+		if packed != null:
+			var inst := packed.instantiate()
+			# Blender -Y forward -> glTF +Z; rotate PI to face Godot -Z
+			inst.rotation.y = PI
+			arm_root.add_child(inst)
+			SurvivorRigScript.apply_shared_materials_recursive(inst, _fp_arm_mats)
+			var stack: Array[Node] = [inst]
+			while not stack.is_empty():
+				var cur: Node = stack.pop_back()
+				if cur is MeshInstance3D:
+					var mi := cur as MeshInstance3D
+					var low := mi.name.to_lower()
+					if low.contains("bracer_hide"):
+						bracers["hide"] = mi
+						mi.visible = false
+						if first_bracer == null:
+							first_bracer = mi
+					elif low.contains("bracer_leather"):
+						bracers["leather"] = mi
+						mi.visible = false
+					elif low.contains("bracer_bronze"):
+						bracers["bronze"] = mi
+						mi.visible = false
+				for ch in cur.get_children():
+					stack.append(ch)
+	if side_sign > 0.0:
+		_fp_right_bracers = bracers
+	else:
+		_fp_left_bracers = bracers
 	_set_layer_recursive(arm_root, 4)
 	_set_shadow_mode_recursive(arm_root, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
-	return {"root": arm_root, "bracer": bracer}
+	return {"root": arm_root, "bracer": first_bracer, "bracers": bracers}
 
 
 func _set_shadow_mode_recursive(node: Node, shadow_mode: int) -> void:
@@ -382,6 +402,8 @@ func _update_local_or_remote_setup() -> void:
 			_tp_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
 	if _fp_legs_rig:
 		_fp_legs_rig.set_team(team)
+	if not _fp_arm_mats.is_empty():
+		SurvivorRigScript.apply_team_colors_to_mats(_fp_arm_mats, team)
 	if _nameplate:
 		_nameplate.text = player_name
 		_nameplate.modulate = GameConfig.get_team_color(team).lightened(0.2)
@@ -397,27 +419,18 @@ func _sync_rig_equipment() -> void:
 	if _fp_legs_rig:
 		_fp_legs_rig.apply_equipment(equipment)
 	var wrist_id: String = str(equipment.get("wrists", ""))
-	var w_col: Color = Color(0.62, 0.45, 0.27)
-	var w_rough: float = 0.86
-	var w_metal: float = 0.0
-	var show_w: bool = wrist_id != ""
-	if wrist_id.begins_with("leather_"):
-		w_col = Color(0.34, 0.21, 0.12)
-		w_rough = 0.72
+	var w_tier := ""
+	if wrist_id.begins_with("hide_"):
+		w_tier = "hide"
+	elif wrist_id.begins_with("leather_"):
+		w_tier = "leather"
 	elif wrist_id.begins_with("bronze_"):
-		w_col = Color(0.78, 0.56, 0.25)
-		w_rough = 0.34
-		w_metal = 0.75
-	for br: MeshInstance3D in [_fp_right_bracer, _fp_left_bracer]:
-		if br == null:
-			continue
-		br.visible = show_w
-		if show_w:
-			var bm := StandardMaterial3D.new()
-			bm.albedo_color = w_col
-			bm.roughness = w_rough
-			bm.metallic = w_metal
-			br.material_override = bm
+		w_tier = "bronze"
+	for bdict: Dictionary in [_fp_right_bracers, _fp_left_bracers]:
+		for k in bdict:
+			var bmi: MeshInstance3D = bdict[k]
+			if bmi != null and is_instance_valid(bmi):
+				bmi.visible = (k == w_tier)
 
 
 func _refresh_viewmodel_visibility() -> void:
@@ -783,6 +796,20 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		r_knee_x = lerpf(r_knee_x, -0.10, _swim_blend)
 		pelvis_y_off = lerpf(pelvis_y_off, 0.02 * flutter, _swim_blend)
 
+	var active_w_id: String = str(equipment.get("weapon", ""))
+	if active_slot == 2 and spear_tier_id != "":
+		active_w_id = spear_tier_id
+	elif active_slot == 0 and axe_tier_id != "":
+		active_w_id = axe_tier_id
+	elif active_slot == 1 and pick_tier_id != "":
+		active_w_id = pick_tier_id
+	elif active_slot == 3 and has_bow:
+		active_w_id = "light_bow"
+
+	var use_ext_tp := false
+	if _tp_rig != null and _tp_rig.using_external_anims and _swim_blend <= 0.05 and active_w_id != "light_bow":
+		use_ext_tp = _tp_rig.update_animation(local_vel, is_swimming or _target_swimming, is_dead, _tp_action_code, _tp_action_anim, active_w_id)
+
 	if _fp_legs_rig != null and is_local_player():
 		_fp_legs_rig.apply_pose(l_hip_x, l_knee_x, r_hip_x, r_knee_x, Vector3.ZERO, Vector3.ZERO, pelvis_y_off, 0.0)
 
@@ -796,8 +823,8 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 	if _tp_action_anim > 0.0:
 		_tp_action_anim = maxf(0.0, _tp_action_anim - delta * 4.2)
 
-	# Third-person animated limbs (local shadow & remote players)
-	if _tp_rig != null:
+	# Third-person animated limbs (procedural fallback / swim / bow)
+	if _tp_rig != null and not use_ext_tp:
 		var l_arm := Vector3(-l_hip_x * 0.65, 0.0, 0.0)
 		var r_arm := Vector3(-r_hip_x * 0.65, 0.0, 0.0)
 		var twist: float = sin(_stride_phase) * 0.08 * _stride_blend
@@ -824,18 +851,19 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 			twist = -0.20 * bow_tp_draw
 		_tp_rig.apply_pose(l_hip_x, l_knee_x, r_hip_x, r_knee_x, l_arm, r_arm, pelvis_y_off, twist)
 
-	# First-person arms, unarmed guard, punches, tool swings, and loose-resource grabs
+	# First-person arms, angled guard, jab/cross punches, chop vs thrust, bow & grab
 	if _vm_pivot and is_local_player():
 		var move_ratio := clampf(horiz / SPRINT_SPEED, 0.0, 1.0)
 		_bob_phase += delta * (1.8 + move_ratio * 8.5)
-		var bob_x := cos(_bob_phase) * (0.004 + move_ratio * 0.016)
-		var bob_y := absf(sin(_bob_phase)) * (0.003 + move_ratio * 0.018)
+		var bob_x := cos(_bob_phase) * (0.004 + move_ratio * 0.018)
+		var bob_y := absf(sin(_bob_phase)) * (0.004 + move_ratio * 0.020)
+		var breathe := sin(_bob_phase * 0.55) * 0.006
 		var unarmed := is_unarmed()
 
-		var r_pos := Vector3((0.28 if unarmed else 0.32) + bob_x, (-0.21 if unarmed else -0.26) - bob_y, (-0.44 if unarmed else -0.48))
-		var r_rot := Vector3.ZERO
-		var l_pos := Vector3((-0.28 if unarmed else -0.36) - bob_x * 0.65, (-0.21 if unarmed else -0.24) - bob_y * 0.85, (-0.44 if unarmed else -0.46))
-		var l_rot := Vector3.ZERO
+		var r_pos := Vector3((0.28 if unarmed else 0.30) + bob_x, (-0.19 if unarmed else -0.22) - bob_y + breathe, (-0.40 if unarmed else -0.44))
+		var r_rot := Vector3(0.02 if unarmed else 0.0, -0.10 if unarmed else -0.06, 0.06 if unarmed else 0.02)
+		var l_pos := Vector3((-0.28 if unarmed else -0.34) - bob_x * 0.65, (-0.19 if unarmed else -0.22) - bob_y * 0.85 + breathe, (-0.40 if unarmed else -0.44))
+		var l_rot := Vector3(0.02 if unarmed else 0.0, 0.10 if unarmed else 0.08, -0.06 if unarmed else -0.02)
 		if _swim_blend > 0.01:
 			var paddling: float = sin(_stride_phase * 2.2) * swim_amp
 			r_rot.x += paddling * 0.45 * _swim_blend
@@ -845,18 +873,24 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 
 		if _swing_anim > 0.0:
 			var sc := sin(_swing_anim * PI)
-			r_rot.x -= sc * 0.78
-			r_pos.z -= sc * 0.14
+			if active_slot == 2:
+				# Crisp forward spear thrust
+				r_pos += Vector3(-0.04 * sc, 0.03 * sc, -0.28 * sc)
+				r_rot += Vector3(-0.12 * sc, 0.06 * sc, 0.05 * sc)
+			else:
+				# Diagonal axe/pickaxe chop with natural wrist roll
+				r_rot += Vector3(-0.82 * sc, 0.24 * sc, 0.30 * sc)
+				r_pos += Vector3(-0.09 * sc, -0.06 * sc, -0.16 * sc)
 		if _punch_anim > 0.0:
 			var pc := sin(_punch_anim * PI)
 			if _punch_side > 0:
-				r_pos += Vector3(-0.10 * pc, 0.05 * pc, -0.30 * pc)
-				r_rot += Vector3(0.22 * pc, 0.18 * pc, 0.38 * pc)
-				l_pos.z += 0.06 * pc
+				r_pos += Vector3(-0.11 * pc, 0.06 * pc, -0.32 * pc)
+				r_rot += Vector3(0.18 * pc, 0.22 * pc, 0.48 * pc)
+				l_pos += Vector3(0.0, -0.03 * pc, 0.07 * pc)
 			else:
-				l_pos += Vector3(0.10 * pc, 0.05 * pc, -0.30 * pc)
-				l_rot += Vector3(0.22 * pc, -0.18 * pc, -0.38 * pc)
-				r_pos.z += 0.06 * pc
+				l_pos += Vector3(0.11 * pc, 0.06 * pc, -0.32 * pc)
+				l_rot += Vector3(0.18 * pc, -0.22 * pc, -0.48 * pc)
+				r_pos += Vector3(0.0, -0.03 * pc, 0.07 * pc)
 		if _grab_anim > 0.0:
 			var gc := sin(_grab_anim * PI)
 			if _grab_side >= 0:

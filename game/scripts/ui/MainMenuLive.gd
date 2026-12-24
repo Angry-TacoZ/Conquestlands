@@ -19,6 +19,7 @@ var _nav_buttons: Dictionary = {}
 var _panels: Dictionary = {}
 
 var _solo_team_opt: OptionButton
+var _solo_gender_opt: OptionButton
 var _host_port_edit: LineEdit
 var _mode_opt: OptionButton
 var _cap_opt: OptionButton
@@ -30,6 +31,7 @@ var _join_port_edit: LineEdit
 var _red_label: Label
 var _blue_label: Label
 var _switch_btn: Button
+var _gender_btn: Button
 var _leave_btn: Button
 var _start_btn: Button
 
@@ -459,9 +461,13 @@ func _build_ui() -> void:
 	_blue_label.clip_text = true
 	lobby_row.add_child(_blue_label)
 	_switch_btn = _frame_button("Switch Team", 34.0)
-	_switch_btn.custom_minimum_size = Vector2(128, 34)
+	_switch_btn.custom_minimum_size = Vector2(120, 34)
 	_switch_btn.pressed.connect(_on_switch_pressed)
 	lobby_row.add_child(_switch_btn)
+	_gender_btn = _frame_button("Villager: Male", 34.0)
+	_gender_btn.custom_minimum_size = Vector2(130, 34)
+	_gender_btn.pressed.connect(_on_gender_pressed)
+	lobby_row.add_child(_gender_btn)
 	_leave_btn = _frame_button("Disconnect", 34.0)
 	_leave_btn.custom_minimum_size = Vector2(124, 34)
 	_leave_btn.pressed.connect(_on_leave_pressed)
@@ -506,6 +512,8 @@ func _build_solo_panel(holder: Control) -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(desc)
 	_solo_team_opt = _option_row(vb, "Team:", ["Crimson (Red)", "Cobalt (Blue)"])
+	_solo_gender_opt = _option_row(vb, "Villager:", ["Male", "Female"])
+	_solo_gender_opt.selected = 1 if NetworkManager.local_player_gender == "female" else 0
 	var launch := _gold_button("LAUNCH SOLO TEST", 48.0)
 	launch.pressed.connect(_on_solo_test_pressed)
 	vb.add_child(launch)
@@ -656,8 +664,9 @@ func _on_host_pressed() -> void:
 func _on_solo_test_pressed() -> void:
 	AudioManager.play_sfx_2d("ui_click", -6.0)
 	var team := GameConfig.TEAM_RED if _solo_team_opt.selected == 0 else GameConfig.TEAM_BLUE
+	var gender := "female" if (_solo_gender_opt != null and _solo_gender_opt.selected == 1) else "male"
 	var settings := _get_selected_match_settings()
-	var err := NetworkManager.start_solo_test(_name_edit.text, team, settings, true)
+	var err := NetworkManager.start_solo_test(_name_edit.text, team, settings, true, gender)
 	if err != OK:
 		_status_label.text = "Failed to launch Solo Test Mode (error %d)." % err
 
@@ -684,6 +693,18 @@ func _on_start_pressed() -> void:
 func _on_switch_pressed() -> void:
 	AudioManager.play_sfx_2d("ui_click", -6.0)
 	NetworkManager.request_switch_team.rpc_id(1)
+
+
+func _on_gender_pressed() -> void:
+	AudioManager.play_sfx_2d("ui_click", -6.0)
+	var connected: bool = multiplayer.has_multiplayer_peer() and not (multiplayer.get_multiplayer_peer() is OfflineMultiplayerPeer)
+	if connected:
+		NetworkManager.request_toggle_gender.rpc_id(1)
+	else:
+		NetworkManager.local_player_gender = "female" if NetworkManager.local_player_gender == "male" else "male"
+		if _solo_gender_opt != null:
+			_solo_gender_opt.selected = 1 if NetworkManager.local_player_gender == "female" else 0
+		_refresh_lobby()
 
 
 func _on_leave_pressed() -> void:
@@ -722,13 +743,21 @@ func _refresh_lobby() -> void:
 	if connected:
 		_join_pending = false
 	_switch_btn.disabled = not connected
+	if _gender_btn != null:
+		var my_g: String = NetworkManager.local_player_gender
+		var my_id: int = multiplayer.get_unique_id() if connected else 1
+		if connected and NetworkManager.players.has(my_id):
+			my_g = str(NetworkManager.players[my_id].get("gender", my_g))
+		_gender_btn.text = "Villager: Female" if my_g == "female" else "Villager: Male"
+		_gender_btn.disabled = false
 	_leave_btn.disabled = not connected
 	_start_btn.disabled = not hosting
 	var reds: Array[String] = []
 	var blues: Array[String] = []
 	for pid in NetworkManager.players:
 		var p: Dictionary = NetworkManager.players[pid]
-		var tag := "%s%s" % [p["name"], " (Host)" if int(pid) == 1 else ""]
+		var g_tag: String = "[F]" if str(p.get("gender", "male")) == "female" else "[M]"
+		var tag := "%s %s%s" % [p["name"], g_tag, " (Host)" if int(pid) == 1 else ""]
 		if int(p["team"]) == GameConfig.TEAM_RED:
 			reds.append(tag)
 		else:

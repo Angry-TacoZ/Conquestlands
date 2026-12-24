@@ -895,7 +895,7 @@ func _build_hud() -> void:
 	_inv_preview_vp.add_child(p_cam)
 
 	_inv_preview_rig = SurvivorRigScript.new()
-	_inv_preview_rig.build(false)
+	_inv_preview_rig.build(false, NetworkManager.local_player_gender)
 	_inv_preview_rig.rotation.y = _inv_preview_yaw
 	_inv_preview_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_inv_preview_vp.add_child(_inv_preview_rig)
@@ -1297,8 +1297,11 @@ func _process(delta: float) -> void:
 	if _inv_panel and _inv_panel.visible and _inv_preview_rig != null:
 		_inv_preview_time += delta
 		_inv_preview_rig.rotation.y = _inv_preview_yaw
-		var breath: float = sin(_inv_preview_time * 2.1) * 0.012
-		_inv_preview_rig.apply_pose(0.03, -0.04, -0.03, -0.04, Vector3(0.08 + breath, 0.0, 0.08), Vector3(0.18 - breath, 0.0, -0.08), breath * 0.6, 0.0)
+		var eq_w_id: String = str(_world.local_player.equipment.get("weapon", "")) if (_world != null and _world.local_player != null) else ""
+		if _inv_preview_rig.using_external_anims:
+			_inv_preview_rig.update_animation(Vector3.ZERO, false, false, 0, 0.0, eq_w_id)
+		else:
+			_inv_preview_rig.apply_villager_pose("idle", _inv_preview_time, 1.0)
 
 	if _world and _world.local_player:
 		var p := _world.local_player
@@ -1671,6 +1674,13 @@ func _rebuild_inventory_panel() -> void:
 	var p: Player = _world.local_player
 
 	if _inv_preview_rig != null:
+		if str(_inv_preview_rig.get("gender")) != p.gender:
+			_inv_preview_rig.queue_free()
+			_inv_preview_rig = SurvivorRigScript.new()
+			_inv_preview_rig.build(false, p.gender)
+			_inv_preview_rig.rotation.y = _inv_preview_yaw
+			_inv_preview_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+			_inv_preview_vp.add_child(_inv_preview_rig)
 		_inv_preview_rig.set_team(p.team)
 		_inv_preview_rig.apply_equipment(p.equipment)
 

@@ -34,6 +34,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_villager_equipment()
 	_test_texture_compression_policy()
 	_test_mining()
 	var transitions := preload("res://tests/gait_transitions.gd").new()
@@ -1244,25 +1245,52 @@ func _test_inventory_and_equipment() -> void:
 		_assert_eq(String(detail_panel.get("_name").text), "Timber & Stone Masonry", "Selection persists across rebuild")
 		world.hud._tech_panel.visible = false
 
-		# Player body, FP arms/legs, remote visibility bug fix, punch/grab/walk animations & 3D Tab Survivor preview
+		# Player body, FP sculpted arms/legs, Male/Female villagers, remote visibility, punch/grab/walk animations & 3D Tab Survivor preview
 		var lp: Player = world.local_player
 		_assert_true(lp._fp_legs_root != null and lp._fp_legs_rig != null and lp._fp_right_arm != null and lp._fp_left_arm != null, "Local player creates FP look-down legs and both FP arms")
-		_assert_eq(int(lp._fp_legs_rig.left_hip.get_child(0).layers), 4, "FP look-down legs render on Visual Layer 3 (mask=4)")
-		_assert_eq(int(lp._fp_right_arm.get_child(0).layers), 4, "FP right arm renders on Visual Layer 3 (mask=4)")
-		_assert_eq(int(lp._fp_left_arm.get_child(0).layers), 4, "FP left arm renders on Visual Layer 3 (mask=4)")
-		_assert_eq(int(lp._tp_rig.torso_pivot.get_child(0).cast_shadow), GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "Local player TP body casts SHADOWS_ONLY")
+		var fp_legs_meshes: Array[MeshInstance3D] = []
+		var stk_l: Array[Node] = [lp._fp_legs_rig]
+		while not stk_l.is_empty():
+			var n: Node = stk_l.pop_back()
+			if n is MeshInstance3D:
+				fp_legs_meshes.append(n)
+			for ch in n.get_children():
+				stk_l.append(ch)
+		_assert_true(fp_legs_meshes.size() > 0 and fp_legs_meshes[0].layers == 4, "FP look-down legs render on Visual Layer 3 (mask=4)")
+		var fp_r_mi: MeshInstance3D = lp._fp_right_arm.find_child("*FPArm_Skin*", true, false) as MeshInstance3D
+		var fp_l_mi: MeshInstance3D = lp._fp_left_arm.find_child("*FPArm_Skin*", true, false) as MeshInstance3D
+		_assert_true(fp_r_mi != null and fp_r_mi.layers == 4, "FP right arm uses sculpted GLB on Visual Layer 3 (mask=4)")
+		_assert_true(fp_l_mi != null and fp_l_mi.layers == 4, "FP left arm uses sculpted GLB on Visual Layer 3 (mask=4)")
+		var lp_tp_skel: Skeleton3D = lp._tp_rig.get_skeleton()
+		_assert_true(lp_tp_skel != null and lp_tp_skel.get_bone_count() == 56, "Local player TP rig uses 56-bone humanoid Skeleton3D")
+		var lp_tp_mi: MeshInstance3D = lp._tp_rig.find_child("Body_Torso*", true, false) as MeshInstance3D
+		_assert_true(lp_tp_mi != null and lp_tp_mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "Local player TP body casts SHADOWS_ONLY")
 		_assert_true(not lp._nameplate.visible, "Local player nameplate is hidden")
 
 		var remote_p: Player = load("res://scenes/player.tscn").instantiate()
 		world.add_child(remote_p)
-		remote_p.configure(2, "RemoteRival", GameConfig.TEAM_BLUE, Vector3(10, 15, 10), world)
+		remote_p.configure(2, "RemoteRival", GameConfig.TEAM_BLUE, Vector3(10, 15, 10), world, "female")
 		await get_tree().process_frame
-		_assert_eq(int(remote_p._tp_rig.torso_pivot.get_child(0).layers), 1, "Remote player TP body renders on Visual Layer 1 (bug fix)")
-		_assert_eq(int(remote_p._tp_rig.torso_pivot.get_child(0).cast_shadow), GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "Remote player TP body casts normal shadows")
+		_assert_eq(remote_p.gender, "female", "Remote player configures Female villager")
+		_assert_eq(str(remote_p._tp_rig.get("gender")), "female", "Remote TP rig switches to Female GLB")
+		var rem_tp_mi: MeshInstance3D = remote_p._tp_rig.find_child("Body_Torso*", true, false) as MeshInstance3D
+		_assert_true(rem_tp_mi != null and rem_tp_mi.layers == 1, "Remote player TP body renders on Visual Layer 1 (bug fix)")
+		_assert_true(rem_tp_mi != null and rem_tp_mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "Remote player TP body casts normal shadows")
 		_assert_true(remote_p._nameplate.visible, "Remote player nameplate is visible")
 		remote_p.call("sync_player_state", 100, false, {}, 3, [], "none", "", "", "", false, [], {}, 1, 0, 0.0, 9)
 		_assert_eq(int(remote_p.get("_tp_earned_total")), 9, "Lifetime TP replicates with player state sync")
 		remote_p.queue_free()
+
+		# Gender selection helpers on NetworkManager
+		_assert_eq(NetworkManager.sanitize_gender("FEMALE"), "female", "NetworkManager normalizes female gender")
+		_assert_eq(NetworkManager.sanitize_gender("unknown"), "male", "NetworkManager falls back to male gender")
+		var old_nm_players: Dictionary = NetworkManager.players.duplicate(true)
+		NetworkManager.players[1] = {"name": "HostTest", "team": GameConfig.TEAM_RED, "gender": "male", "ready": true}
+		NetworkManager.request_toggle_gender()
+		_assert_eq(str(NetworkManager.players[1]["gender"]), "female", "request_toggle_gender flips male -> female")
+		NetworkManager.request_toggle_gender()
+		_assert_eq(str(NetworkManager.players[1]["gender"]), "male", "request_toggle_gender flips female -> male")
+		NetworkManager.players = old_nm_players
 
 		# Alternating punch, grab & stride animation checks
 		var start_side: int = lp._punch_side
@@ -1274,15 +1302,13 @@ func _test_inventory_and_equipment() -> void:
 		_assert_true(absf(lp._grab_anim - 1.0) < 0.01, "Resource grab triggers grab animation")
 		var old_phase: float = lp._stride_phase
 		lp._animate_body(0.15, Vector3(0.0, 0.0, -Player.MOVE_SPEED), true)
-		_assert_true(lp._stride_phase > old_phase and lp._fp_legs_rig.left_hip.rotation.x * lp._fp_legs_rig.right_hip.rotation.x < 0.0, "Stride animation advances phase and swings legs in opposite directions")
+		var l_th_q: Quaternion = lp._fp_legs_rig.get_bone_rotation("B-thigh.L")
+		var r_th_q: Quaternion = lp._fp_legs_rig.get_bone_rotation("B-thigh.R")
+		_assert_true(lp._stride_phase > old_phase and l_th_q.get_euler().x * r_th_q.get_euler().x <= 0.01, "Stride animation advances phase and swings thighs oppositely")
 
-		# FP fingers, look-down pelvis bridge, bow draw state machine
-		var finger_count: int = 0
-		for ch in lp._fp_right_arm.get_children():
-			if String(ch.name).begins_with("Finger"):
-				finger_count += 1
-		_assert_true(finger_count >= 8, "FP right hand has segmented fingers")
-		_assert_true(lp._fp_legs_rig.pelvis_pivot.find_child("FPPelvis", false, false) != null, "FP look-down legs have a pelvis bridge")
+		# FP sculpted hand bones / bow draw state machine
+		_assert_true(lp_tp_skel.find_bone("B-indexFinger01.R") >= 0 and lp_tp_skel.find_bone("B-thumb01.R") >= 0, "Sculpted rig includes articulated finger bones")
+		_assert_true(lp._fp_legs_rig.find_child("*Pelvis*", true, false) != null and lp._fp_legs_rig.find_child("*Belt*", true, false) != null, "FP look-down legs include belted villager tunic skirt")
 		lp._attack_cooldown = 0.0
 		lp.has_bow = true
 		lp.inventory["arrows"] = 5
@@ -1423,6 +1449,23 @@ func _test_tech_tree() -> void:
 	_assert_eq(cap_p.tech_points, 0, "No new TP earned after cap once spent")
 	_assert_true(cap_p.level > cap_level_before, "Levels continue without TP past cap (level=%d)" % cap_p.level)
 	cap_p.free()
+
+
+func _test_villager_equipment() -> void:
+	for gender in ["male", "female"]:
+		for lower_only in [false, true]:
+			var rig := SurvivorRig.new()
+			add_child(rig)
+			rig.build(lower_only, gender)
+			var hair := rig.find_child("Body_Hair", true, false) as MeshInstance3D
+			_assert_true(hair != null, "%s villager has separate hair" % gender)
+			if hair != null:
+				for tier in ["hide", "leather", "bronze"]:
+					rig.apply_equipment({"head": tier + "_helmet"})
+					_assert_true(not hair.visible and rig.active_visual_slots.has("head"), "%s %s hides hair" % [gender, tier])
+					rig.apply_equipment({})
+					_assert_eq(hair.visible, not lower_only, "%s hair respects first-person visibility after unequipping" % gender)
+			rig.free()
 
 
 func _test_glb_models() -> void:
@@ -2035,6 +2078,14 @@ func _test_world_territory_building_combat_scoring() -> void:
 	var red_acc := red_v.get_accent_color()
 	var blue_acc := blue_v.get_accent_color()
 	_assert_true(red_acc.r > red_acc.b and blue_acc.b > blue_acc.r, "Base village TeamAccent tints Crimson red and Cobalt blue")
+	var red_npc: VillageNpc = red_v.get_npc()
+	_assert_true(red_npc != null and red_npc.rig != null and red_npc.rig.get_bone_count() == 56, "Red village spawns ambient 56-bone Red villager NPC")
+	if red_npc != null:
+		var seen_states := {}
+		for _step in range(90):
+			seen_states[red_npc.current_state] = true
+			red_npc.step_sim(0.5)
+		_assert_true(seen_states.has("walk") and seen_states.has("bend_over") and seen_states.has("sit"), "Red village NPC cycles cleanly through walk, bend_over, and sit states")
 	var village_tree_hits: int = 0
 	if world.forest_ecosystem != null:
 		for tr: Dictionary in world.forest_ecosystem.layer1_trees:
