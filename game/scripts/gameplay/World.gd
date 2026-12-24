@@ -43,6 +43,8 @@ var _pebble_root: Node3D = null
 var _horizon_grass_root: Node3D = null
 var _grass_mesh: Mesh = null
 var _fine_grass_mesh: Mesh
+var _horizon_grass_mesh: Mesh
+var _fine_horizon_grass_mesh: Mesh
 var _fern_mesh: Mesh = null
 var _flower_mesh: Mesh = null
 var _pebble_mesh: Mesh = null
@@ -95,6 +97,7 @@ var _players_root: Node3D
 var _projectiles_root: Node3D
 
 var _world_env_res: Environment = null
+var _valley_mist: FogVolume
 var _sun_light: DirectionalLight3D = null
 var _water_mat: ShaderMaterial = null
 var _sky_mat: ShaderMaterial = null
@@ -342,6 +345,23 @@ func _build_environment_and_terrain() -> void:
 	world_env.name = "WorldEnvironment"
 	world_env.environment = env
 	add_child(world_env)
+
+	# Keep the air clear overhead. A slowly advected fog layer hugs the valley floor.
+	_valley_mist = FogVolume.new()
+	_valley_mist.name = "ValleyMist"
+	_valley_mist.size = Vector3(1300, 52, 1300)
+	_valley_mist.position.y = 9.0
+	var mist := ShaderMaterial.new()
+	mist.shader = preload("res://assets/shaders/valley_mist.gdshader")
+	mist.set_shader_parameter("cloud_noise", noise_macro)
+	_valley_mist.material = mist
+	_valley_mist.visible = false
+	add_child(_valley_mist)
+	env.volumetric_fog_density = 0.00028
+	env.volumetric_fog_length = 180.0
+	env.volumetric_fog_sky_affect = 0.0
+	env.volumetric_fog_anisotropy = 0.45
+	env.volumetric_fog_ambient_inject = 0.45
 
 	var sun := DirectionalLight3D.new()
 	_sun_light = sun
@@ -617,6 +637,9 @@ func _apply_time_of_day(snap_ambient: bool = false) -> void:
 		var fog_col := Color(0.055, 0.085, 0.16).lerp(Color(0.48, 0.64, 0.80), day_t).lerp(Color(0.76, 0.46, 0.34), twilight_t * 0.70)
 		_base_fog_light_color = fog_col
 		_base_fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
+		if _valley_mist != null:
+			var mist := _valley_mist.material as ShaderMaterial
+			mist.set_shader_parameter("density", 0.0012 + 0.005 * twilight_t + 0.0011 * night_t + 0.0025 * day_t * (1.0 - smoothstep(0.10, 0.42, sun_elev)))
 		_world_env_res.fog_light_energy = lerpf(0.55, 0.85, day_t)
 		_update_underwater_fog()
 
@@ -1086,25 +1109,56 @@ func _build_grass_tuft_mesh(far: bool, fine := false) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
-	var blade_count: int = 6 if far else (30 if fine else 16)
+	var blade_count: int = 6 if far else (36 if fine else 16)
 	var blade_uvs := [
 		Vector2(0.0, 1.0), Vector2(1.0, 1.0),
 		Vector2(0.0, 0.44), Vector2(1.0, 0.44), Vector2(0.5, 0.0),
 	]
 	var blade_indices := [0, 1, 4] if far else [0, 1, 3, 0, 3, 2, 2, 3, 4]
+	if fine and not far:
+		blade_uvs = [
+			Vector2(0.0, 1.0), Vector2(1.0, 1.0),
+			Vector2(0.0, 0.62), Vector2(1.0, 0.62),
+			Vector2(0.0, 0.24), Vector2(1.0, 0.24), Vector2(0.5, 0.0),
+		]
+		blade_indices = [0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4, 4, 5, 6]
 	for i in range(blade_count):
 		var angle: float = TAU * float(i) / float(blade_count) + rng.randf_range(-0.38, 0.38)
 		var outward := Vector3(cos(angle), 0.0, sin(angle))
 		var side := Vector3(-outward.z, 0.0, outward.x)
-		var root: Vector3 = outward * rng.randf_range(0.06, 0.34) + side * rng.randf_range(-0.08, 0.08)
-		var height := rng.randf_range(0.12, 0.39) if fine else rng.randf_range(0.16, 0.34)
-		var width: float = rng.randf_range(0.014, 0.030) * (2.6 if far else 1.0)
-		if fine:
-			width *= 0.52
-		var lean := height * rng.randf_range(0.18, 0.62) if fine else rng.randf_range(0.07, 0.18)
-		var middle: Vector3 = root + Vector3.UP * height * 0.56 + outward * lean * 0.25
-		var tip: Vector3 = root + Vector3.UP * height + outward * lean + side * width * 0.40
-		var blade := [root - side * width, root + side * width, middle - side * width * 0.58, middle + side * width * 0.58, tip]
+		var root: Vector3
+		var blade: Array[Vector3]
+		if fine and not far:
+			root = outward * (0.40 * sqrt(rng.randf())) + side * rng.randf_range(-0.08, 0.08)
+			var height := rng.randf_range(0.14, 0.40)
+			var width := rng.randf_range(0.0085, 0.014)
+			var lean := height * rng.randf_range(0.20, 0.65)
+			var curl := side * rng.randf_range(-0.29, 0.29) * height
+			var lower := root + Vector3.UP * height * 0.38 + outward * lean * 0.13
+			var upper := root + Vector3.UP * height * 0.76 + outward * lean * 0.55 + curl * 0.42
+			var tip := root + Vector3.UP * height + outward * lean + curl
+			blade = [
+				root - side * width, root + side * width,
+				lower - side * width * 0.88, lower + side * width * 0.88,
+				upper - side * width * 0.45, upper + side * width * 0.45, tip,
+			]
+		else:
+			root = outward * rng.randf_range(0.06, 0.34) + side * rng.randf_range(-0.08, 0.08)
+			var height := rng.randf_range(0.16, 0.34)
+			var width := rng.randf_range(0.014, 0.030) * (2.6 if far else 1.0)
+			var lean := rng.randf_range(0.07, 0.18)
+			if fine:
+				# Preserve the six-triangle distant silhouette while filling wider gaps.
+				root = outward * rng.randf_range(0.11, 0.39) + side * rng.randf_range(-0.10, 0.10)
+				height = rng.randf_range(0.18, 0.41)
+				width *= rng.randf_range(1.04, 1.28)
+				lean = height * rng.randf_range(0.30, 0.67)
+			var middle := root + Vector3.UP * height * 0.56 + outward * lean * 0.25
+			var tip := root + Vector3.UP * height + outward * lean + side * width * 0.40
+			blade = [
+				root - side * width, root + side * width,
+				middle - side * width * 0.58, middle + side * width * 0.58, tip,
+			]
 		# UV2 carries the blade's undeformed root for every vertex, including the tip.
 		st.set_uv2(Vector2(root.x, root.z))
 		for index: int in blade_indices:
@@ -1142,7 +1196,8 @@ func _build_horizon_grass_layer() -> void:
 	_horizon_grass_root.name = "HorizonGrassClutter"
 	add_child(_horizon_grass_root)
 
-	var far_mesh := _build_grass_tuft_mesh(true)
+	_horizon_grass_mesh = _build_grass_tuft_mesh(true)
+	_fine_horizon_grass_mesh = _build_grass_tuft_mesh(true, true)
 	var grid_n: int = 20
 	var world_min: float = -TERRAIN_VISUAL_HALF_EXTENT
 	var world_span: float = TERRAIN_VISUAL_HALF_EXTENT * 2.0
@@ -1198,7 +1253,7 @@ func _build_horizon_grass_layer() -> void:
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
-			mm.mesh = far_mesh
+			mm.mesh = _horizon_grass_mesh
 			mm.instance_count = xf_list.size()
 			for i in range(xf_list.size()):
 				mm.set_instance_transform(i, xf_list[i])
@@ -1900,11 +1955,13 @@ func apply_graphics_settings() -> void:
 	# 1. Shadows
 	var sh_q: int = GraphicsManager.get_setting("shadows")
 	if _sun_light != null:
+		_sun_light.shadow_opacity = 0.88 if sh_q == GraphicsManager.QUALITY_HIGH else 1.0
 		match sh_q:
 			GraphicsManager.QUALITY_LOW:
 				_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 				_sun_light.directional_shadow_max_distance = 45.0
-				_sun_light.shadow_blur = 0.5
+				_sun_light.directional_shadow_split_1 = 0.30
+				_sun_light.shadow_blur = 1.15
 			GraphicsManager.QUALITY_MEDIUM:
 				_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 				_sun_light.directional_shadow_max_distance = 110.0
@@ -1914,8 +1971,8 @@ func apply_graphics_settings() -> void:
 				_sun_light.directional_shadow_split_3 = 0.50
 			_:
 				_sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-				_sun_light.directional_shadow_max_distance = 180.0
-				_sun_light.shadow_blur = 1.45
+				_sun_light.directional_shadow_max_distance = 245.0
+				_sun_light.shadow_blur = 0.95
 				_sun_light.directional_shadow_split_1 = 0.08
 				_sun_light.directional_shadow_split_2 = 0.22
 				_sun_light.directional_shadow_split_3 = 0.48
@@ -1945,12 +2002,12 @@ func apply_graphics_settings() -> void:
 				_world_env_res.ssao_ao_channel_affect = 0.35
 			_:
 				_world_env_res.ssao_enabled = true
-				_world_env_res.ssao_radius = 2.4
-				_world_env_res.ssao_intensity = 3.6
+				_world_env_res.ssao_radius = 1.85
+				_world_env_res.ssao_intensity = 2.9
 				_world_env_res.ssao_power = 1.85
 				_world_env_res.ssao_detail = 1.2
 				_world_env_res.ssao_horizon = 0.04
-				_world_env_res.ssao_light_affect = 0.62
+				_world_env_res.ssao_light_affect = 0.45
 				_world_env_res.ssao_ao_channel_affect = 0.55
 
 		match GraphicsManager.get_setting("ssil"):
@@ -1964,11 +2021,14 @@ func apply_graphics_settings() -> void:
 				_world_env_res.ssil_normal_rejection = 0.90
 			_:
 				_world_env_res.ssil_enabled = true
-				_world_env_res.ssil_radius = 6.5
-				_world_env_res.ssil_intensity = 1.65
+				_world_env_res.ssil_radius = 8.0
+				_world_env_res.ssil_intensity = 2.05
 				_world_env_res.ssil_sharpness = 0.85
 				_world_env_res.ssil_normal_rejection = 0.80
 
+		var mist_enabled := GraphicsManager.get_setting("post_fx") == GraphicsManager.QUALITY_HIGH
+		_world_env_res.volumetric_fog_enabled = mist_enabled
+		_valley_mist.visible = mist_enabled
 		match GraphicsManager.get_setting("post_fx"):
 			GraphicsManager.QUALITY_LOW:
 				_world_env_res.glow_enabled = false
@@ -1989,7 +2049,10 @@ func apply_graphics_settings() -> void:
 				_world_env_res.fog_sky_affect = 0.08
 
 	# 3. Forest LOD & Draw Distances (GPU dithered cross-fade)
-	match GraphicsManager.get_setting("forest_lod"):
+	var forest_quality := GraphicsManager.get_setting("forest_lod")
+	for group in ["lod0", "sap_lod0"]:
+		ForestEcosystem.apply_high_tree_detail(_forest_lod_groups.get(group, []), forest_quality == GraphicsManager.QUALITY_HIGH)
+	match forest_quality:
 		GraphicsManager.QUALITY_LOW:
 			_set_group_range("lod0", 0.0, 22.0)
 			_set_group_range("lod1", 18.0, 60.0)
@@ -2033,14 +2096,14 @@ func apply_graphics_settings() -> void:
 	# 4. Ground Clutter (100% close-up density on ALL tiers; scales active radius, draw distance, horizon grass, pebbles & bump detail)
 	var cl_q: int = GraphicsManager.get_setting("clutter")
 	_clutter_density_mult = 1.0
-	var g_end: float = 132.0
+	var g_end: float = 120.0
 	var f_end: float = 160.0
 	var fl_end: float = 165.0
 	var peb_end: float = 85.0
 	var fol_q: int = 2
 	var hg_vis: bool = true
-	var hg_begin: float = 90.0
-	var hg_end: float = 780.0
+	var hg_begin: float = 88.0
+	var hg_end: float = 830.0
 	match cl_q:
 		GraphicsManager.QUALITY_LOW:
 			_clutter_active_radius = 2 # 5x5 = 25 chunks
@@ -2063,11 +2126,17 @@ func apply_graphics_settings() -> void:
 		_:
 			_clutter_active_radius = 4 # 9x9 = 81 chunks
 	_pebble_draw_end = peb_end
-	var tuft := _fine_grass_mesh if cl_q == GraphicsManager.QUALITY_HIGH else _grass_mesh
+	var high_grass := cl_q == GraphicsManager.QUALITY_HIGH
+	var tuft := _fine_grass_mesh if high_grass else _grass_mesh
 	for mmi: MultiMeshInstance3D in _grass_chunks:
 		if mmi.multimesh.mesh != tuft:
 			mmi.multimesh.mesh = tuft
 		mmi.visibility_range_end = g_end
+		mmi.visibility_range_end_margin = 18.0 if high_grass else 24.0
+		mmi.visibility_range_fade_mode = (
+			GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if high_grass
+			else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		)
 	for mmi: MultiMeshInstance3D in _fern_chunks:
 		mmi.visibility_range_end = f_end
 	for mmi: MultiMeshInstance3D in _flower_chunks:
@@ -2076,10 +2145,15 @@ func apply_graphics_settings() -> void:
 		mmi.visibility_range_end = peb_end
 		if peb_end <= 0.0:
 			mmi.visible = false
+	var horizon_tuft := _fine_horizon_grass_mesh if high_grass else _horizon_grass_mesh
 	for mmi: MultiMeshInstance3D in _horizon_grass_chunks:
+		if mmi.multimesh.mesh != horizon_tuft:
+			mmi.multimesh.mesh = horizon_tuft
 		mmi.visible = hg_vis
 		mmi.visibility_range_begin = hg_begin
+		mmi.visibility_range_begin_margin = 32.0 if high_grass else 18.0
 		mmi.visibility_range_end = hg_end
+		mmi.visibility_range_end_margin = 60.0 if high_grass else 45.0
 	if _grass_mat != null:
 		_grass_mat.set_shader_parameter("quality_level", fol_q)
 	if _fern_mat != null:
@@ -2155,6 +2229,7 @@ func apply_graphics_settings() -> void:
 			terrain.material.displacement_scale = 1.0 if ter_q >= GraphicsManager.QUALITY_HIGH else 0.0
 			terrain.material.displacement_sharpness = 0.35
 			terrain.material.texture_filtering = 1 if ter_q == GraphicsManager.QUALITY_LOW else 0
+			preload("res://scripts/gameplay/TerrainVisuals.gd").apply(terrain.material, ter_q == GraphicsManager.QUALITY_HIGH)
 
 
 func _collect_mesh_instances_recursive(n: Node, out: Array[MeshInstance3D]) -> void:
@@ -2460,7 +2535,8 @@ func _process(delta: float) -> void:
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
 		var shade_t: float = smoothstep(0.18, 0.92, c_here)
-		var canopy_energy_target: float = _base_ambient_energy * lerpf(1.0, lerpf(1.38, 0.82, _current_night_factor), shade_t)
+		var day_fill := 1.85 if GraphicsManager.get_setting("ssil") == GraphicsManager.QUALITY_HIGH else 1.38
+		var canopy_energy_target: float = _base_ambient_energy * lerpf(1.0, lerpf(day_fill, 0.82, _current_night_factor), shade_t)
 		var canopy_sky_target: float = lerpf(_base_ambient_sky_contrib, _base_ambient_sky_contrib * 0.45, shade_t)
 		_world_env_res.ambient_light_energy = lerpf(_world_env_res.ambient_light_energy, canopy_energy_target, clampf(delta * 4.0, 0.0, 1.0))
 		_world_env_res.ambient_light_sky_contribution = lerpf(_world_env_res.ambient_light_sky_contribution, canopy_sky_target, clampf(delta * 4.0, 0.0, 1.0))

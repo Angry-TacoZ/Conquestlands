@@ -1761,6 +1761,11 @@ func _test_graphics_settings() -> void:
 	_assert_true(float(world._grass_mat.get_shader_parameter("wind_strength")) == 0.0, "Low wind disables grass wind sway")
 	_assert_true(not world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled and not world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale) < 0.01, "Low terrain disables macro, dual scaling, AO & displacement")
 	var lod0_arr: Array = world._forest_lod_groups.get("lod0", [])
+	var tree_mm: MultiMesh = lod0_arr[0].multimesh
+	var low_tree: Mesh = tree_mm.mesh
+	_assert_true(is_equal_approx(world._sun_light.directional_shadow_split_1, 0.30), "Low sets its own near cascade on preset changes")
+	_assert_true(not world._world_env_res.volumetric_fog_enabled and not world._valley_mist.visible, "Low disables volumetric mist")
+	_assert_true(not world.terrain.material.projection_enabled, "Low restores standard terrain projection")
 	_assert_true(lod0_arr.size() > 0 and absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 22.0) < 0.1, "Low forest_lod sets LOD0 end to 22m")
 	_assert_true(lod0_arr.size() > 0 and (lod0_arr[0] as MultiMeshInstance3D).visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF, "Forest LOD uses GPU dithered self-fade")
 	_assert_true(world._horizon_grass_chunks.size() > 0 and not world._horizon_grass_chunks[0].visible, "Low clutter hides horizon grass layer")
@@ -1799,7 +1804,16 @@ func _test_graphics_settings() -> void:
 	var high_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
 	var high_chunks: int = world._chunk_slot_by_coord.size()
 	var high_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	_assert_true(world._world_env_res.volumetric_fog_enabled and world._valley_mist.visible, "High enables drifting valley mist")
+	_assert_true(world.terrain.material.projection_enabled, "High projects textures on steep slopes")
+	_assert_true(tree_mm == lod0_arr[0].multimesh and tree_mm.mesh != low_tree, "High switches tree detail on the same harvestable batch")
+	var detailed_tree := tree_mm.mesh as ArrayMesh
+	var bark_surface := detailed_tree.surface_find_by_name("bark")
+	var leaf_surface := detailed_tree.surface_find_by_name("foliage")
+	_assert_true(bark_surface >= 0 and detailed_tree.surface_get_arrays(bark_surface)[Mesh.ARRAY_TANGENT] != null, "High bark has tangents for normal maps")
+	_assert_true(leaf_surface >= 0 and detailed_tree.surface_get_arrays(leaf_surface)[Mesh.ARRAY_VERTEX] != low_tree.surface_get_arrays(leaf_surface)[Mesh.ARRAY_VERTEX], "High leaf cards differ from Low")
 	var high_mesh: Mesh = world._grass_chunks[high_center_slot].multimesh.mesh
+	_assert_eq(high_mesh.get_faces().size(), 36 * 5 * 3, "High tuft has 36 curved three-segment blades")
 	_assert_true(high_mesh.get_faces().size() > low_mesh.get_faces().size(), "High has more blade geometry per tuft")
 	for mesh: Mesh in [low_mesh, high_mesh, world._horizon_grass_chunks[0].multimesh.mesh]:
 		var arrays := mesh.surface_get_arrays(0)
@@ -1810,8 +1824,8 @@ func _test_graphics_settings() -> void:
 			anchored = anchored and roots[idx[i]] == roots[idx[i+1]] and roots[idx[i]] == roots[idx[i+2]]
 		_assert_true(anchored, "Every blade triangle shares one root coordinate")
 	var high_center_grass: int = world._grass_chunks[high_center_slot].multimesh.instance_count if high_center_slot >= 0 else 0
-	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 180.0) < 0.1, "High shadows sets distance to 180m")
-	_assert_true(world._world_env_res.ssao_light_affect >= 0.6 and world._world_env_res.ssao_intensity >= 3.5, "High SSAO uses strong light_affect (>=0.6) and intensity (>=3.5)")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 245.0) < 0.1, "High shadows reach past the 205m village camera")
+	_assert_true(world._world_env_res.ssao_enabled and world._world_env_res.ssao_light_affect < 0.6 and world._world_env_res.ssao_intensity > 2.4, "High keeps contact shadows without crushing sunlit foliage")
 	_assert_true(world._world_env_res.ssil_intensity >= 1.5, "High SSIL uses strong intensity (>=1.5)")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_2X, "High AA enables 2x MSAA")
 	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_FXAA, "High AA retains FXAA")
@@ -1821,7 +1835,7 @@ func _test_graphics_settings() -> void:
 	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 2, "High clutter sets foliage shader quality_level=2")
 	_assert_true(world.terrain.material.macro_variation_enabled and world.terrain.material.dual_scaling_enabled and world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale - 1.0) < 0.05, "High terrain enables macro, dual scaling, AO & 3D displacement")
 	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 300.0) < 0.1, "High forest_lod sets LOD0 end to 300m")
-	_assert_true(world._horizon_grass_chunks.size() > 0 and world._horizon_grass_chunks[0].visible and absf(world._horizon_grass_chunks[0].visibility_range_end - 780.0) < 0.1, "High clutter shows horizon grass to 780m")
+	_assert_true(world._horizon_grass_chunks.size() > 0 and world._horizon_grass_chunks[0].visible and absf(world._horizon_grass_chunks[0].visibility_range_end - 830.0) < 0.1, "High clutter shows horizon grass to 830m")
 	_assert_true(low_center_grass >= 1000 and low_center_grass == med_center_grass and med_center_grass == high_center_grass, "Close-up center chunk grass density is >=1000 and identical across Low/Med/High (%d == %d == %d)" % [low_center_grass, med_center_grass, high_center_grass])
 	_assert_true(low_chunks == 25 and med_chunks == 49 and high_chunks == 81, "Clutter active chunks scale by draw distance (25 / 49 / 81, actual=%d/%d/%d)" % [low_chunks, med_chunks, high_chunks])
 	_assert_true(low_grass < med_grass and med_grass < high_grass, "Total streamed grass scales by distance Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])

@@ -863,6 +863,55 @@ static func extract_tree_lod_meshes(scn_path: String) -> Dictionary:
 	return result
 
 
+static func apply_high_tree_detail(lod0_chunks: Array, enabled: bool) -> void:
+	## Reuse the same MultiMeshes so harvesting keeps its transform bindings on every tier.
+	for chunk: MultiMeshInstance3D in lod0_chunks:
+		var variant_root := chunk.get_parent()
+		if not variant_root.has_meta("tree_lod0"):
+			continue
+		var source := variant_root.get_meta("tree_lod0") as ArrayMesh
+		var mesh: Mesh = source
+		if enabled:
+			if not variant_root.has_meta("high_tree_lod0"):
+				variant_root.set_meta("high_tree_lod0", _build_high_tree_mesh(source))
+			mesh = variant_root.get_meta("high_tree_lod0") as Mesh
+		if chunk.multimesh.mesh != mesh:
+			chunk.multimesh.mesh = mesh
+
+
+static func _build_high_tree_mesh(source: ArrayMesh) -> ArrayMesh:
+	var detailed := ArrayMesh.new()
+	for surface in source.get_surface_count():
+		var arrays := source.surface_get_arrays(surface)
+		var surface_name := source.surface_get_name(surface)
+		var material := source.surface_get_material(surface)
+		if surface_name == "bark":
+			var bark := material as StandardMaterial3D
+			if bark != null and bark.normal_enabled and bark.normal_texture != null:
+				# Cosmo exports UVs and normals but omits the tangent basis needed by bark normal maps.
+				if arrays[Mesh.ARRAY_TANGENT] == null:
+					var tool := SurfaceTool.new()
+					tool.create_from(source, surface)
+					tool.generate_tangents()
+					arrays = tool.commit_to_arrays()
+				var relief := bark.duplicate() as StandardMaterial3D
+				relief.normal_scale *= 1.22
+				material = relief
+		elif surface_name == "foliage":
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			# Cosmo emits four vertices per leaf card, starting with the two at its base.
+			# Grow around that base so the larger sprays stay attached to their branches.
+			for first in range(0, vertices.size() - 3, 4):
+				var base := (vertices[first] + vertices[first + 1]) * 0.5
+				for corner in range(first, first + 4):
+					vertices[corner] = base + (vertices[corner] - base) * 1.14
+			arrays[Mesh.ARRAY_VERTEX] = vertices
+		detailed.add_surface_from_arrays(source.surface_get_primitive_type(surface), arrays)
+		detailed.surface_set_name(surface, surface_name)
+		detailed.surface_set_material(surface, material)
+	return detailed
+
+
 static func build_tree_multimesh_chunks(
 	parent: Node3D,
 	records: Array[Dictionary],
@@ -904,6 +953,8 @@ static func build_tree_multimesh_chunks(
 		var v_root := Node3D.new()
 		v_root.name = "%s_%s" % [prefix_name, variant]
 		parent.add_child(v_root)
+		if lod_map["lod0"] is ArrayMesh:
+			v_root.set_meta("tree_lod0", lod_map["lod0"])
 
 		var chunks: Array = variant_buckets[variant]
 		for ci in range(chunk_count):

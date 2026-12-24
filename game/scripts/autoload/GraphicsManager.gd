@@ -36,8 +36,8 @@ const TECHNIQUES: Array[Dictionary] = [
 	{"id": "wind", "label": "Foliage Wind", "desc": "Grass, fern, wildflower & tree canopy wind sway and flutter"},
 	{"id": "water", "label": "Water Shaders", "desc": "Refraction, underwater caustics, reflections & foam"},
 	{"id": "sky_clouds", "label": "Sky & Clouds", "desc": "Cumulus self-shadowing & high cirrus cloud layer"},
-	{"id": "terrain", "label": "Terrain Detail", "desc": "Terrain3D bump depth, cavity AO, dual scaling & 3D displacement"},
-	{"id": "post_fx", "label": "Post-Processing & Fog", "desc": "HDR glow & atmospheric aerial perspective"},
+	{"id": "terrain", "label": "Terrain Detail", "desc": "Slope projection, material blending, cavity AO and texture detail"},
+	{"id": "post_fx", "label": "Post-Processing & Fog", "desc": "HDR glow, aerial perspective and drifting valley mist on High"},
 ]
 
 var settings: Dictionary = {}
@@ -215,12 +215,12 @@ func apply_global_render_settings(vp: Viewport = null) -> void:
 	match get_setting("shadows"):
 		QUALITY_LOW:
 			RenderingServer.directional_shadow_atlas_set_size(1024, true)
-			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
+			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW)
 		QUALITY_MEDIUM:
 			RenderingServer.directional_shadow_atlas_set_size(2048, true)
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_LOW)
 		_:
-			RenderingServer.directional_shadow_atlas_set_size(4096, true)
+			RenderingServer.directional_shadow_atlas_set_size(8192, true)
 			RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_HIGH)
 
 	# 3. SSAO Quality (full-res on High for crisp grass roots & bark crevices)

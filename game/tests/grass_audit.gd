@@ -22,15 +22,28 @@ func run():
 	cam.current=true
 	cam.fov=70
 	world.set_time_of_day_hours(14.0,true)
-	var out=ProjectSettings.globalize_path("res://../build/"+("slope_before" if "--before" in OS.get_cmdline_user_args() else "slope_after")+"/")
+	var out=ProjectSettings.globalize_path("res://../build/"+("high_before" if "--before" in OS.get_cmdline_user_args() else "high_after")+"/")
 	DirAccess.make_dir_recursive_absolute(out)
 	const Perf=preload("res://tests/PerfTestUtil.gd")
 	Perf.uncap_framerate("GRASS")
 	for tier in [0,1,2]:
 		GraphicsManager.apply_preset(tier,false)
-		for label in ["slope","bank","far","near"]:
+		for label in ["slope","bank","far","near","village","dawn","bark"]:
 			cam.fov=70
-			if label=="slope":
+			world.set_time_of_day_hours(7.0 if label=="dawn" else 14.0,true)
+			if label=="village" or label=="dawn":
+				cam.global_position=Vector3(-385,world.get_terrain_height(-385,64)+6,64)
+				cam.look_at(Vector3(-440,18,50))
+			elif label=="bark":
+				var tree: ResourceNode
+				var best := INF
+				for node: ResourceNode in world.resource_nodes.values():
+					if node.resource_type=="wood" and node.position.distance_to(Vector3(-426,16,76)) < best:
+						tree=node
+						best=node.position.distance_to(Vector3(-426,16,76))
+				cam.global_position=tree.position+Vector3(2.3,1.7,1.5)
+				cam.look_at(tree.position+Vector3.UP*2.4)
+			elif label=="slope":
 				cam.global_position=Vector3(191,world.get_terrain_height(191,80)+0.38,80)
 				cam.look_at(cam.global_position+Vector3(0.42,0.09,-1))
 			elif label=="bank":
