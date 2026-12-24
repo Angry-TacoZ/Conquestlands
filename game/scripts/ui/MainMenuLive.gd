@@ -606,7 +606,7 @@ func _build_options_panel(holder: Control) -> void:
 	var controls_hdr := _label("CONTROLS", 16, Color(0.95, 0.82, 0.45), "display", HORIZONTAL_ALIGNMENT_LEFT)
 	_outline(controls_hdr, 4, 2)
 	inner.add_child(controls_hdr)
-	_controls_lbl = _label("Mouse — Look around\nLMB — Action (hold with the bow to draw)\nWASD — Move · Shift — Sprint · Space — Jump\nE — Gather / Interact\nTab — Inventory · M — Map · T — Technology · C — Craft\nB — Build mode · R — Rotate build · 1-6 — Hotbar slots\nEsc — Pause / Close panel", 13, Color(0.88, 0.84, 0.72), "body", HORIZONTAL_ALIGNMENT_LEFT)
+	_controls_lbl = _label("Mouse — Look around\nLMB — Action (hold with the bow to draw)\nWASD — Move · Shift — Sprint · Space — Jump / Swim up\nE — Gather / Interact\nTab — Inventory · M — Map · T — Technology · C — Craft\nB — Build mode · R — Rotate build · 1-6 — Hotbar slots\nEsc — Pause / Close panel", 13, Color(0.88, 0.84, 0.72), "body", HORIZONTAL_ALIGNMENT_LEFT)
 	_controls_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	inner.add_child(_controls_lbl)
 

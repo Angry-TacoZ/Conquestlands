@@ -74,6 +74,8 @@ var _time_of_day_override: bool = false
 var preview_mode: bool = false
 var _base_ambient_energy: float = 0.46
 var _base_ambient_sky_contrib: float = 0.76
+var _base_fog_light_color: Color = Color(0.48, 0.64, 0.80)
+var _base_fog_sun_scatter: float = 0.12
 var _current_night_factor: float = 0.0
 var _camp_brazier_lights: Array[OmniLight3D] = []
 
@@ -353,12 +355,9 @@ func _build_environment_and_terrain() -> void:
 		terrain.material.macro_variation_enabled = true
 		terrain.material.dual_scaling_enabled = true
 
-	# Sloped downhill river & tributary water mesh (Forward+ multi-octave flowing water shader)
-	var water_mesh := MeshInstance3D.new()
-	water_mesh.name = "RiverWater"
-	water_mesh.mesh = _build_sloped_water_mesh(128, 1280.0)
-	water_mesh.position = Vector3.ZERO
-	water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Sloped downhill river & tributary water mesh (Forward+ multi-octave flowing water shader).
+	# Built as four z-bands so each band's MeshInstance can select its local
+	# reflection probes (probe selection is per-object).
 	var w_mat := ShaderMaterial.new()
 	_water_mat = w_mat
 	w_mat.shader = WATER_SHADER
@@ -366,8 +365,16 @@ func _build_environment_and_terrain() -> void:
 	w_mat.set_shader_parameter("detail_noise", noise_detail)
 	var sun_fwd: Vector3 = -sun.global_transform.basis.z if sun.is_inside_tree() else Basis.from_euler(sun.rotation).z * -1.0
 	w_mat.set_shader_parameter("sun_dir", sun_fwd.normalized())
-	water_mesh.material_override = w_mat
-	add_child(water_mesh)
+	var water_bands: Array = [[-640.0, -200.0], [-200.0, 60.0], [60.0, 260.0], [260.0, 640.0]]
+	for band_idx in range(water_bands.size()):
+		var band: Array = water_bands[band_idx]
+		var water_mesh := MeshInstance3D.new()
+		water_mesh.name = "RiverWater_B%d" % band_idx
+		water_mesh.mesh = _build_sloped_water_mesh(128, 1280.0, float(band[0]), float(band[1]))
+		water_mesh.position = Vector3(0.0, 0.0, float(band[0]))
+		water_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		water_mesh.material_override = w_mat
+		add_child(water_mesh)
 
 	# 4 arched timber bridges (2 on Central Citadel 360° moat + 2 East tributary road crossings)
 	_build_bridge_between("CitadelBridge_West", Vector2(-69.0, 60.0), Vector2(-27.0, 60.0), 5.4)
@@ -591,9 +598,10 @@ func _apply_time_of_day(snap_ambient: bool = false) -> void:
 			_world_env_res.ambient_light_energy = _base_ambient_energy
 			_world_env_res.ambient_light_sky_contribution = _base_ambient_sky_contrib
 		var fog_col := Color(0.055, 0.085, 0.16).lerp(Color(0.48, 0.64, 0.80), day_t).lerp(Color(0.76, 0.46, 0.34), twilight_t * 0.70)
-		_world_env_res.fog_light_color = fog_col
+		_base_fog_light_color = fog_col
+		_base_fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
 		_world_env_res.fog_light_energy = lerpf(0.55, 0.85, day_t)
-		_world_env_res.fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
+		_update_underwater_fog()
 
 	if _water_mat != null and _sun_light != null:
 		_water_mat.set_shader_parameter("sky_horizon_col", sky_horizon)
@@ -629,25 +637,35 @@ static func is_in_team_base_camp(team: int, x: float, z: float) -> bool:
 	return near_pad or near_village
 
 
-func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
+func _build_sloped_water_mesh(grid_segs: int, span: float, z_min: float = -640.0, z_max: float = 640.0) -> ArrayMesh:
+	# One z-band of the river sheet in local coordinates (instance sits at
+	# z=z_min). Vertex step stays ~10 m; UVs keep the global mapping.
 	var half: float = span * 0.5
+	var band_h: float = z_max - z_min
+	var z_segs: int = maxi(1, int(round(band_h / (span / float(grid_segs)))))
+	var step_z: float = band_h / float(z_segs)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var row_stride: int = grid_segs + 1
-	var step: float = span / float(grid_segs)
-	for gz in range(row_stride):
-		var vz: float = -half + float(gz) * step
-		var v_uv: float = float(gz) / float(grid_segs)
+	var step_x: float = span / float(grid_segs)
+	for gz in range(z_segs + 1):
+		var vz_local: float = float(gz) * step_z
+		var vz: float = z_min + vz_local
+		var v_uv: float = (vz + half) / span
 		var wy: float = TerrainMath.get_water_level(0.0, vz)
 		var wy_p: float = TerrainMath.get_water_level(0.0, vz + 2.0)
 		var nrm := Vector3(0.0, 2.0, -(wy_p - wy)).normalized()
 		for gx in range(row_stride):
-			var vx: float = -half + float(gx) * step
-			var u_uv: float = float(gx) / float(grid_segs)
+			var vx: float = -half + float(gx) * step_x
+			# Bake the downstream flow field: UV = (across_m, along_m),
+			# COLOR = (dir.x, dir.y packed 0..1, speed/1.2, half_width/16).
+			var flow: Dictionary = TerrainMath.get_flow_at(vx, vz)
+			var fdir: Vector2 = flow["dir"]
+			st.set_color(Color(fdir.x * 0.5 + 0.5, fdir.y * 0.5 + 0.5, clampf(float(flow["speed"]) / 1.2, 0.0, 1.0), clampf(float(flow["half_width"]) / 16.0, 0.0, 1.0)))
 			st.set_normal(nrm)
-			st.set_uv(Vector2(u_uv, v_uv))
-			st.add_vertex(Vector3(vx, wy, vz))
-	for gz in range(grid_segs):
+			st.set_uv(Vector2(float(flow["across"]), float(flow["along"])))
+			st.add_vertex(Vector3(vx, wy, vz_local))
+	for gz in range(z_segs):
 		for gx in range(grid_segs):
 			var i0: int = gz * row_stride + gx
 			var i1: int = i0 + 1
@@ -660,6 +678,26 @@ func _build_sloped_water_mesh(grid_segs: int, span: float) -> ArrayMesh:
 			st.add_index(i3)
 			st.add_index(i2)
 	return st.commit()
+
+
+func _update_underwater_fog() -> void:
+	if _world_env_res == null:
+		return
+	var active_cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if active_cam != null and active_cam.global_position.y < TerrainMath.get_water_level(active_cam.global_position.x, active_cam.global_position.z):
+		_world_env_res.fog_depth_begin = 0.3
+		_world_env_res.fog_depth_end = 7.0
+		_world_env_res.fog_light_color = Color(0.05, 0.23, 0.28)
+		_world_env_res.fog_aerial_perspective = 0.0
+		_world_env_res.fog_sun_scatter = 0.0
+		_world_env_res.fog_sky_affect = 1.0
+	else:
+		_world_env_res.fog_depth_begin = 140.0
+		_world_env_res.fog_depth_end = 1350.0
+		_world_env_res.fog_light_color = _base_fog_light_color
+		_world_env_res.fog_aerial_perspective = 0.16
+		_world_env_res.fog_sun_scatter = _base_fog_sun_scatter
+		_world_env_res.fog_sky_affect = 0.08
 
 
 func _build_bridge_between(bridge_name: String, p_start: Vector2, p_end: Vector2, width: float = 5.4) -> void:
@@ -2036,6 +2074,10 @@ func apply_graphics_settings() -> void:
 	# 5. Water & Sky Shader Tiers
 	if _water_mat != null:
 		_water_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("water"))
+	if _world_env_res != null:
+		# Screen-space reflections on High tier only (half-size by project
+		# default). Probes + sky radiance carry Medium/Low.
+		_world_env_res.ssr_enabled = GraphicsManager.get_setting("water") >= GraphicsManager.QUALITY_HIGH
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("quality_level", GraphicsManager.get_setting("sky_clouds"))
 
@@ -2346,6 +2388,12 @@ func _process(delta: float) -> void:
 	var active_cam := get_viewport().get_camera_3d()
 	var cam_pos: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
 	_update_clutter_streaming(cam_pos)
+	_update_underwater_fog()
+	if _water_mat != null and local_player != null:
+		# Ripple rings only while actually swimming (not when crossing a
+		# bridge over deep water, where terrain depth also exceeds 1.15 m).
+		var ripple_pos: Vector3 = local_player.global_position if bool(local_player.get("is_swimming")) else Vector3(-9999.0, -9999.0, -9999.0)
+		_water_mat.set_shader_parameter("player_pos", ripple_pos)
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)
 		var shade_t: float = smoothstep(0.18, 0.92, c_here)

@@ -347,8 +347,11 @@ func _test_survival_tools_and_pickups() -> void:
 
 	_assert_eq(GameConfig.ARENA_HALF_EXTENT, 500.0, "1 km x 1 km map uses ARENA_HALF_EXTENT == 500.0")
 	_assert_true(world.terrain != null and world.terrain.collision_mode == 3, "Terrain3D loaded with FULL_GAME collision")
-	var water_node: MeshInstance3D = world.find_child("RiverWater", true, false) as MeshInstance3D
-	_assert_true(water_node != null and water_node.mesh is ArrayMesh and water_node.material_override is ShaderMaterial, "RiverWater uses sloped ArrayMesh with flowing water ShaderMaterial")
+	var water_bands_ok: bool = true
+	for band_idx in range(4):
+		var water_node: MeshInstance3D = world.find_child("RiverWater_B%d" % band_idx, true, false) as MeshInstance3D
+		water_bands_ok = water_bands_ok and water_node != null and water_node.mesh is ArrayMesh and water_node.material_override is ShaderMaterial
+	_assert_true(water_bands_ok, "RiverWater uses sloped ArrayMesh bands with flowing water ShaderMaterial")
 	for br_name: String in ["CitadelBridge_West", "CitadelBridge_East", "EastTribBridge_Main", "EastTribBridge_South"]:
 		_assert_true(world.find_child(br_name, true, false) != null, "Timber bridge spawned: " + br_name)
 
@@ -403,6 +406,11 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(world_env != null and world_env.environment != null and world_env.environment.ssao_enabled, "WorldEnvironment enables real-time SSAO")
 	_assert_true(world_env != null and world_env.environment != null and world_env.environment.sky != null and world_env.environment.sky.sky_material is ShaderMaterial, "Sky uses drifting cloud ShaderMaterial")
 	_assert_true(world.find_child("PebbleClutter", true, false) == null, "No unlabeled decorative PebbleClutter exists in world")
+	# Clutter expectations below are written for the High tier (9x9 grid,
+	# doubled visibility ranges). Pin the tier for this section so saved
+	# user settings on the test machine cannot change the outcome.
+	var orig_clutter_setting: int = GraphicsManager.get_setting("clutter")
+	GraphicsManager.set_setting("clutter", GraphicsManager.QUALITY_HIGH, false)
 	world.force_refresh_clutter_around(Vector3(-425.0, 15.0, 50.0))
 	var grass_root: Node = world.find_child("GrassClutter", true, false)
 	var grass_chunk_count: int = 0
@@ -450,6 +458,7 @@ func _test_survival_tools_and_pickups() -> void:
 	# Move camera center by 1 chunk to verify incremental slot recycling stays intact
 	world._update_clutter_streaming(Vector3(-393.0, 15.0, 50.0))
 	_assert_eq(world._chunk_slot_by_coord.size(), 81, "Clutter slot recycling keeps all 81 chunk slots mapped after shifting center")
+	GraphicsManager.set_setting("clutter", orig_clutter_setting, false)
 	var all_pickups_labeled: bool = true
 	for gp_uid in world.ground_pickups:
 		var gp_check: Node = world.ground_pickups[gp_uid]
@@ -692,6 +701,68 @@ func _test_survival_tools_and_pickups() -> void:
 			world.call("server_handle_melee", p1, iron_cam.global_position, -iron_cam.global_transform.basis.z, "bronze_pickaxe")
 			_assert_eq(int(p1.inventory.get("iron", 0)) - iron_inv_before, 5, "Owned bronze pickaxe mines iron for 4 + 1 bonus through World path")
 			_assert_true(int(iron_node.get("hp")) < iron_hp_before and not bool(iron_node.get("depleted")), "Owned bronze pickaxe damages iron node without depleting it in one hit")
+		# Swimming: deep main-river water floats the player off the bed,
+		# shallow island water exits swim, respawn teleport clears it.
+		var swim_wy: float = TerrainMath.get_water_level(46.0, 190.0)
+		p1.global_position = Vector3(46.0, swim_wy + 0.4, 190.0)
+		p1.velocity = Vector3.ZERO
+		for _swim_i in range(100):
+			await get_tree().physics_frame
+		_assert_true(bool(p1.get("is_swimming")), "Player enters swim state in deep river water")
+		_assert_true(absf(p1.global_position.y - (swim_wy - 1.33)) < 0.45, "Swimming player floats at surface height (y=%.2f wy=%.2f)" % [p1.global_position.y, swim_wy])
+		_assert_true(not p1.is_on_floor(), "Swimming player is not floor-snapped to the riverbed")
+		p1.global_position = Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 0.4, 60.0)
+		p1.velocity = Vector3.ZERO
+		for _swim_j in range(30):
+			await get_tree().physics_frame
+		_assert_true(not bool(p1.get("is_swimming")), "Player exits swim state in shallow island water")
+		p1.global_position = Vector3(46.0, swim_wy + 0.4, 190.0)
+		p1.velocity = Vector3.ZERO
+		for _swim_k in range(100):
+			await get_tree().physics_frame
+		p1.call("apply_respawn_teleport", Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 1.0, 60.0))
+		_assert_true(not bool(p1.get("is_swimming")), "Respawn teleport clears swim state")
+		# Bridge regression: deep water under a deck must not trigger swim
+		# while walking on the deck, but swimming under the bridge works.
+		var ring_wy: float = TerrainMath.get_water_level(-48.0, 60.0)
+		p1.global_position = Vector3(-48.0, ring_wy + 6.0, 60.0)
+		p1.velocity = Vector3.ZERO
+		for _bridge_i in range(60):
+			await get_tree().physics_frame
+		_assert_true(not bool(p1.get("is_swimming")), "Walking on a bridge over deep water does not trigger swim")
+		_assert_true(p1.is_on_floor(), "Player lands and stands on the bridge deck")
+		p1.global_position = Vector3(-48.0, ring_wy + 0.4, 60.0)
+		p1.velocity = Vector3.ZERO
+		for _bridge_j in range(70):
+			await get_tree().physics_frame
+		_assert_true(bool(p1.get("is_swimming")), "Swimming under a bridge still enters swim state")
+		var w_mat_check: ShaderMaterial = world.get("_water_mat")
+		if w_mat_check != null:
+			await get_tree().process_frame
+			var swim_rp: Vector3 = w_mat_check.get_shader_parameter("player_pos")
+			_assert_true(swim_rp.y > -5000.0 and swim_rp.distance_to(p1.global_position) < 0.5, "Ripple uniform tracks local swimmer while swimming")
+		p1.call("apply_respawn_teleport", Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 1.0, 60.0))
+		if w_mat_check != null:
+			await get_tree().process_frame
+			var dry_rp: Vector3 = w_mat_check.get_shader_parameter("player_pos")
+			_assert_true(dry_rp.x < -5000.0 and dry_rp.y < -5000.0, "Ripple uniform uses off-map sentinel on dry land")
+		var orig_tod_override: bool = bool(world.get("_time_of_day_override"))
+		var orig_cam: Camera3D = get_viewport().get_camera_3d()
+		var test_env: Environment = world.get("_world_env_res")
+		var temp_cam := Camera3D.new()
+		world.add_child(temp_cam)
+		temp_cam.make_current()
+		world.set("_time_of_day_override", true)
+		temp_cam.global_position = Vector3(46.0, swim_wy - 1.2, 190.0)
+		world.call("_update_underwater_fog")
+		_assert_true(test_env.fog_depth_end <= 8.0 and test_env.fog_sky_affect >= 0.9, "Underwater fog activates with sky attenuation even when time-of-day is frozen")
+		temp_cam.global_position = Vector3(46.0, swim_wy + 2.0, 190.0)
+		world.call("_update_underwater_fog")
+		_assert_true(test_env.fog_depth_end >= 1000.0 and test_env.fog_sky_affect <= 0.15, "Surfacing restores distance fog and sky visibility")
+		world.set("_time_of_day_override", orig_tod_override)
+		if orig_cam != null and is_instance_valid(orig_cam):
+			orig_cam.make_current()
+		temp_cam.queue_free()
 		var earned_before_death: int = int(p1.get("_tp_earned_total"))
 		var tp_before_death: int = p1.tech_points
 		world.call("_respawn_player", p1)
@@ -1786,6 +1857,47 @@ func _test_chunked_world_build() -> void:
 		waited2 += 1
 	_assert_true(bool(sw.get("_build_complete")), "Sync world build completes (frames=%d)" % waited2)
 	_assert_eq(_resource_signature(sw), sig_chunked, "Sync and chunked builds produce identical resource IDs, positions and types")
+	# Flow field: downstream directions follow each reach (main southward,
+	# NW trib south-east, east trib south-west, island ring south on both
+	# sides), with per-branch speeds.
+	var flow_main: Dictionary = TerrainMath.get_flow_at(-42.0, -500.0)
+	_assert_true((flow_main["dir"] as Vector2).y > 0.9, "Main river flow points downstream (south)")
+	_assert_eq(float(flow_main["speed"]), 0.9, "Main river flow speed is 0.9 m/s")
+	var flow_nw: Dictionary = TerrainMath.get_flow_at(-228.0, -200.0)
+	_assert_true((flow_nw["dir"] as Vector2).x > 0.6 and (flow_nw["dir"] as Vector2).y > 0.4, "NW tributary flow points south-east downstream")
+	_assert_eq(float(flow_nw["speed"]), 0.6, "Tributary flow speed is 0.6 m/s")
+	var flow_east: Dictionary = TerrainMath.get_flow_at(250.0, 11.0)
+	_assert_true((flow_east["dir"] as Vector2).x < -0.4 and (flow_east["dir"] as Vector2).y > 0.5, "East tributary flow points south-west downstream")
+	var flow_ring_e: Dictionary = TerrainMath.get_flow_at(48.0, 60.0)
+	_assert_true((flow_ring_e["dir"] as Vector2).y > 0.9, "Island ring east side flows south")
+	_assert_eq(float(flow_ring_e["speed"]), 0.4, "Ring flow speed is 0.4 m/s")
+	var flow_ring_w: Dictionary = TerrainMath.get_flow_at(-48.0, 60.0)
+	_assert_true((flow_ring_w["dir"] as Vector2).y > 0.9, "Island ring west side flows south")
+	_assert_true(absf(float(TerrainMath.get_flow_at(14.0, 136.0)["across"])) < 2.0, "Flow across is ~0 on the south reach centerline")
+	# Water reflection setup: no static VRAM-heavy ReflectionProbes; shader
+	# quality and SSR track the water tier through the settings signal.
+	var probe_count: int = 0
+	var node_stack: Array[Node] = [sw]
+	while not node_stack.is_empty():
+		var cur: Node = node_stack.pop_back()
+		if cur is ReflectionProbe:
+			probe_count += 1
+		for child_node in cur.get_children():
+			node_stack.append(child_node)
+	_assert_eq(probe_count, 0, "World spawns no static VRAM-heavy ReflectionProbes")
+	var water_env: Environment = sw.get("_world_env_res")
+	var water_mat: ShaderMaterial = sw.get("_water_mat")
+	var orig_water_setting: int = GraphicsManager.get_setting("water")
+	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_LOW, false)
+	_assert_true(not water_env.ssr_enabled, "SSR stays off on Low water tier")
+	_assert_eq(int(water_mat.get_shader_parameter("quality_level")), GraphicsManager.QUALITY_LOW, "Water shader quality_level tracks Low tier")
+	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_MEDIUM, false)
+	_assert_true(not water_env.ssr_enabled, "SSR stays off on Medium water tier")
+	_assert_eq(int(water_mat.get_shader_parameter("quality_level")), GraphicsManager.QUALITY_MEDIUM, "Water shader quality_level tracks Medium tier")
+	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_HIGH, false)
+	_assert_true(water_env.ssr_enabled, "SSR turns on at High water tier")
+	_assert_eq(int(water_mat.get_shader_parameter("quality_level")), GraphicsManager.QUALITY_HIGH, "Water shader quality_level tracks High tier")
+	GraphicsManager.set_setting("water", orig_water_setting, false)
 	sw.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()
