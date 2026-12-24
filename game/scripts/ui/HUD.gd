@@ -1342,6 +1342,12 @@ func _update_context_prompt(p: Player) -> void:
 		else:
 			_prompt_lbl.text = "BUILD: %s (%s) — %s" % [b_name, cost_str, str(placement.get("reason", "Cannot place here."))]
 		return
+	if _world.chubs and _world.chubs.nearby(p.global_position):
+		_prompt_lbl.text = "Chubs is fetching!" if _world.chubs.playing else "[E] Play fetch with Chubs"
+		return
+	if _world.rengar and _world.rengar.nearby(p.global_position):
+		_prompt_lbl.text = "Rengar is watching the string" if _world.rengar.playing else "[E] Dangle a string for Rengar"
+		return
 	var tn := _world.get_nearest_territory_node(p.global_position, 4.4)
 	if tn:
 		var res_label: String = GameConfig.RESOURCE_LABELS.get(tn.required_resource, tn.required_resource)

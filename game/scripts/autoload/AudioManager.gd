@@ -15,6 +15,7 @@ const SFX_IDS: Array[String] = [
 	"metal_clang",
 	"bear_warning",
 	"deer_call",
+	"chubs_bark",
 	"hit_flesh",
 	"hit_structure",
 	"structure_destroy",

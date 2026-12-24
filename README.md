@@ -14,6 +14,14 @@ A first-person survival crafting and territorial control prototype built for **1
   - **Age 2 (Bronze Age):** Stone Smelter (`Copper + Tin -> Bronze`), Bronze Axe & Pickaxe, Bronze Spear, Improved Leather, Bronze Armor, Bronze-Braced Stone Wall *(playable)*
   - **Age 3 (Iron Age), Age 4 (Medieval), Age 5 (Gunpowder Age):** Roadmap tiers visible in the Tech Tree UI.
 
+## Chubs
+
+Turn around at Crimson spawn and look for the little thatched house by the market stall. Walk within 3 m of Chubs and press **E** to hear his recorded bark and toss a ball. Either team can play. Wait for him to return and wag before throwing again.
+
+## Rengar at Cobalt
+
+Behind the blue spawn pad, look toward the market stall for the padded blue chair. Stand in front of Rengar within 2.6 m and press **E** to dangle a string. Either team can play. Rengar watches, bats at the toy and settles down again.
+
 ## Controls
 - `W A S D` — Move | `Shift` — Sprint | `Space` — Jump
 - `1`–`6` — Select Hotbar Slot (Axe, Pickaxe, Spear, Bow, Wall, Smelter)
