@@ -42,6 +42,7 @@ var _flower_root: Node3D = null
 var _pebble_root: Node3D = null
 var _horizon_grass_root: Node3D = null
 var _grass_mesh: Mesh = null
+var _fine_grass_mesh: Mesh
 var _fern_mesh: Mesh = null
 var _flower_mesh: Mesh = null
 var _pebble_mesh: Mesh = null
@@ -175,6 +176,14 @@ func _ready() -> void:
 		"reed": _make_wind_material(Color(0.12,0.19,0.035), Color(0.66,0.66,0.22), 1.45, 0.12, 1.1, true),
 		"tall_grass": _make_wind_material(Color(0.08,0.16,0.025), Color(0.58,0.63,0.17), 0.8, 0.12, 1.1, true),
 	}
+	# Terrain3D loads a square grid of regions centered on the world origin.
+	# Share one height image across grass materials; reeds retain their waterline placement.
+	var heights := terrain.data.layered_to_image(Terrain3DRegion.TYPE_HEIGHT)
+	var height_texture := ImageTexture.create_from_image(heights)
+	for mat: ShaderMaterial in [_grass_mat, _fiber_materials["tall_grass"]]:
+		mat.set_shader_parameter("ground_blades", true)
+		mat.set_shader_parameter("grass_heights", height_texture)
+		mat.set_shader_parameter("grid_spacing", terrain.vertex_spacing)
 	preload("res://scripts/gameplay/FiberPatches.gd").populate(self, _resources_root, _fiber_materials)
 	await _chunk_yield()
 	if not is_inside_tree():
@@ -937,6 +946,7 @@ func _apply_per_surface_wind(mesh: Mesh, height_m: float, strength: float, speed
 func _spawn_ground_clutter() -> void:
 	# Dynamic camera-centered 9x9 streaming pool (active radius scales 5x5 / 7x7 / 9x9 by Ground Clutter setting)
 	_grass_mesh = _build_grass_tuft_mesh(false)
+	_fine_grass_mesh = _build_grass_tuft_mesh(false, true)
 	_fern_mesh = _extract_first_mesh("res://assets/models/clutter_fern.glb")
 	_pebble_mesh = _extract_first_mesh("res://assets/models/clutter_pebbles.glb")
 	_flower_mats.clear()
@@ -1071,12 +1081,12 @@ func _spawn_ground_clutter() -> void:
 	_build_horizon_grass_layer()
 
 
-func _build_grass_tuft_mesh(far: bool) -> ArrayMesh:
+func _build_grass_tuft_mesh(far: bool, fine := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242
-	var blade_count: int = 6 if far else 16
+	var blade_count: int = 6 if far else (30 if fine else 16)
 	var blade_uvs := [
 		Vector2(0.0, 1.0), Vector2(1.0, 1.0),
 		Vector2(0.0, 0.44), Vector2(1.0, 0.44), Vector2(0.5, 0.0),
@@ -1087,12 +1097,16 @@ func _build_grass_tuft_mesh(far: bool) -> ArrayMesh:
 		var outward := Vector3(cos(angle), 0.0, sin(angle))
 		var side := Vector3(-outward.z, 0.0, outward.x)
 		var root: Vector3 = outward * rng.randf_range(0.06, 0.34) + side * rng.randf_range(-0.08, 0.08)
-		var height: float = rng.randf_range(0.16, 0.34)
+		var height := rng.randf_range(0.12, 0.39) if fine else rng.randf_range(0.16, 0.34)
 		var width: float = rng.randf_range(0.014, 0.030) * (2.6 if far else 1.0)
-		var lean: float = rng.randf_range(0.07, 0.18)
+		if fine:
+			width *= 0.52
+		var lean := height * rng.randf_range(0.18, 0.62) if fine else rng.randf_range(0.07, 0.18)
 		var middle: Vector3 = root + Vector3.UP * height * 0.56 + outward * lean * 0.25
 		var tip: Vector3 = root + Vector3.UP * height + outward * lean + side * width * 0.40
 		var blade := [root - side * width, root + side * width, middle - side * width * 0.58, middle + side * width * 0.58, tip]
+		# UV2 carries the blade's undeformed root for every vertex, including the tip.
+		st.set_uv2(Vector2(root.x, root.z))
 		for index: int in blade_indices:
 			st.set_uv(blade_uvs[index])
 			st.add_vertex(blade[index])
@@ -2049,7 +2063,10 @@ func apply_graphics_settings() -> void:
 		_:
 			_clutter_active_radius = 4 # 9x9 = 81 chunks
 	_pebble_draw_end = peb_end
+	var tuft := _fine_grass_mesh if cl_q == GraphicsManager.QUALITY_HIGH else _grass_mesh
 	for mmi: MultiMeshInstance3D in _grass_chunks:
+		if mmi.multimesh.mesh != tuft:
+			mmi.multimesh.mesh = tuft
 		mmi.visibility_range_end = g_end
 	for mmi: MultiMeshInstance3D in _fern_chunks:
 		mmi.visibility_range_end = f_end

@@ -1741,6 +1741,10 @@ func _test_graphics_settings() -> void:
 	var low_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
 	var low_chunks: int = world._chunk_slot_by_coord.size()
 	var low_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	var low_mesh: Mesh = world._grass_chunks[low_center_slot].multimesh.mesh
+	_assert_true(world._grass_mat.get_shader_parameter("ground_blades"), "Short grass follows the terrain")
+	_assert_true(world._fiber_materials["tall_grass"].get_shader_parameter("ground_blades"), "Tall grass follows the terrain")
+	_assert_true(not world._fiber_materials["reed"].get_shader_parameter("ground_blades"), "Reeds retain waterline placement")
 	var low_center_grass: int = world._grass_chunks[low_center_slot].multimesh.instance_count if low_center_slot >= 0 else 0
 	var vp: Viewport = world.get_viewport()
 	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Low shadows uses 2 splits")
@@ -1795,6 +1799,16 @@ func _test_graphics_settings() -> void:
 	var high_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
 	var high_chunks: int = world._chunk_slot_by_coord.size()
 	var high_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	var high_mesh: Mesh = world._grass_chunks[high_center_slot].multimesh.mesh
+	_assert_true(high_mesh.get_faces().size() > low_mesh.get_faces().size(), "High has more blade geometry per tuft")
+	for mesh: Mesh in [low_mesh, high_mesh, world._horizon_grass_chunks[0].multimesh.mesh]:
+		var arrays := mesh.surface_get_arrays(0)
+		var roots: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var anchored: bool = roots.size() == arrays[Mesh.ARRAY_VERTEX].size()
+		for i in range(0, idx.size(), 3):
+			anchored = anchored and roots[idx[i]] == roots[idx[i+1]] and roots[idx[i]] == roots[idx[i+2]]
+		_assert_true(anchored, "Every blade triangle shares one root coordinate")
 	var high_center_grass: int = world._grass_chunks[high_center_slot].multimesh.instance_count if high_center_slot >= 0 else 0
 	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 180.0) < 0.1, "High shadows sets distance to 180m")
 	_assert_true(world._world_env_res.ssao_light_affect >= 0.6 and world._world_env_res.ssao_intensity >= 3.5, "High SSAO uses strong light_affect (>=0.6) and intensity (>=3.5)")

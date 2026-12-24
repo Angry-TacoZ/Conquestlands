@@ -22,15 +22,18 @@ func run():
 	cam.current=true
 	cam.fov=70
 	world.set_time_of_day_hours(14.0,true)
-	var out=ProjectSettings.globalize_path("res://../build/"+("before" if "--before" in OS.get_cmdline_user_args() else "after")+"/")
+	var out=ProjectSettings.globalize_path("res://../build/"+("slope_before" if "--before" in OS.get_cmdline_user_args() else "slope_after")+"/")
 	DirAccess.make_dir_recursive_absolute(out)
 	const Perf=preload("res://tests/PerfTestUtil.gd")
 	Perf.uncap_framerate("GRASS")
 	for tier in [0,1,2]:
 		GraphicsManager.apply_preset(tier,false)
-		for label in ["bank","far","near"]:
+		for label in ["slope","bank","far","near"]:
 			cam.fov=70
-			if label=="bank":
+			if label=="slope":
+				cam.global_position=Vector3(191,world.get_terrain_height(191,80)+0.38,80)
+				cam.look_at(cam.global_position+Vector3(0.42,0.09,-1))
+			elif label=="bank":
 				cam.global_position=Vector3(56,world.get_terrain_height(56,263)+2,263)
 				cam.look_at(Vector3(68,TerrainMath.get_water_level(68,242),242))
 			elif label=="far":

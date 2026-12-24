@@ -18,6 +18,8 @@ static func _mesh(reed: bool) -> ArrayMesh:
 		var mid := root + Vector3.UP * height * 0.64 + lean * 0.28
 		var tip := root + Vector3.UP * height + lean
 		var blade := [root-w, root+w, mid-w, mid+w, tip]
+		if not reed:
+			st.set_uv2(Vector2(root.x, root.z))
 		st.set_color(Color(1.0, rng.randf_range(0.82, 1.0), 0.8))
 		for j in [0,1,3,0,3,2,2,3,4]:
 			st.set_uv(Vector2(0.5 if j == 4 else float(j % 2), 1.0 - float(j / 2) * 0.5))

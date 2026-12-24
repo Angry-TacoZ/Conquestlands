@@ -5,6 +5,9 @@ uniform vec3 base_color : source_color = vec3(0.07, 0.19, 0.05);
 uniform vec3 tip_color : source_color = vec3(0.25, 0.43, 0.12);
 uniform vec3 gust_highlight_color : source_color = vec3(0.40, 0.55, 0.17);
 uniform vec3 backlight_color : source_color = vec3(0.32, 0.48, 0.14);
+uniform bool ground_blades = false;
+uniform sampler2D grass_heights : filter_linear, repeat_disable;
+uniform float grid_spacing = 1.25;
 uniform float blade_height = 0.50;
 uniform vec2 wind_direction = vec2(0.85, 0.52);
 uniform float wind_strength = 0.22;
@@ -46,6 +49,18 @@ void vertex() {
 	v_uv = UV;
 	v_inst_tint = use_instance_color ? COLOR.rgb : vec3(1.0);
 
+	// Anchor first so sway never changes the sampled height. MODEL_MATRIX is yaw + scale.
+	if (ground_blades && MODEL_MATRIX[1].y > 0.001) { // Skip hidden, harvested instances.
+		vec3 root = (MODEL_MATRIX * vec4(UV2.x, 0.0, UV2.y, 1.0)).xyz;
+		vec2 texel = root.xz / grid_spacing + 0.5;
+		vec2 uv = 0.5 + texel / vec2(textureSize(grass_heights, 0));
+		float ground = textureLod(grass_heights, uv, 0.0).r;
+		// The terrain is triangulated. Extend only the foot below the filtered
+		// surface so ridges between height samples don't expose flat cut ends.
+		float burial = UV.y > 0.99 ? 0.15 : 0.035;
+		VERTEX.y += (ground - root.y - burial) / MODEL_MATRIX[1].y;
+	}
+
 	// Skip wind math completely when Foliage Wind is set to Low (0.0)
 	if (wind_strength <= 0.0001 && flutter_strength <= 0.0001) {
 		v_gust = 0.0;
@@ -67,6 +82,7 @@ void vertex() {
 		float push = (0.18 + gust * 0.95) * wind_strength * bend;
 		float flutter = flutter_n * flutter_strength * (h * h * h) * (0.45 + 0.55 * gust);
 		vec2 disp_xz = w_dir * (push + flutter * 0.5) + w_perp * flutter;
+		if (ground_blades) { disp_xz *= 0.55; }
 		float droop = -length(disp_xz) * 0.28 * bend;
 
 		VERTEX += inverse(mat3(MODEL_MATRIX)) * vec3(disp_xz.x, droop, disp_xz.y);
@@ -95,17 +111,18 @@ void fragment() {
 		float vein_shade = mix(0.90, 1.08, midrib * 0.55 + veins * 0.45);
 		col *= mix(1.0, vein_shade, 0.55);
 
-		vec3 base_n = normalize(mix(up_n, geo_n, 0.58));
+		vec3 base_n = normalize(mix(up_n, geo_n, ground_blades ? 0.27 : 0.58));
 		if (quality_level >= 2) {
 			// High: procedural tangent-space bump across the blade V-crease and parallel veins
 			float crease_slope = sin(v_uv.x * 3.14159265) * sign(u_centered);
 			float vein_slope = cos(v_uv.x * 28.0) * 0.32;
 			float tip_slope = (0.5 - v_height) * 0.18;
+			float relief = ground_blades ? bump_strength * 0.25 : bump_strength;
 			vec3 t_dir = normalize(TANGENT);
 			vec3 b_dir = normalize(BINORMAL);
-			NORMAL = normalize(base_n + t_dir * ((crease_slope * 0.72 + vein_slope) * bump_strength) + b_dir * (tip_slope * bump_strength));
+			NORMAL = normalize(base_n + t_dir * ((crease_slope * 0.72 + vein_slope) * relief) + b_dir * (tip_slope * relief));
 			ROUGHNESS = mix(0.86, 0.46, smoothstep(0.08, 0.78, v_height)) * mix(1.08, 0.88, veins);
-			SPECULAR = 0.42;
+			SPECULAR = ground_blades ? 0.18 : 0.42;
 			BACKLIGHT = backlight_color * (0.72 + 0.28 * v_gust) * smoothstep(0.12, 0.95, v_height) * clamp(tint_lum, 0.25, 1.0);
 		} else {
 			NORMAL = base_n;
