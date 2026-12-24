@@ -70,9 +70,14 @@ const TREE_LABELS := {
 
 static var _shared_trunk_shapes: Dictionary = {}
 
+const FIBER_TYPES := GameConfig.FIBER_PLANTS
+const FIBER_COLLISION_LAYER := 32
+
 const NODE_MAX_HP := {
 	"wood": 60,
 	"bush": 30,
+	"tall_grass": 20,
+	"reed": 20,
 	"stone": 75,
 	"copper": 90,
 	"tin": 90,
@@ -93,6 +98,8 @@ var use_shared_multimesh: bool = false
 var _mm_entries: Array = [] # Array of [MultiMesh, int_index, Transform3D]
 var _mm_hidden: bool = false
 var _trunk_radius_override: float = 0.0
+var _fiber_radius: float = 0.5
+var _fiber_height: float = 0.8
 
 var _fracture: BoulderBreak
 var _mesh_holder: Node3D
@@ -102,7 +109,6 @@ var _world_ref = null
 
 
 func _ready() -> void:
-	collision_layer = 4 # Layer 3
 	collision_mask = 0
 	set_process(false)
 	if get_parent() != null and get_parent().get_parent() != null:
@@ -151,8 +157,19 @@ func setup_multimesh_tree(uid: String, pos: Vector3, yaw: float, variant: String
 		_build_visuals()
 
 
+func setup_multimesh_fiber(uid: String, kind: String, pos: Vector3, yaw: float, mm_entries: Array, radius: float, height: float) -> void:
+	assert(kind in FIBER_TYPES)
+	use_shared_multimesh = true
+	_mm_entries = mm_entries
+	_fiber_radius = radius
+	_fiber_height = height
+	setup(uid, kind, pos, yaw)
+
+
 func _build_visuals() -> void:
-	if not use_shared_multimesh:
+	var is_fiber := resource_type in FIBER_TYPES
+	collision_layer = FIBER_COLLISION_LAYER if is_fiber else 4
+	if not use_shared_multimesh and not is_fiber:
 		if _mesh_holder:
 			_mesh_holder.queue_free()
 		_mesh_holder = Node3D.new()
@@ -198,6 +215,12 @@ func _build_visuals() -> void:
 		shape.height = 1.25
 		_collider.shape = shape
 		_collider.position = Vector3(0, 0.625, 0)
+	elif is_fiber:
+		var shape := CylinderShape3D.new()
+		shape.radius = _fiber_radius
+		shape.height = _fiber_height
+		_collider.shape = shape
+		_collider.position = Vector3(0, _fiber_height * 0.5, 0)
 	elif resource_type == "stone" and tree_variant == "outcrop":
 		# Wider, flatter boulder used in forest clearings.
 		var shape := CylinderShape3D.new()
@@ -212,7 +235,7 @@ func _build_visuals() -> void:
 		_collider.shape = shape
 		_collider.position = Vector3(0, 0.8, 0)
 
-	if not use_shared_multimesh:
+	if not use_shared_multimesh and not is_fiber:
 		if not _label:
 			_label = Label3D.new()
 			_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -283,13 +306,17 @@ func apply_harvest(damage: int, tool_tier: int = 1) -> Dictionary:
 	if depleted:
 		return {"amount": 0, "depleted": true}
 	hp = maxi(0, hp - damage)
+	var is_fiber := resource_type in FIBER_TYPES
 	var yield_resource: String = "wood" if resource_type == "bush" else resource_type
 	var base_yield: int = 2
-	if resource_type in GameConfig.MINERALS and tool_tier >= 2:
+	if is_fiber:
+		yield_resource = "plant_fiber"
+		base_yield = clampi(tool_tier, 1, 3)
+	elif resource_type in GameConfig.MINERALS and tool_tier >= 2:
 		base_yield = 4
 	elif resource_type in ["wood", "bush"] and tool_tier >= 2:
 		base_yield = 3
-	var bonus: int = (1 if resource_type == "bush" else 2) if hp == 0 else 0
+	var bonus: int = (1 if resource_type == "bush" else 2) if hp == 0 and not is_fiber else 0
 	var total_yield: int = base_yield + bonus
 	if hp == 0:
 		depleted = true

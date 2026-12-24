@@ -31,6 +31,7 @@ const DEFAULT_MATCH_DURATION_SEC: float = 3600.0
 const RESPAWN_TIME_SEC: float = 5.0
 const SMELTER_INTERACT_RADIUS: float = 6.0
 
+const FIBER_PLANTS := ["tall_grass", "reed"]
 const MINERALS := ["stone", "copper", "tin", "iron"]
 const RESOURCE_LABELS := {
 	"wood": "Wood",
@@ -42,6 +43,7 @@ const RESOURCE_LABELS := {
 	"bronze": "Bronze",
 	"arrows": "Arrows",
 	"yarrow": "Yarrow",
+	"plant_fiber": "Plant Fiber",
 }
 
 const NODE_DEFINITIONS: Array[Dictionary] = [
@@ -92,6 +94,7 @@ const STARTING_INVENTORY := {
 	"bronze": 0,
 	"arrows": 0,
 	"yarrow": 0,
+	"plant_fiber": 0,
 }
 
 const STARTING_TECH_POINTS: int = 2

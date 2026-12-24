@@ -34,7 +34,9 @@ var pick_tier_id: String = ""
 var spear_tier_id: String = ""
 var has_bow: bool = false
 
-var active_slot: int = 0 # 0:Axe, 1:Pickaxe, 2:Spear, 3:Bow, 4:Wall, 5:Smelter
+const SICKLE_SLOT := 6
+var sickle_owned: bool = false
+var active_slot: int = 0 # 0:Axe, 1:Pickaxe, 2:Spear, 3:Bow, 4:Wall, 5:Smelter, 6:Sickle
 var wall_variant: String = "wood_palisade"
 var build_yaw: float = 0.0
 
@@ -78,6 +80,7 @@ var aimed_resource: Object = null
 var _vm_pivot: Node3D
 var _fp_right_arm: Node3D
 var _fp_right_bracer: MeshInstance3D
+var _vm_sickle: Node3D
 var _vm_stone_axe: Node3D
 var _vm_bronze_axe: Node3D
 var _vm_stone_pick: Node3D
@@ -139,6 +142,7 @@ func configure(p_id: int, p_name: String, p_team: int, spawn_pos: Vector3, world
 	pick_tier_id = ""
 	spear_tier_id = ""
 	has_bow = false
+	sickle_owned = false
 	hp = max_hp
 	stamina = 100.0
 	is_dead = false
@@ -185,6 +189,7 @@ func _build_rig() -> void:
 	_fp_right_bracer = r_arm_built["bracer"]
 	_vm_pivot.add_child(_fp_right_arm)
 
+	_vm_sickle = _load_viewmodel("res://assets/models/fp_stone_sickle.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
 	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
 	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
 	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
@@ -361,7 +366,7 @@ func is_unarmed() -> bool:
 		return true
 	if active_slot == 3 and not has_bow:
 		return true
-	return false
+	return active_slot == SICKLE_SLOT and not sickle_owned
 
 
 func _update_local_or_remote_setup() -> void:
@@ -430,6 +435,7 @@ func _refresh_viewmodel_visibility() -> void:
 	if _fp_legs_root:
 		_fp_legs_root.visible = local and not is_dead
 
+	_vm_sickle.visible = active_slot == SICKLE_SLOT and sickle_owned and not is_dead
 	_vm_stone_axe.visible = (active_slot == 0) and (axe_tier_id == "stone_axe") and not is_dead
 	_vm_bronze_axe.visible = (active_slot == 0) and (axe_tier_id == "bronze_axe") and not is_dead
 	_vm_stone_pick.visible = (active_slot == 1) and (pick_tier_id == "stone_pickaxe") and not is_dead
@@ -479,6 +485,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_select_slot(4)
 		elif event.is_action_pressed("slot_6"):
 			_select_slot(5)
+		elif event.is_action_pressed("slot_7"):
+			_select_slot(SICKLE_SLOT)
 		elif event.is_action_pressed("toggle_build"):
 			if active_slot == 4 and unlocked_techs.has("reinforced_wall"):
 				wall_variant = "reinforced_wall" if wall_variant == "wood_palisade" else "wood_palisade"
@@ -500,7 +508,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _select_slot(slot: int) -> void:
-	active_slot = clampi(slot, 0, 5)
+	active_slot = clampi(slot, 0, SICKLE_SLOT)
 	if active_slot != 3:
 		_cancel_bow_draw()
 	var target_weapon: String = ""
@@ -512,6 +520,8 @@ func _select_slot(slot: int) -> void:
 		target_weapon = spear_tier_id
 	elif active_slot == 3 and has_bow:
 		target_weapon = "light_bow"
+	elif active_slot == SICKLE_SLOT and sickle_owned:
+		target_weapon = "stone_sickle"
 	if target_weapon != "" and str(equipment.get("weapon", "")) != target_weapon:
 		if multiplayer.has_multiplayer_peer():
 			request_select_hotbar_weapon.rpc_id(1, target_weapon)
@@ -583,6 +593,12 @@ func _perform_primary_action() -> void:
 			return
 		weapon_id = spear_tier_id
 		AudioManager.trigger_combat_music(12.0)
+	elif active_slot == SICKLE_SLOT:
+		if not sickle_owned:
+			if world_ref and world_ref.hud:
+				world_ref.hud.show_toast("Craft a Stone Sickle [C] first.")
+			return
+		weapon_id = "stone_sickle"
 
 	var stats := TechTree.get_weapon_stats(weapon_id)
 	_attack_cooldown = float(stats["cooldown"])
@@ -590,7 +606,10 @@ func _perform_primary_action() -> void:
 	var cam_dir := -_camera.global_transform.basis.z
 	var aiming_pickup: bool = false
 	var space := get_world_3d().direct_space_state
-	var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * float(stats["range"]), 4)
+	var ray_mask := 4
+	if TechTree.is_fiber_blade(weapon_id):
+		ray_mask |= ResourceNode.FIBER_COLLISION_LAYER
+	var rq := PhysicsRayQueryParameters3D.create(cam_pos, cam_pos + cam_dir.normalized() * float(stats["range"]), ray_mask)
 	rq.exclude = [get_rid()]
 	var hit := space.intersect_ray(rq)
 	if not hit.is_empty() and hit["collider"] is GroundPickup:
@@ -1091,6 +1110,7 @@ func _recompute_derived_gear_from_state() -> void:
 	pick_tier_id = "bronze_pickaxe" if owned.has("bronze_pickaxe") else ("stone_pickaxe" if owned.has("stone_pickaxe") else "")
 	spear_tier_id = "bronze_spear" if owned.has("bronze_spear") else ("spear" if owned.has("spear") else "")
 	has_bow = owned.has("light_bow")
+	sickle_owned = owned.has("stone_sickle")
 
 
 func _slot_for_weapon_id(w_id: String) -> int:
@@ -1102,6 +1122,8 @@ func _slot_for_weapon_id(w_id: String) -> int:
 		return 2
 	elif w_id == "light_bow":
 		return 3
+	elif w_id == "stone_sickle":
+		return SICKLE_SLOT
 	return active_slot
 
 
@@ -1323,6 +1345,7 @@ func sync_player_state(
 		next_techs.append(str(t))
 	unlocked_techs = next_techs
 	equipped_armor = p_armor
+	var prev_sickle := sickle_owned
 	var prev_axe := axe_tier_id
 	var prev_pick := pick_tier_id
 	axe_tier_id = p_axe
@@ -1334,11 +1357,14 @@ func sync_player_state(
 		next_bag.append(str(b))
 	bag_items = next_bag
 	equipment = p_equip.duplicate(true)
+	sickle_owned = equipment.get("weapon", "") == "stone_sickle" or bag_items.has("stone_sickle")
 	if is_local_player():
 		if prev_axe == "" and axe_tier_id != "":
 			active_slot = 0
 		elif prev_pick == "" and pick_tier_id != "":
 			active_slot = 1
+		elif not prev_sickle and str(equipment.get("weapon", "")) == "stone_sickle":
+			active_slot = SICKLE_SLOT
 	_refresh_viewmodel_visibility()
 	if _tp_root:
 		_tp_root.visible = not is_dead

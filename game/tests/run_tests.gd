@@ -212,6 +212,14 @@ func _test_survival_tools_and_pickups() -> void:
 	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_pickaxe", "wood").get("ok", true)), "Stone Pickaxe cannot harvest trees")
 	_assert_true(not bool(TechTree.can_tool_harvest_node("bronze_pickaxe", "bush").get("ok", true)), "Bronze Pickaxe cannot harvest bushes")
 
+	for plant_type: String in ["tall_grass", "reed"]:
+		for tool: String in ["stone_axe", "bronze_axe", "stone_sickle"]:
+			_assert_true(bool(TechTree.can_tool_harvest_node(tool, plant_type).ok), "%s cuts %s" % [tool, plant_type])
+		for tool: String in ["hands", "stone_pickaxe", "bronze_pickaxe", "spear", "bronze_spear", "light_bow"]:
+			_assert_true(not bool(TechTree.can_tool_harvest_node(tool, plant_type).ok), "%s cannot cut %s" % [tool, plant_type])
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_sickle", "short_grass").ok), "Short grass is decorative")
+	_assert_true(not bool(TechTree.can_tool_harvest_node("stone_sickle", "wood").ok), "Stone Sickle cannot harvest trees")
+
 	# 2. Live World spawn (Solo Test Mode host), empty-handed start, tech sync, crafting UI, ground pickups, and bush resource nodes
 	var solo_err: int = NetworkManager.start_solo_test("TestBlue", GameConfig.TEAM_BLUE, {}, false)
 	_assert_eq(solo_err, OK, "Solo Test Mode starts cleanly for survival regression")
@@ -845,9 +853,90 @@ func _test_survival_tools_and_pickups() -> void:
 		_assert_eq(String(oc_hit.get("resource", "")), "stone", "Converted outcrop harvests as stone")
 		_assert_true(int(oc_hit.get("amount", 0)) > 0, "Converted outcrop yields stone on pickaxe harvest")
 
+	if p1 != null:
+		await _test_fiber_harvest(world, p1)
 	world.queue_free()
 	await get_tree().process_frame
 	NetworkManager.leave_game()
+
+
+func _test_fiber_harvest(world: World, player: Player) -> void:
+	var harvest_pos := Vector3(0.0, 120.0, 0.0)
+	var strike_origin := harvest_pos + Vector3(0.0, 0.5, 1.5)
+	player.global_position = strike_origin - Vector3(0.0, 1.5, 0.0)
+	player.inventory["wood"] = 2
+	player.inventory["stone"] = 2
+	player.equipment["weapon"] = ""
+	player.bag_items.assign(["stone_axe", "bronze_axe"])
+	player._recompute_derived_gear_from_state()
+	_assert_eq(int(player.inventory.get("plant_fiber", -1)), 0, "Plant Fiber starts at zero")
+
+	for plant_type: String in ["tall_grass", "reed"]:
+		var visual := MultiMesh.new()
+		visual.transform_format = MultiMesh.TRANSFORM_3D
+		visual.mesh = BoxMesh.new()
+		visual.instance_count = 1
+		var visible_transform := Transform3D(Basis.IDENTITY, harvest_pos)
+		visual.set_instance_transform(0, visible_transform)
+		var plant := ResourceNode.new()
+		plant.setup_multimesh_fiber("test_fiber_" + plant_type, plant_type, harvest_pos, 0.0, [[visual, 0, visible_transform]], 0.45, 1.0)
+		world.add_child(plant)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var fiber_before := int(player.inventory["plant_fiber"])
+		var rejected: Array[String] = ["hands", "bronze_pickaxe", "spear"]
+		if not player.sickle_owned:
+			rejected.append("stone_sickle")
+		for tool: String in rejected:
+			world.server_handle_melee(player, strike_origin, Vector3.FORWARD, tool)
+			_assert_eq(plant.hp, plant.max_hp, "%s leaves %s intact" % [tool, plant_type])
+			_assert_eq(int(player.inventory["plant_fiber"]), fiber_before, "%s gains no Fiber" % tool)
+
+		if not player.sickle_owned:
+			player.request_craft_item("stone_sickle")
+			_assert_true(player.sickle_owned, "Crafting Stone Sickle grants ownership")
+			_assert_eq(player.active_slot, Player.SICKLE_SLOT, "Crafted sickle selects hotbar slot 7")
+			_assert_true(player._vm_sickle.visible and player._vm_sickle.get_child_count() > 0, "Crafted sickle shows its first-person model")
+			_assert_eq(int(player.inventory["wood"]) + int(player.inventory["stone"]), 0, "Sickle recipe consumes two wood and two stone")
+
+		for tool: String in ["stone_axe", "bronze_axe", "stone_sickle"]:
+			var expected_yield: int = {"stone_axe": 1, "bronze_axe": 2, "stone_sickle": 3}[tool]
+			player.request_select_hotbar_weapon(tool)
+			fiber_before = int(player.inventory["plant_fiber"])
+			world.server_handle_melee(player, strike_origin, Vector3.FORWARD, tool)
+			_assert_eq(int(player.inventory["plant_fiber"]) - fiber_before, expected_yield, "%s cuts %s for %d Fiber" % [tool, plant_type, expected_yield])
+			_assert_true(plant.depleted and plant._collider.disabled and plant._mm_hidden, "Cut %s is depleted, hidden, and has no collider" % plant_type)
+			if DisplayServer.get_name() != "headless":
+				_assert_true(visual.get_instance_transform(0).origin.y < -900.0, "Cut %s hides its clump on the GPU" % plant_type)
+			_assert_eq(int(plant.apply_harvest(20).amount), 0, "Cut clump gives no repeat payout")
+			plant.respawn_node()
+			_assert_true(not plant.depleted and not plant._collider.disabled and not plant._mm_hidden, "Respawn restores %s" % plant_type)
+			if DisplayServer.get_name() != "headless":
+				_assert_true(visual.get_instance_transform(0).is_equal_approx(visible_transform), "Respawn restores %s GPU transform" % plant_type)
+			await get_tree().physics_frame
+		plant.queue_free()
+		await get_tree().process_frame
+
+	# Exercise real map instances and their registered sync IDs as well as isolated fixtures.
+	for kind: String in ["reed","tall_grass"]:
+		var target: ResourceNode
+		for node: ResourceNode in world.resource_nodes.values():
+			if node.resource_type == kind:
+				target = node
+				break
+		_assert_true(target != null, "World generated " + kind)
+		if target == null:
+			continue
+		var eye := target.global_position + Vector3.UP * 1.9
+		player.global_position = target.global_position + Vector3.RIGHT * 8.0
+		world.server_handle_melee(player, eye, Vector3.DOWN, "stone_sickle")
+		_assert_true(not target.depleted, "Reject remote strike on " + kind)
+		player.global_position = target.global_position
+		var before := int(player.inventory["plant_fiber"])
+		world.server_handle_melee(player, eye, Vector3.DOWN, "stone_sickle")
+		_assert_true(target.depleted and target._mm_hidden and int(player.inventory["plant_fiber"]) == before + 3, "Cut generated " + kind)
+		world.sync_resource_node(target.node_uid, false, target.max_hp)
+		_assert_true(not target.depleted and not target._mm_hidden, "Restore registered " + kind)
 
 
 func _test_wildlife_and_forest() -> void:
@@ -1211,7 +1300,9 @@ func _test_inventory_and_equipment() -> void:
 		world.hud._rebuild_inventory_panel()
 		await get_tree().process_frame
 		_assert_eq(world.hud._equip_slots.size(), 7, "Character panel exposes all 7 equipment slots")
-		_assert_eq(world.hud._resource_row.get_child_count(), 9, "Resources pouch displays 9 icon tiles")
+		var resource_tiles: Array[Node] = world.hud._resource_grid.get_children()
+		_assert_eq(resource_tiles.size(), 10, "Resources pouch displays 10 icon tiles")
+		_assert_true(resource_tiles.any(func(tile: InventorySlot) -> bool: return tile.item_id == "plant_fiber"), "Resources pouch includes a Plant Fiber tile")
 		_assert_eq(world.hud._bag_grid.get_child_count(), 24, "Gear bag grid displays 24 slot tiles")
 		_assert_true(world.hud._xp_bar != null and world.hud._lvl_lbl != null, "HUD exposes XP ProgressBar and Level label")
 		_assert_true(world.hud._talent_tree_view != null, "HUD creates branching TalentTreeView inside [T] modal")
@@ -1429,6 +1520,7 @@ func _test_glb_models() -> void:
 	var expected_models: Array[String] = [
 		"player_character.glb",
 		"fp_stone_axe.glb",
+		"fp_stone_sickle.glb",
 		"fp_stone_pickaxe.glb",
 		"fp_bronze_axe.glb",
 		"fp_bronze_pickaxe.glb",
@@ -1649,6 +1741,10 @@ func _test_graphics_settings() -> void:
 	var low_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
 	var low_chunks: int = world._chunk_slot_by_coord.size()
 	var low_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	var low_mesh: Mesh = world._grass_chunks[low_center_slot].multimesh.mesh
+	_assert_true(world._grass_mat.get_shader_parameter("ground_blades"), "Short grass follows the terrain")
+	_assert_true(world._fiber_materials["tall_grass"].get_shader_parameter("ground_blades"), "Tall grass follows the terrain")
+	_assert_true(not world._fiber_materials["reed"].get_shader_parameter("ground_blades"), "Reeds retain waterline placement")
 	var low_center_grass: int = world._grass_chunks[low_center_slot].multimesh.instance_count if low_center_slot >= 0 else 0
 	var vp: Viewport = world.get_viewport()
 	_assert_eq(world._sun_light.directional_shadow_mode, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, "Low shadows uses 2 splits")
@@ -1665,6 +1761,11 @@ func _test_graphics_settings() -> void:
 	_assert_true(float(world._grass_mat.get_shader_parameter("wind_strength")) == 0.0, "Low wind disables grass wind sway")
 	_assert_true(not world.terrain.material.macro_variation_enabled and not world.terrain.material.dual_scaling_enabled and not world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale) < 0.01, "Low terrain disables macro, dual scaling, AO & displacement")
 	var lod0_arr: Array = world._forest_lod_groups.get("lod0", [])
+	var tree_mm: MultiMesh = lod0_arr[0].multimesh
+	var low_tree: Mesh = tree_mm.mesh
+	_assert_true(is_equal_approx(world._sun_light.directional_shadow_split_1, 0.30), "Low sets its own near cascade on preset changes")
+	_assert_true(not world._world_env_res.volumetric_fog_enabled and not world._valley_mist.visible, "Low disables volumetric mist")
+	_assert_true(not world.terrain.material.projection_enabled, "Low restores standard terrain projection")
 	_assert_true(lod0_arr.size() > 0 and absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 22.0) < 0.1, "Low forest_lod sets LOD0 end to 22m")
 	_assert_true(lod0_arr.size() > 0 and (lod0_arr[0] as MultiMeshInstance3D).visibility_range_fade_mode == GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF, "Forest LOD uses GPU dithered self-fade")
 	_assert_true(world._horizon_grass_chunks.size() > 0 and not world._horizon_grass_chunks[0].visible, "Low clutter hides horizon grass layer")
@@ -1703,9 +1804,28 @@ func _test_graphics_settings() -> void:
 	var high_grass: int = _sum_multimesh_instances(world.find_child("GrassClutter", true, false))
 	var high_chunks: int = world._chunk_slot_by_coord.size()
 	var high_center_slot: int = int(world._chunk_slot_by_coord.get(test_chunk, -1))
+	_assert_true(world._world_env_res.volumetric_fog_enabled and world._valley_mist.visible, "High enables drifting valley mist")
+	_assert_true(world.terrain.material.projection_enabled, "High projects textures on steep slopes")
+	_assert_true(tree_mm == lod0_arr[0].multimesh and tree_mm.mesh != low_tree, "High switches tree detail on the same harvestable batch")
+	var detailed_tree := tree_mm.mesh as ArrayMesh
+	var bark_surface := detailed_tree.surface_find_by_name("bark")
+	var leaf_surface := detailed_tree.surface_find_by_name("foliage")
+	_assert_true(bark_surface >= 0 and detailed_tree.surface_get_arrays(bark_surface)[Mesh.ARRAY_TANGENT] != null, "High bark has tangents for normal maps")
+	_assert_true(leaf_surface >= 0 and detailed_tree.surface_get_arrays(leaf_surface)[Mesh.ARRAY_VERTEX] != low_tree.surface_get_arrays(leaf_surface)[Mesh.ARRAY_VERTEX], "High leaf cards differ from Low")
+	var high_mesh: Mesh = world._grass_chunks[high_center_slot].multimesh.mesh
+	_assert_eq(high_mesh.get_faces().size(), 36 * 5 * 3, "High tuft has 36 curved three-segment blades")
+	_assert_true(high_mesh.get_faces().size() > low_mesh.get_faces().size(), "High has more blade geometry per tuft")
+	for mesh: Mesh in [low_mesh, high_mesh, world._horizon_grass_chunks[0].multimesh.mesh]:
+		var arrays := mesh.surface_get_arrays(0)
+		var roots: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var anchored: bool = roots.size() == arrays[Mesh.ARRAY_VERTEX].size()
+		for i in range(0, idx.size(), 3):
+			anchored = anchored and roots[idx[i]] == roots[idx[i+1]] and roots[idx[i]] == roots[idx[i+2]]
+		_assert_true(anchored, "Every blade triangle shares one root coordinate")
 	var high_center_grass: int = world._grass_chunks[high_center_slot].multimesh.instance_count if high_center_slot >= 0 else 0
-	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 180.0) < 0.1, "High shadows sets distance to 180m")
-	_assert_true(world._world_env_res.ssao_light_affect >= 0.6 and world._world_env_res.ssao_intensity >= 3.5, "High SSAO uses strong light_affect (>=0.6) and intensity (>=3.5)")
+	_assert_true(absf(world._sun_light.directional_shadow_max_distance - 245.0) < 0.1, "High shadows reach past the 205m village camera")
+	_assert_true(world._world_env_res.ssao_enabled and world._world_env_res.ssao_light_affect < 0.6 and world._world_env_res.ssao_intensity > 2.4, "High keeps contact shadows without crushing sunlit foliage")
 	_assert_true(world._world_env_res.ssil_intensity >= 1.5, "High SSIL uses strong intensity (>=1.5)")
 	_assert_eq(vp.msaa_3d, Viewport.MSAA_2X, "High AA enables 2x MSAA")
 	_assert_eq(vp.screen_space_aa, Viewport.SCREEN_SPACE_AA_FXAA, "High AA retains FXAA")
@@ -1715,7 +1835,7 @@ func _test_graphics_settings() -> void:
 	_assert_eq(int(world._grass_mat.get_shader_parameter("quality_level")), 2, "High clutter sets foliage shader quality_level=2")
 	_assert_true(world.terrain.material.macro_variation_enabled and world.terrain.material.dual_scaling_enabled and world.terrain.material.output_ambient_occlusion and absf(world.terrain.material.displacement_scale - 1.0) < 0.05, "High terrain enables macro, dual scaling, AO & 3D displacement")
 	_assert_true(absf((lod0_arr[0] as MultiMeshInstance3D).visibility_range_end - 300.0) < 0.1, "High forest_lod sets LOD0 end to 300m")
-	_assert_true(world._horizon_grass_chunks.size() > 0 and world._horizon_grass_chunks[0].visible and absf(world._horizon_grass_chunks[0].visibility_range_end - 780.0) < 0.1, "High clutter shows horizon grass to 780m")
+	_assert_true(world._horizon_grass_chunks.size() > 0 and world._horizon_grass_chunks[0].visible and absf(world._horizon_grass_chunks[0].visibility_range_end - 830.0) < 0.1, "High clutter shows horizon grass to 830m")
 	_assert_true(low_center_grass >= 1000 and low_center_grass == med_center_grass and med_center_grass == high_center_grass, "Close-up center chunk grass density is >=1000 and identical across Low/Med/High (%d == %d == %d)" % [low_center_grass, med_center_grass, high_center_grass])
 	_assert_true(low_chunks == 25 and med_chunks == 49 and high_chunks == 81, "Clutter active chunks scale by draw distance (25 / 49 / 81, actual=%d/%d/%d)" % [low_chunks, med_chunks, high_chunks])
 	_assert_true(low_grass < med_grass and med_grass < high_grass, "Total streamed grass scales by distance Low < Medium < High (%d < %d < %d)" % [low_grass, med_grass, high_grass])
@@ -2088,8 +2208,8 @@ func _test_world_territory_building_combat_scoring() -> void:
 		_assert_true(world.hud._score_red_lbl.text == "CRIMSON  12" and world.hud._score_blue_lbl.text == "COBALT  7", "HUD score labels climb cleanly without /cap suffix")
 		world.hud.refresh_match_bar(world.scores, world.time_remaining, world.territory_nodes)
 		_assert_true(world.hud._font_display != null and world.hud._font_body != null and world.hud._font_body_bold != null, "Stylized SIL OFL fonts (Cinzel + Alegreya Sans) loaded in HUD")
-		_assert_eq(world.hud._hotbar_slots.size(), 6, "Stylized HUD renders 6 visual icon hotbar slots")
-		_assert_eq(world.hud._hud_res_counts.size(), 9, "Stylized HUD renders 9 iconized resource counters")
+		_assert_eq(world.hud._hotbar_slots.size(), 7, "Stylized HUD renders 7 visual icon hotbar slots")
+		_assert_eq(world.hud._hud_res_counts.size(), 10, "Stylized HUD renders 10 iconized resource counters")
 		_assert_eq(world.hud._node_pills.size(), 5, "Stylized HUD renders 5 diamond territory node crests")
 		if world.local_player != null:
 			world.local_player.active_slot = 4
