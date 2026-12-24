@@ -1118,77 +1118,122 @@ def build_character(gender: str) -> None:
 
 
 def build_fp_arm(side_sign: float, gender: str) -> None:
+    """Build first-person arm & upright fist authored directly in camera-local space.
+
+    Player.gd loads this GLB with `inst.rotation.y = PI`. Combined with Blender's
+    `export_yup=True`, Blender (bx, by, bz) = (-cx, cz, cy) maps 1:1 to Godot
+    camera-local (+cx = RIGHT, +cy = UP, -cz = FORWARD, +cz = BACK).
+    """
     is_female = (gender == "female")
     r_sc = 0.86 if is_female else 1.00
+    s = 1.0 if side_sign > 0.0 else -1.0  # +1 = Right arm, -1 = Left arm
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mats = build_materials()
 
+    def cam(cx: float, cy: float, cz: float) -> Vector:
+        return Vector((-cx, cz, cy))
+
+    def cam_dir(v: Vector) -> Vector:
+        return Vector((-v.x, v.z, v.y))
+
+    # Hand frame in camera space (natural upright fist / tool grip canted ~20 deg inward)
+    h_fwd = Vector((0.0, 0.0, -1.0))
+    h_up = Vector((-s * 0.34, 0.94, 0.0)).normalized()   # knuckle width: index at +h_up, pinky at -h_up
+    h_out = Vector((s * 0.94, 0.34, 0.0)).normalized()   # back of hand outward; -h_out = palm inward!
+    h_fwd_b = cam_dir(h_fwd)
+    h_up_b = cam_dir(h_up)
+    h_out_b = cam_dir(h_out)
+
+    # Centerline points from outer lower-back shoulder to knuckles (camera space)
+    cl_cam = [
+        Vector((s * 0.140, -0.165, 0.360)),
+        Vector((s * 0.090, -0.105, 0.240)),
+        Vector((s * 0.048, -0.054, 0.135)),
+        Vector((s * 0.018, -0.018, 0.055)),
+        Vector((0.0, 0.0, 0.010)),
+        Vector((0.0, 0.0, -0.036)),
+        Vector((0.0, 0.0, -0.078)),
+    ]
+    cl_rad = [
+        (0.054 * r_sc, 0.050 * r_sc),  # (along h_up, along h_out)
+        (0.051 * r_sc, 0.046 * r_sc),
+        (0.043 * r_sc, 0.037 * r_sc),
+        (0.035 * r_sc, 0.028 * r_sc),
+        (0.033 * r_sc, 0.025 * r_sc),
+        (0.045 * r_sc, 0.019 * r_sc),
+        (0.042 * r_sc, 0.016 * r_sc),
+    ]
+
+    def interp_center(cz: float) -> tuple:
+        for i in range(len(cl_cam) - 1):
+            p0, p1 = cl_cam[i], cl_cam[i + 1]
+            if p0.z >= cz >= p1.z:
+                t = (p0.z - cz) / max(p0.z - p1.z, 1e-6)
+                c = p0.lerp(p1, t)
+                ru = cl_rad[i][0] + (cl_rad[i + 1][0] - cl_rad[i][0]) * t
+                ro = cl_rad[i][1] + (cl_rad[i + 1][1] - cl_rad[i][1]) * t
+                return c, ru, ro
+        if cz > cl_cam[0].z:
+            return cl_cam[0], cl_rad[0][0], cl_rad[0][1]
+        return cl_cam[-1], cl_rad[-1][0], cl_rad[-1][1]
+
+    def make_ring(c_cam: Vector, ru: float, ro: float, segs: int = 16) -> list:
+        cb = cam(c_cam.x, c_cam.y, c_cam.z)
+        return [
+            cb + h_up_b * (math.sin(2.0 * math.pi * i / segs) * ru)
+               + h_out_b * (math.cos(2.0 * math.pi * i / segs) * ro)
+            for i in range(segs)
+        ]
+
+    # Continuous forearm -> wrist -> upright canted palm loft (zero wrist seam, zero twist)
     a_bm = bmesh.new()
-    # Continuous forearm -> wrist -> palm loft (zero wrist seam or brightness step)
-    arm_palm_pts = [
-        Vector((0.095 * side_sign, 0.34, -0.155)),
-        Vector((0.072 * side_sign, 0.25, -0.105)),
-        Vector((0.048 * side_sign, 0.16, -0.060)),
-        Vector((0.022 * side_sign, 0.08, -0.025)),
-        Vector((0.0, 0.018, -0.004)),
-        Vector((0.0, -0.025, 0.000)),
-        Vector((0.0, -0.072, -0.002)),
-        Vector((0.0, -0.098, -0.006)),
-    ]
-    arm_palm_rad = [
-        (0.056 * r_sc, 0.052 * r_sc),
-        (0.053 * r_sc, 0.048 * r_sc),
-        (0.045 * r_sc, 0.040 * r_sc),
-        (0.036 * r_sc, 0.030 * r_sc),
-        (0.032 * r_sc, 0.023 * r_sc),
-        (0.042 * r_sc, 0.023 * r_sc),
-        (0.046 * r_sc, 0.021 * r_sc),
-        (0.042 * r_sc, 0.015 * r_sc),
-    ]
-    tube_along_points(a_bm, arm_palm_pts, arm_palm_rad, segs=16, cap_start=True, cap_end=True, init_side=(1.0, 0.0, 0.0))
+    segs = 18
+    arm_rings = [make_ring(cl_cam[i], cl_rad[i][0], cl_rad[i][1], segs=segs) for i in range(len(cl_cam))]
+    add_loft(a_bm, arm_rings, segs, cap_start=True, cap_end=True)
 
-    for ox, oy, r0, l1, l2, l3 in [
-        (-0.032, -0.090, 0.0108, 0.034, 0.026, 0.020),
-        (-0.011, -0.094, 0.0112, 0.038, 0.028, 0.021),
-        (0.011, -0.091, 0.0104, 0.035, 0.025, 0.019),
-        (0.031, -0.084, 0.0090, 0.028, 0.020, 0.016),
+    # Four curled fingers stacked snugly along h_up wrapping INWARD (-h_out) into a solid relaxed fist
+    knuck_b = cam(0.0, 0.0, -0.076)
+    for v_off, r0, l in [
+        (0.029, 0.0124, 1.00),  # index (top)
+        (0.010, 0.0126, 1.06),  # middle
+        (-0.009, 0.0118, 0.99), # ring
+        (-0.027, 0.0102, 0.84), # pinky (bottom)
     ]:
-        p0 = Vector((ox * side_sign * r_sc, oy, -0.004))
-        p1 = p0 + Vector((0.0, -l1 * 0.90, -l1 * 0.42))
-        p2 = p1 + Vector((0.0, -l2 * 0.48, -l2 * 0.88))
-        p3 = p2 + Vector((0.0, l3 * 0.22, -l3 * 0.96))
-        tube_along_points(a_bm, [p0, p1, p2, p3], [r0 * r_sc, r0 * 0.88 * r_sc, r0 * 0.76 * r_sc, r0 * 0.62 * r_sc], segs=10)
+        p0 = knuck_b + h_up_b * (v_off * r_sc) + h_out_b * (0.004 * r_sc)
+        p1 = p0 + h_fwd_b * (0.028 * l * r_sc) - h_out_b * (0.017 * r_sc)
+        p2 = p1 + h_fwd_b * (0.002 * l * r_sc) - h_out_b * (0.030 * r_sc)
+        p3 = p2 - h_fwd_b * (0.020 * l * r_sc) - h_out_b * (0.008 * r_sc)
+        tube_along_points(a_bm, [p0, p1, p2, p3], [r0 * r_sc, r0 * 0.90 * r_sc, r0 * 0.78 * r_sc, r0 * 0.64 * r_sc], segs=10)
 
-    tx = -side_sign
-    tube_along_points(a_bm, [
-        Vector((tx * 0.032 * r_sc, -0.020, -0.002)),
-        Vector((tx * 0.048 * r_sc, -0.056, 0.010)),
-        Vector((tx * 0.046 * r_sc, -0.086, 0.012)),
-        Vector((tx * 0.038 * r_sc, -0.104, 0.006)),
-    ], [0.0155 * r_sc, 0.0130 * r_sc, 0.0110 * r_sc, 0.0088 * r_sc], segs=10)
+    # Thumb on TOP-INNER edge (+h_up, -h_out), rooted softly inside palm mound and wrapping over index
+    t0 = cam(0.0, 0.0, -0.024) + h_up_b * (0.014 * r_sc) - h_out_b * (0.004 * r_sc)
+    t1 = cam(0.0, 0.0, -0.050) + h_up_b * (0.038 * r_sc) - h_out_b * (0.018 * r_sc)
+    t2 = cam(0.0, 0.0, -0.076) + h_up_b * (0.042 * r_sc) - h_out_b * (0.030 * r_sc)
+    t3 = cam(0.0, 0.0, -0.088) + h_up_b * (0.030 * r_sc) - h_out_b * (0.042 * r_sc)
+    tube_along_points(a_bm, [t0, t1, t2, t3], [0.0160 * r_sc, 0.0136 * r_sc, 0.0114 * r_sc, 0.0090 * r_sc], segs=10)
     finalize_bm("FPArm_Skin", a_bm, mats["skin"], uv_mode="box")
 
+    def add_concentric_band(name: str, z_list: list, pad: float, mat: bpy.types.Material, cap: bool = False) -> None:
+        bm = bmesh.new()
+        rings = []
+        for cz in z_list:
+            c, ru, ro = interp_center(cz)
+            rings.append(make_ring(c, ru + pad, ro + pad, segs=segs))
+        add_loft(bm, rings, segs, cap_start=cap, cap_end=cap)
+        finalize_bm(name, bm, mat, uv_mode="cyl_z")
+
     if not is_female:
-        # Short unbleached linen sleeve cuff + Red/Blue accent trim band (male reference)
-        sl_bm = bmesh.new()
-        sl_pts = [Vector((0.104 * side_sign, 0.37, -0.172)), Vector((0.078 * side_sign, 0.27, -0.118)), Vector((0.058 * side_sign, 0.205, -0.082))]
-        tube_along_points(sl_bm, sl_pts, [(0.068, 0.065), (0.065, 0.060), (0.063, 0.058)], segs=16, cap_start=False, cap_end=False)
-        finalize_bm("FPArm_Sleeve", sl_bm, mats["linen"], uv_mode="cyl_z")
-        tr_bm = bmesh.new()
-        tube_along_points(tr_bm, [Vector((0.062 * side_sign, 0.220, -0.090)), Vector((0.054 * side_sign, 0.190, -0.074))], [(0.070, 0.066), (0.070, 0.066)], segs=16, cap_start=False, cap_end=False)
-        finalize_bm("FPArm_Trim", tr_bm, mats["accent_primary"], uv_mode="cyl_z")
+        # Concentric short unbleached linen sleeve + Red/Blue accent trim band
+        add_concentric_band("FPArm_Sleeve", [0.375, 0.295, 0.215], 0.011, mats["linen"], cap=False)
+        add_concentric_band("FPArm_Trim", [0.242, 0.205], 0.015, mats["accent_primary"], cap=False)
     else:
-        # Female sleeveless forearm with snug team-accent wrist cord (zero gap, zero z-fighting)
-        cord_bm = bmesh.new()
-        tube_along_points(cord_bm, [Vector((0.020 * side_sign, 0.074, -0.022)), Vector((0.011 * side_sign, 0.044, -0.012))], [(0.037 * r_sc, 0.031 * r_sc), (0.034 * r_sc, 0.028 * r_sc)], segs=16, cap_start=False, cap_end=False, init_side=(1.0, 0.0, 0.0))
-        finalize_bm("FPArm_Trim", cord_bm, mats["accent_primary"], uv_mode="cyl_z")
+        # Concentric snug team-accent wrist wrap (zero slant, zero gap, zero z-fighting)
+        add_concentric_band("FPArm_Trim", [0.095, 0.075, 0.055], 0.004, mats["accent_primary"], cap=False)
 
-    for tier, mkey, exp in [("hide", "hide", 0.008), ("leather", "leather", 0.010), ("bronze", "bronze", 0.013)]:
-        b_bm = bmesh.new()
-        tube_along_points(b_bm, [Vector((0.050 * side_sign, 0.175, -0.066)), Vector((0.030 * side_sign, 0.105, -0.035)), Vector((0.010 * side_sign, 0.036, -0.010))], [(0.048 * r_sc + exp, 0.043 * r_sc + exp), (0.041 * r_sc + exp, 0.036 * r_sc + exp), (0.035 * r_sc + exp, 0.028 * r_sc + exp)], segs=14)
-        finalize_bm(f"Bracer_{tier}", b_bm, mats[mkey], uv_mode="cyl_z")
+    for tier, mkey, exp in [("hide", "hide", 0.007), ("leather", "leather", 0.009), ("bronze", "bronze", 0.012)]:
+        add_concentric_band(f"Bracer_{tier}", [0.210, 0.125, 0.040], exp, mats[mkey], cap=False)
 
-    side_name = "right" if side_sign > 0 else "left"
+    side_name = "right" if s > 0.0 else "left"
     out_path = os.path.join(OUT_DIR, f"fp_survivor_arm_{side_name}_{gender}.glb")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=out_path, export_format="GLB", use_selection=True, export_yup=True, export_apply=True, export_materials="EXPORT")

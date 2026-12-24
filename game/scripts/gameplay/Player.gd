@@ -195,12 +195,12 @@ func _build_rig() -> void:
 	_fp_right_bracer = r_arm_built["bracer"]
 	_vm_pivot.add_child(_fp_right_arm)
 
-	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.02, -0.18, -0.05), Vector3(0.0, 0.14, 0.0))
-	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
-	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(0.04, -0.08, 0.22), Vector3(0.05, 0.06, 0.0))
+	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
+	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
+	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
+	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
+	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(-0.018, 0.004, 0.18), Vector3(0.06, 0.06, 0.0))
+	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(-0.018, 0.004, 0.18), Vector3(0.06, 0.06, 0.0))
 
 	_offhand_pivot = Node3D.new()
 	_offhand_pivot.position = Vector3(-0.36, -0.26, -0.46)
@@ -209,7 +209,7 @@ func _build_rig() -> void:
 	_fp_left_arm = l_arm_built["root"]
 	_fp_left_bracer = l_arm_built["bracer"]
 	_offhand_pivot.add_child(_fp_left_arm)
-	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.0, 0.05, 0.015), Vector3(0.0, 0.08, 0.0))
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.018, 0.0, -0.062), Vector3(0.0, 0.08, -0.26))
 	_setup_bow_nodes()
 	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
@@ -298,7 +298,7 @@ func _rebuild_gender_rigs() -> void:
 	_fp_left_bracer = l_arm_built["bracer"]
 	_fp_left_bracers = l_arm_built["bracers"]
 	_offhand_pivot.add_child(_fp_left_arm)
-	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.0, 0.05, 0.015), Vector3(0.0, 0.08, 0.0))
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.018, 0.0, -0.062), Vector3(0.0, 0.08, -0.26))
 	_setup_bow_nodes()
 
 	if _fp_legs_rig != null:
@@ -860,10 +860,10 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		var breathe := sin(_bob_phase * 0.55) * 0.006
 		var unarmed := is_unarmed()
 
-		var r_pos := Vector3((0.28 if unarmed else 0.32) + bob_x, (-0.21 if unarmed else -0.26) - bob_y + breathe, (-0.42 if unarmed else -0.46))
-		var r_rot := Vector3(0.04 if unarmed else 0.0, -0.14 if unarmed else -0.06, 0.10 if unarmed else 0.04)
-		var l_pos := Vector3((-0.28 if unarmed else -0.36) - bob_x * 0.65, (-0.21 if unarmed else -0.24) - bob_y * 0.85 + breathe, (-0.42 if unarmed else -0.45))
-		var l_rot := Vector3(0.04 if unarmed else 0.0, 0.14 if unarmed else 0.08, -0.10 if unarmed else -0.04)
+		var r_pos := Vector3((0.28 if unarmed else 0.30) + bob_x, (-0.19 if unarmed else -0.22) - bob_y + breathe, (-0.40 if unarmed else -0.44))
+		var r_rot := Vector3(0.02 if unarmed else 0.0, -0.10 if unarmed else -0.06, 0.06 if unarmed else 0.02)
+		var l_pos := Vector3((-0.28 if unarmed else -0.34) - bob_x * 0.65, (-0.19 if unarmed else -0.22) - bob_y * 0.85 + breathe, (-0.40 if unarmed else -0.44))
+		var l_rot := Vector3(0.02 if unarmed else 0.0, 0.10 if unarmed else 0.08, -0.06 if unarmed else -0.02)
 		if _swim_blend > 0.01:
 			var paddling: float = sin(_stride_phase * 2.2) * swim_amp
 			r_rot.x += paddling * 0.45 * _swim_blend

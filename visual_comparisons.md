@@ -366,8 +366,9 @@ Godot 4.8 Forward+, 1280×720 captures. Replaced the blocky placeholder humanoid
 
 - **Neutral base attire with strict Red vs. Blue accent separation:** Unbleached linen (`#DCC7A4`), raw wool (`#B0926A`), dark hide (`#5A402D`), and dark leather (`#2E1F16`) bound to shared VRAM-compressed 1024×1024 PBR albedo + normal pairs (`game/assets/textures/survivor/`), tinted dynamically per team with Crimson madder red (`#A82E2E` / `#C14A36` / `#801C1C`) or Cobalt woad blue (`#224566` / `#386188` / `#182F44`) accents only—never solid red/blue body tunics.
 - **Gender silhouettes & 15 fitted armor overlays per body:** Male has shaggy hair, beard, short-sleeved cross-wrap linen tunic with accent cuffs, wool under-hem, double belt with bone toggle, hip pouch, calf wraps, and rawhide turnshoes. Female has braided ponytail with team-colored tie, draped front lock, sleeveless cross-wrap linen tunic, accent waist sash, longer pleated team-colored underskirt, calf wraps, and turnshoes. Both include 15 contoured `Armor_<slot>_<tier>` overlays (Head/Chest/Legs/Feet/Wrists × Hide/Leather/Bronze).
-- **Dedicated first-person arms & animation pipeline:** Seamless continuous forearm-to-palm sculpted FP arms (`fp_survivor_arm_{right,left}_{male,female}.glb`) with tier-matched bracer toggles (`Bracer_hide`/`leather`/`bronze`). Supports local gitignored Kevin Iglesias Human Melee Animations 2.0 FREE (`game/assets/local_packs/human_melee/melee_anims_{male,female}.glb`, excluded from the public repo per Asset Store EULA) with a full procedural `Skeleton3D` fallback for public clones.
-- **Visual QA defects caught & fixed before PR:** Fixed clay-white material stripping (`export_materials="EXPORT"` with placeholder node mats), corrected QA team IDs (`1`/`2` vs `0`/`1`), removed protruding 13 cm thumb rod (organic webbed palm base + compact tip), lowered/filled hairlines and locked Female skull cap 100% to `B-head` (eliminating bald crown/forehead), flared hips and matched pleat waves on skirt hem trim (removing Z-fighting teeth and thigh poke-through), resized waist belts and continuous tangent-frame crossbody strap, locked armor leg skirt weights to `pelvis_obj` for combat lunges, merged FP forearm+palm loft to remove wrist seam, and snugged Female FP wrist cuff.
+- **Dedicated first-person arms & animation pipeline:** Seamless continuous forearm-to-palm sculpted FP arms authored directly in camera-local space (`fp_survivor_arm_{right,left}_{male,female}.glb`) with correct left/right anatomy (thumbs on top/inner edge, relaxed upright canted fists, curled fingers gripping axe/pickaxe/spear handles cleanly), concentric sleeves/wrist wraps/bracers (`Bracer_hide`/`leather`/`bronze`). Supports local gitignored Kevin Iglesias Human Melee Animations 2.0 FREE (`game/assets/local_packs/human_melee/melee_anims_{male,female}.glb`, excluded from the public repo per Asset Store EULA) with a full procedural `Skeleton3D` fallback for public clones.
+- **Ambient Red village NPC villager (`VillageNpc.gd`):** Added a 56-bone Red male villager to the Crimson base village who cycles smoothly through walking around the courtyard, bending over near clay pots, and sitting perched on the front of a `0.44 m` campfire log using skeleton-space bone-aiming helpers (`_aim_bone_dir()`) independent of Blender bone roll.
+- **Visual QA defects caught & fixed before merge:** Fixed clay-white material stripping (`export_materials="EXPORT"`), corrected QA team IDs (`1`/`2`), removed protruding 13 cm thumb rod, lowered/filled hairlines and locked Female skull cap 100% to `B-head`, flared hips and matched pleat waves on hem trim, resized waist belts and continuous tangent-frame crossbody strap, locked armor leg skirt weights to `pelvis_obj`, rewrote mirrored flat-claw FP hands into anatomically correct upright fists with aligned tool grips, and verified NPC walk/bend/sit joint angles via Forward+ captures.
 
 ### Starter Villager Lineup — Front & Back (Crimson Red & Cobalt Blue)
 
@@ -375,14 +376,22 @@ Godot 4.8 Forward+, 1280×720 captures. Replaced the blocky placeholder humanoid
 | :---: | :---: |
 | ![Starter villagers front lineup](art/previews/comparisons/character_overhaul/01_lineup_front.png) | ![Starter villagers back lineup](art/previews/comparisons/character_overhaul/02_lineup_back.png) |
 
-### Armored Combat & First-Person Arms
+### Armored Combat & First-Person Arms (Fixed Anatomy & Weapon Grips)
 
-| Armored Combat (Bronze / Leather / Hide + Weapons & Shields) | First-Person Male — Unarmed |
+| Armored Combat (Bronze / Leather / Hide + Weapons & Shields) | First-Person Male — Unarmed Upright Fists |
 | :---: | :---: |
 | ![Armored combat lineup](art/previews/comparisons/character_overhaul/05_armored_combat.png) | ![First-person male unarmed](art/previews/comparisons/character_overhaul/06_fp_male_unarmed.png) |
 
 | First-Person Male — Bronze Axe | First-Person Female (Blue) — Unarmed |
 | :---: | :---: |
 | ![First-person male bronze axe](art/previews/comparisons/character_overhaul/07_fp_male_axe.png) | ![First-person female blue unarmed](art/previews/comparisons/character_overhaul/09_fp_female_unarmed_blue.png) |
+
+| First-Person Male — Bronze Spear | First-Person Male — Bronze Pickaxe |
+| :---: | :---: |
+| ![First-person male bronze spear](art/previews/comparisons/character_overhaul/10_fp_male_spear.png) | ![First-person male bronze pickaxe](art/previews/comparisons/character_overhaul/11_fp_male_pickaxe.png) |
+
+### Ambient Red Village NPC Poses (`Sit`, `Bend Over`, `Walk`)
+
+![Ambient Red NPC villager walking, bending over, and sitting on campfire log](art/previews/comparisons/character_overhaul/12_npc_walk_bend_sit.png)
 
 

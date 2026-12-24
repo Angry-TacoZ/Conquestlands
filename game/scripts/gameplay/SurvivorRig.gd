@@ -511,6 +511,99 @@ func apply_pose(
 	_set_bone_euler("B-forearm.R", Vector3(0.18 + maxf(0.0, r_arm_rot.x) * 0.25, 0.0, 0.0))
 
 
+func _reset_bone_poses() -> void:
+	if _skeleton != null:
+		_skeleton.reset_bone_poses()
+
+
+func _aim_bone_dir(bone_name: String, child_bone_name: String, skel_target_dir: Vector3, blend: float = 1.0) -> void:
+	if _skeleton == null or not _bones.has(bone_name) or not _bones.has(child_bone_name):
+		return
+	var idx: int = _bones[bone_name]
+	var cidx: int = _bones[child_bone_name]
+	var parent_idx: int = _skeleton.get_bone_parent(idx)
+	var parent_gbasis: Basis = _skeleton.get_bone_global_pose(parent_idx).basis if parent_idx >= 0 else Basis.IDENTITY
+	var cur_gpose: Transform3D = _skeleton.get_bone_global_pose(idx)
+	var child_gpose: Transform3D = _skeleton.get_bone_global_pose(cidx)
+	var cur_dir: Vector3 = (child_gpose.origin - cur_gpose.origin).normalized()
+	var tgt_dir: Vector3 = skel_target_dir.normalized()
+	if cur_dir.length_squared() < 0.001 or tgt_dir.length_squared() < 0.001:
+		return
+	var arc := Quaternion(cur_dir, tgt_dir)
+	var new_gbasis: Basis = (Basis(arc) * cur_gpose.basis).orthonormalized()
+	var new_lq: Quaternion = (parent_gbasis.inverse() * new_gbasis).get_rotation_quaternion()
+	var rest_q: Quaternion = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+	_skeleton.set_bone_pose_rotation(idx, rest_q.slerp(new_lq, clampf(blend, 0.0, 1.0)))
+
+
+func apply_villager_pose(mode: String, phase: float, blend: float = 1.0) -> void:
+	if _skeleton == null:
+		return
+	var b: float = clampf(blend, 0.0, 1.0)
+	if mode == "walk":
+		if using_external_anims and _anim_player != null and _anim_player.has_animation("Run01_Forward"):
+			if _current_anim != "Run01_Forward" or not _anim_player.is_playing():
+				_anim_player.play("Run01_Forward", 0.20, 0.56)
+				_current_anim = "Run01_Forward"
+			else:
+				_anim_player.speed_scale = 0.56
+		else:
+			var l_hx := sin(phase * 3.8) * 0.44 * b
+			var r_hx := -l_hx
+			var l_kx := -maxf(0.0, -cos(phase * 3.8)) * 0.52 * b
+			var r_kx := -maxf(0.0, cos(phase * 3.8)) * 0.52 * b
+			apply_pose(l_hx, l_kx, r_hx, r_kx, Vector3(-l_hx * 0.65, 0.0, 0.0), Vector3(-r_hx * 0.65, 0.0, 0.0), -absf(sin(phase * 3.8)) * 0.025 * b, sin(phase * 3.8) * 0.07 * b)
+		return
+	if mode == "idle":
+		if using_external_anims and _anim_player != null and _anim_player.has_animation("Idle01"):
+			if _current_anim != "Idle01" or not _anim_player.is_playing():
+				_anim_player.play("Idle01", 0.25, 1.0)
+				_current_anim = "Idle01"
+			else:
+				_anim_player.speed_scale = 1.0
+		else:
+			apply_pose(0.0, 0.0, 0.0, 0.0, Vector3.ZERO, Vector3.ZERO, sin(phase * 1.4) * 0.008 * b, 0.0)
+		return
+
+	if _anim_player != null and _anim_player.is_playing():
+		_anim_player.stop()
+		_current_anim = ""
+		_action_playing = false
+	_reset_bone_poses()
+
+	if mode == "bend_over":
+		# Note: skeleton space before _model_root.rotation.y=PI has +Z FORWARD, +Y UP, +X LEFT, -X RIGHT
+		var tend: float = sin(phase * 3.0) * 0.14 * b
+		_set_bone_hips_offset(-0.04 * b)
+		_set_bone_euler("B-spine", Vector3(0.48 * b, 0.0, 0.0))
+		_set_bone_euler("B-chest", Vector3(0.40 * b, 0.0, 0.0))
+		_set_bone_euler("B-head", Vector3(-0.34 * b, sin(phase * 0.9) * 0.12 * b, 0.0))
+		# Aim limbs directly in skeleton space (independent of Blender bone roll / Euler order)
+		_aim_bone_dir("B-thigh.L", "B-shin.L", Vector3(0.04, -0.97, 0.24), b)
+		_aim_bone_dir("B-thigh.R", "B-shin.R", Vector3(-0.04, -0.97, 0.24), b)
+		_aim_bone_dir("B-shin.L", "B-foot.L", Vector3(0.02, -0.98, -0.18), b)
+		_aim_bone_dir("B-shin.R", "B-foot.R", Vector3(-0.02, -0.98, -0.18), b)
+		_aim_bone_dir("B-upperArm.L", "B-forearm.L", Vector3(0.12, -0.92, 0.36 + tend), b)
+		_aim_bone_dir("B-upperArm.R", "B-forearm.R", Vector3(-0.12, -0.92, 0.36 - tend), b)
+		_aim_bone_dir("B-forearm.L", "B-hand.L", Vector3(0.08, -0.78, 0.62 + tend), b)
+		_aim_bone_dir("B-forearm.R", "B-hand.R", Vector3(-0.08, -0.78, 0.62 - tend), b)
+	elif mode == "sit":
+		# Perched on front edge of 0.44m horizontal log: thighs horizontal forward (+Z), shins vertical down (-Y)
+		var breathe: float = sin(phase * 1.4) * 0.03 * b
+		_set_bone_hips_offset(-0.42 * b)
+		_set_bone_euler("B-spine", Vector3(0.06 * b + breathe, 0.0, 0.0))
+		_set_bone_euler("B-chest", Vector3(0.05 * b, 0.0, 0.0))
+		_set_bone_euler("B-head", Vector3(0.04 * b, sin(phase * 0.65) * 0.22 * b, 0.0))
+		_aim_bone_dir("B-thigh.L", "B-shin.L", Vector3(0.14, -0.06, 0.99), b)
+		_aim_bone_dir("B-thigh.R", "B-shin.R", Vector3(-0.14, -0.06, 0.99), b)
+		_aim_bone_dir("B-shin.L", "B-foot.L", Vector3(0.02, -0.99, 0.08), b)
+		_aim_bone_dir("B-shin.R", "B-foot.R", Vector3(-0.02, -0.99, 0.08), b)
+		_aim_bone_dir("B-upperArm.L", "B-forearm.L", Vector3(0.16, -0.80, 0.57), b)
+		_aim_bone_dir("B-upperArm.R", "B-forearm.R", Vector3(-0.16, -0.80, 0.57), b)
+		_aim_bone_dir("B-forearm.L", "B-hand.L", Vector3(-0.10, -0.22, 0.97), b)
+		_aim_bone_dir("B-forearm.R", "B-hand.R", Vector3(0.10, -0.22, 0.97), b)
+
+
 func set_render_layer_and_shadows(layer_mask: int, shadow_mode: int) -> void:
 	_current_layer_mask = layer_mask
 	_current_shadow_mode = shadow_mode

@@ -42,6 +42,7 @@ var _props_root: Node3D = null
 var _team_accent_mat: StandardMaterial3D = null
 var _scene_cache: Dictionary = {}
 var _fire_light: OmniLight3D = null
+var _npc: VillageNpc = null
 
 
 func setup(p_team_id: int, p_camp_center: Vector3, height_fn: Callable, age: int = 1) -> void:
@@ -63,7 +64,12 @@ func set_age(age: int) -> void:
 	add_child(_props_root)
 	_team_accent_mat = null
 	_fire_light = null
+	_npc = null
 	_populate_layout(AGE_MODELS[current_age])
+
+
+func get_npc() -> VillageNpc:
+	return _npc
 
 
 func set_night_factor(night_t: float) -> void:
@@ -172,6 +178,52 @@ func _populate_layout(model_paths: Dictionary) -> void:
 		var out_dir := Vector3(pos.x - c_world.x, 0.0, pos.z - c_world.z)
 		var yaw: float = atan2(out_dir.x, out_dir.z) if out_dir.length_squared() > 0.001 else 0.0
 		_spawn_piece("palisade", String(model_paths.get("palisade", "")), pos, yaw, false)
+
+	# Ambient Red villager NPC (walk, bend over tending pots, sit perched on front of campfire log)
+	if team_id == GameConfig.TEAM_RED:
+		var log_pos := _to_world(15.6, 2.0, back_dir)
+		var fire_pos := _to_world(18.0, 0.0, back_dir)
+		var to_fire := Vector3(fire_pos.x - log_pos.x, 0.0, fire_pos.z - log_pos.z).normalized()
+		var seat_pos := Vector3(log_pos.x + to_fire.x * 0.22, _sample_height(log_pos.x + to_fire.x * 0.22, log_pos.z + to_fire.z * 0.22), log_pos.z + to_fire.z * 0.22)
+		var work_pos := _to_world(19.2, -1.6, back_dir)
+		var work_face := _to_world(21.0, -2.4, back_dir)
+		var roam_pos := _to_world(14.5, -2.0, back_dir)
+		_spawn_sitting_log(log_pos, fire_pos)
+		var npc := VillageNpc.new()
+		npc.name = "RedVillagerNpc"
+		_props_root.add_child(npc)
+		npc.setup([roam_pos], seat_pos, fire_pos, work_pos, work_face, _height_fn, GameConfig.TEAM_RED, "male")
+		_npc = npc
+
+
+func _spawn_sitting_log(seat_pos: Vector3, face_pos: Vector3) -> void:
+	var log_root := Node3D.new()
+	log_root.name = "NpcSittingLog"
+	log_root.position = seat_pos
+	var to_fire := Vector3(face_pos.x - seat_pos.x, 0.0, face_pos.z - seat_pos.z)
+	if to_fire.length_squared() > 0.001:
+		# Orient cylinder length tangent to campfire so villager faces fire while seated
+		log_root.rotation.y = atan2(to_fire.x, to_fire.z)
+	var mi := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.22
+	cyl.bottom_radius = 0.22
+	cyl.height = 1.35
+	cyl.radial_segments = 16
+	mi.mesh = cyl
+	mi.rotation.z = PI * 0.5
+	mi.position = Vector3(0.0, 0.22, 0.0)
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.90
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if ResourceLoader.exists("res://assets/textures/wood_bark.png"):
+		mat.albedo_texture = load("res://assets/textures/wood_bark.png") as Texture2D
+	if ResourceLoader.exists("res://assets/textures/wood_bark_normal.png"):
+		mat.normal_enabled = true
+		mat.normal_texture = load("res://assets/textures/wood_bark_normal.png") as Texture2D
+	mi.material_override = mat
+	log_root.add_child(mi)
+	_props_root.add_child(log_root)
 
 
 func _spawn_piece(key: String, path: String, world_pos: Vector3, yaw: float, add_fire_light: bool) -> void:

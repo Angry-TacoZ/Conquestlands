@@ -2060,6 +2060,14 @@ func _test_world_territory_building_combat_scoring() -> void:
 	var red_acc := red_v.get_accent_color()
 	var blue_acc := blue_v.get_accent_color()
 	_assert_true(red_acc.r > red_acc.b and blue_acc.b > blue_acc.r, "Base village TeamAccent tints Crimson red and Cobalt blue")
+	var red_npc: VillageNpc = red_v.get_npc()
+	_assert_true(red_npc != null and red_npc.rig != null and red_npc.rig.get_bone_count() == 56, "Red village spawns ambient 56-bone Red villager NPC")
+	if red_npc != null:
+		var seen_states := {}
+		for _step in range(90):
+			seen_states[red_npc.current_state] = true
+			red_npc.step_sim(0.5)
+		_assert_true(seen_states.has("walk") and seen_states.has("bend_over") and seen_states.has("sit"), "Red village NPC cycles cleanly through walk, bend_over, and sit states")
 	var village_tree_hits: int = 0
 	if world.forest_ecosystem != null:
 		for tr: Dictionary in world.forest_ecosystem.layer1_trees:
