@@ -2366,7 +2366,8 @@ func _spawn_players() -> void:
 		var p: Player = PLAYER_SCENE.instantiate()
 		p.name = "Player_%d" % pid
 		_players_root.add_child(p)
-		p.configure(int(pid), str(info.get("name", "Player")), p_team, spawn_pos, self)
+		var p_gender: String = str(info.get("gender", "male"))
+		p.configure(int(pid), str(info.get("name", "Player")), p_team, spawn_pos, self, p_gender)
 		if p_team == GameConfig.TEAM_BLUE:
 			p.rotation.y = PI * 0.5
 		else:

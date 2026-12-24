@@ -895,7 +895,7 @@ func _build_hud() -> void:
 	_inv_preview_vp.add_child(p_cam)
 
 	_inv_preview_rig = SurvivorRigScript.new()
-	_inv_preview_rig.build(false)
+	_inv_preview_rig.build(false, NetworkManager.local_player_gender)
 	_inv_preview_rig.rotation.y = _inv_preview_yaw
 	_inv_preview_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
 	_inv_preview_vp.add_child(_inv_preview_rig)
@@ -1671,6 +1671,13 @@ func _rebuild_inventory_panel() -> void:
 	var p: Player = _world.local_player
 
 	if _inv_preview_rig != null:
+		if str(_inv_preview_rig.get("gender")) != p.gender:
+			_inv_preview_rig.queue_free()
+			_inv_preview_rig = SurvivorRigScript.new()
+			_inv_preview_rig.build(false, p.gender)
+			_inv_preview_rig.rotation.y = _inv_preview_yaw
+			_inv_preview_rig.set_render_layer_and_shadows(1, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF)
+			_inv_preview_vp.add_child(_inv_preview_rig)
 		_inv_preview_rig.set_team(p.team)
 		_inv_preview_rig.apply_equipment(p.equipment)
 

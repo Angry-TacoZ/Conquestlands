@@ -6,7 +6,7 @@ signal connection_failed(reason: String)
 signal server_disconnected
 signal match_started
 
-var players: Dictionary = {} # peer_id: int -> {name: String, team: int, ready: bool}
+var players: Dictionary = {} # peer_id: int -> {name: String, team: int, gender: String, ready: bool}
 var match_settings: Dictionary = {
 	"mode": "1v1",
 	"point_cap": GameConfig.DEFAULT_POINT_CAP,
@@ -15,6 +15,7 @@ var match_settings: Dictionary = {
 var is_match_running: bool = false
 var is_solo_test: bool = false
 var local_player_name: String = "Survivor"
+var local_player_gender: String = "male"
 
 # Automated CLI loopback test state
 var autotest_mp: bool = false
@@ -116,6 +117,10 @@ func is_host() -> bool:
 	return multiplayer.has_multiplayer_peer() and multiplayer.is_server()
 
 
+static func sanitize_gender(g: String) -> String:
+	return "female" if g.strip_edges().to_lower() == "female" else "male"
+
+
 func host_game(port: int, player_name: String, settings: Dictionary = {}) -> Error:
 	leave_game()
 	local_player_name = player_name.strip_edges()
@@ -133,6 +138,7 @@ func host_game(port: int, player_name: String, settings: Dictionary = {}) -> Err
 	players[1] = {
 		"name": local_player_name,
 		"team": GameConfig.TEAM_RED,
+		"gender": sanitize_gender(local_player_gender),
 		"ready": true,
 	}
 	is_match_running = false
@@ -154,11 +160,13 @@ func join_game(ip: String, port: int, player_name: String) -> Error:
 	return OK
 
 
-func start_solo_test(player_name: String, team: int, settings: Dictionary = {}, auto_start_match: bool = true) -> Error:
+func start_solo_test(player_name: String, team: int, settings: Dictionary = {}, auto_start_match: bool = true, gender: String = "") -> Error:
 	leave_game()
 	local_player_name = player_name.strip_edges()
 	if local_player_name.is_empty():
 		local_player_name = "Survivor"
+	if gender != "":
+		local_player_gender = sanitize_gender(gender)
 	for k in settings:
 		match_settings[k] = settings[k]
 
@@ -180,6 +188,7 @@ func start_solo_test(player_name: String, team: int, settings: Dictionary = {}, 
 	players[1] = {
 		"name": local_player_name,
 		"team": chosen_team,
+		"gender": sanitize_gender(local_player_gender),
 		"ready": true,
 	}
 	is_match_running = false
@@ -225,7 +234,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 func _on_connected_to_server() -> void:
-	register_player.rpc_id(1, local_player_name)
+	register_player.rpc_id(1, local_player_name, sanitize_gender(local_player_gender))
 	connection_succeeded.emit()
 
 
@@ -243,7 +252,7 @@ func _on_server_disconnected() -> void:
 
 
 @rpc("any_peer", "reliable")
-func register_player(p_name: String) -> void:
+func register_player(p_name: String, p_gender: String = "male") -> void:
 	if not is_host():
 		return
 	var sender_id := multiplayer.get_remote_sender_id()
@@ -255,8 +264,23 @@ func register_player(p_name: String) -> void:
 	players[sender_id] = {
 		"name": clean_name,
 		"team": _pick_balanced_team(),
+		"gender": sanitize_gender(p_gender),
 		"ready": true,
 	}
+	_broadcast_lobby()
+
+
+@rpc("any_peer", "call_local", "reliable")
+func request_toggle_gender() -> void:
+	if not is_host():
+		return
+	var sender_id := multiplayer.get_remote_sender_id()
+	if sender_id == 0:
+		sender_id = 1
+	if not players.has(sender_id):
+		return
+	var cur: String = sanitize_gender(str(players[sender_id].get("gender", "male")))
+	players[sender_id]["gender"] = "female" if cur == "male" else "male"
 	_broadcast_lobby()
 
 

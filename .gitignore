@@ -1,4 +1,5 @@
 game/.godot/
+game/assets/local_packs/
 build/
 *.tmp
 *.bak

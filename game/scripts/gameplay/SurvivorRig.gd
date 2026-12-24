@@ -1,6 +1,20 @@
 extends Node3D
 class_name SurvivorRig
 
+## Realistically proportioned 3000-4000 BCE villager rig (Male & Female) loaded
+## from Blender GLBs, bound to shared VRAM-compressed PBR textures with strict
+## neutral base (#DCC7A4 linen / #B0926A wool) + Red (#A82E2E) or Blue (#224566)
+## accent separation, optional local human_melee animation pack, and full
+## procedural Skeleton3D fallback.
+
+const MALE_MODEL_PATH := "res://assets/models/survivor_male.glb"
+const FEMALE_MODEL_PATH := "res://assets/models/survivor_female.glb"
+const LOCAL_ANIM_PATHS := {
+	"male": "res://assets/local_packs/human_melee/melee_anims_male.glb",
+	"female": "res://assets/local_packs/human_melee/melee_anims_female.glb",
+}
+const TEX_DIR := "res://assets/textures/survivor/"
+
 const WEAPON_MODELS := {
 	"stone_axe": "res://assets/models/fp_stone_axe.glb",
 	"bronze_axe": "res://assets/models/fp_bronze_axe.glb",
@@ -16,25 +30,32 @@ const OFFHAND_MODELS := {
 	"bronze_buckler": "res://assets/models/fp_bronze_buckler.glb",
 }
 
+# Exact 3000-4000 BCE villager reference sheet palette (strict Red vs Blue separation)
+const COL_RED_PRIMARY := Color(0.659, 0.180, 0.180)    # #A82E2E madder red
+const COL_RED_SECONDARY := Color(0.757, 0.290, 0.212)  # #C14A36 terracotta
+const COL_RED_DEEP := Color(0.502, 0.110, 0.110)       # #801C1C brick red
+const COL_BLUE_PRIMARY := Color(0.133, 0.271, 0.400)   # #224566 woad blue
+const COL_BLUE_SECONDARY := Color(0.220, 0.380, 0.533) # #386188 indigo blue
+const COL_BLUE_DEEP := Color(0.094, 0.184, 0.267)      # #182F44 deep slate blue
+
 var lower_body_only: bool = false
-var active_visual_slots: Dictionary = {} # slot_name -> item_id currently shown on 3D rig
+var gender: String = "male"
+var active_visual_slots: Dictionary = {} # slot_name -> item_id currently shown
+var using_external_anims: bool = false
 
 var _mats: Dictionary = {}
-var _team_mat: StandardMaterial3D = null
+var _model_root: Node3D = null
+var _skeleton: Skeleton3D = null
+var _bones: Dictionary = {} # bone_name -> int
+var _anim_player: AnimationPlayer = null
+var _current_anim: String = ""
+var _action_playing: bool = false
+var _last_action_code: int = 0
+var _meshes: Array[MeshInstance3D] = []
+var _armor_groups: Dictionary = {} # "head_hide" -> Array[Node3D]
 
-var pelvis_pivot: Node3D = null
-var torso_pivot: Node3D = null
-var head_pivot: Node3D = null
-var left_hip: Node3D = null
-var left_knee: Node3D = null
-var right_hip: Node3D = null
-var right_knee: Node3D = null
-var left_shoulder: Node3D = null
-var right_shoulder: Node3D = null
 var weapon_socket: Node3D = null
 var offhand_socket: Node3D = null
-
-var _armor_groups: Dictionary = {} # "head_hide" -> Array[Node3D], etc.
 var _loaded_weapon_id: String = ""
 var _loaded_offhand_id: String = ""
 var _current_layer_mask: int = 1
@@ -42,263 +63,269 @@ var _current_shadow_mode: int = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 var _built: bool = false
 
 
-func _make_mat(col: Color, rough: float = 0.85, metal: float = 0.0, emissive: bool = false) -> StandardMaterial3D:
+static func make_shared_materials(p_gender: String = "male", p_team: int = GameConfig.TEAM_RED) -> Dictionary:
+	var mats: Dictionary = {}
+	mats["SurvivorSkin"] = _pbr_mat("survivor_skin", Color.WHITE, 0.70, 0.0, 0.55, Vector3(2.0, 2.0, 1.0))
+	mats["SurvivorFaceMale"] = _pbr_mat("survivor_face_male", Color.WHITE, 0.68, 0.0, 0.45)
+	mats["SurvivorFaceFemale"] = _pbr_mat("survivor_face_female", Color.WHITE, 0.66, 0.0, 0.45)
+	mats["VillagerLinen"] = _pbr_mat("survivor_linen", Color.WHITE, 0.90, 0.0, 0.90, Vector3(2.4, 2.4, 1.0))
+	mats["VillagerWool"] = _pbr_mat("survivor_wool", Color.WHITE, 0.94, 0.0, 0.95, Vector3(2.6, 2.6, 1.0))
+	mats["TeamAccentPrimary"] = _pbr_mat("survivor_accent", COL_RED_PRIMARY, 0.88, 0.0, 0.85, Vector3(2.2, 2.2, 1.0))
+	mats["TeamAccentSecondary"] = _pbr_mat("survivor_accent", COL_RED_SECONDARY, 0.88, 0.0, 0.85, Vector3(2.2, 2.2, 1.0))
+	mats["TeamAccentDeep"] = _pbr_mat("survivor_accent", COL_RED_DEEP, 0.88, 0.0, 0.85, Vector3(2.2, 2.2, 1.0))
+	mats["SurvivorHide"] = _pbr_mat("survivor_hide", Color.WHITE, 0.88, 0.0, 0.90, Vector3(2.2, 2.2, 1.0))
+	mats["SurvivorLeather"] = _pbr_mat("survivor_leather", Color.WHITE, 0.64, 0.0, 0.82, Vector3(2.4, 2.4, 1.0))
+	mats["SurvivorBronze"] = _pbr_mat("survivor_bronze", Color.WHITE, 0.34, 0.82, 0.72, Vector3(2.0, 2.0, 1.0))
+	mats["SurvivorBronzeDark"] = _pbr_mat("survivor_bronze", Color(0.66, 0.63, 0.59), 0.44, 0.76, 0.75, Vector3(2.0, 2.0, 1.0))
+	var hair := StandardMaterial3D.new()
+	hair.albedo_color = Color(0.20, 0.13, 0.08)
+	hair.roughness = 0.84
+	mats["SurvivorHair"] = hair
+	var bone := StandardMaterial3D.new()
+	bone.albedo_color = Color(0.84, 0.78, 0.66)
+	bone.roughness = 0.62
+	mats["SurvivorBone"] = bone
+	apply_team_colors_to_mats(mats, p_team)
+	return mats
+
+
+static func _pbr_mat(prefix: String, tint: Color, rough: float, metal: float, norm_scale: float, uv_scale: Vector3 = Vector3.ONE) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = col
+	m.albedo_color = tint
 	m.roughness = rough
 	m.metallic = metal
-	if emissive:
-		m.emission_enabled = true
-		m.emission = col
-		m.emission_energy_multiplier = 0.72
+	m.uv1_scale = uv_scale
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var a_path := TEX_DIR + prefix + "_albedo.png"
+	var n_path := TEX_DIR + prefix + "_normal.png"
+	if ResourceLoader.exists(a_path):
+		m.albedo_texture = load(a_path) as Texture2D
+	if ResourceLoader.exists(n_path):
+		m.normal_enabled = true
+		m.normal_texture = load(n_path) as Texture2D
+		m.normal_scale = norm_scale
 	return m
 
 
-func _init_materials() -> void:
-	if not _mats.is_empty():
-		return
-	_team_mat = _make_mat(GameConfig.get_team_color(GameConfig.TEAM_RED), 0.55, 0.0, true)
-	_mats = {
-		"skin": _make_mat(Color(0.84, 0.67, 0.54), 0.78),
-		"cloth": _make_mat(Color(0.38, 0.42, 0.46), 0.90),
-		"cloth_dark": _make_mat(Color(0.24, 0.27, 0.31), 0.92),
-		"hair": _make_mat(Color(0.20, 0.14, 0.10), 0.88),
-		"boot_base": _make_mat(Color(0.26, 0.21, 0.17), 0.88),
-		"belt_dark": _make_mat(Color(0.20, 0.14, 0.10), 0.80),
-		"hide": _make_mat(Color(0.62, 0.45, 0.27), 0.86),
-		"hide_trim": _make_mat(Color(0.76, 0.62, 0.44), 0.90),
-		"leather": _make_mat(Color(0.34, 0.21, 0.12), 0.72),
-		"leather_strap": _make_mat(Color(0.48, 0.31, 0.18), 0.68),
-		"bronze": _make_mat(Color(0.78, 0.56, 0.25), 0.34, 0.75),
-		"bronze_dark": _make_mat(Color(0.56, 0.39, 0.18), 0.42, 0.68),
-		"team": _team_mat,
-	}
+static func apply_team_colors_to_mats(mats: Dictionary, team_id: int) -> void:
+	var is_blue := (team_id == GameConfig.TEAM_BLUE)
+	if mats.has("TeamAccentPrimary"):
+		(mats["TeamAccentPrimary"] as StandardMaterial3D).albedo_color = COL_BLUE_PRIMARY if is_blue else COL_RED_PRIMARY
+	if mats.has("TeamAccentSecondary"):
+		(mats["TeamAccentSecondary"] as StandardMaterial3D).albedo_color = COL_BLUE_SECONDARY if is_blue else COL_RED_SECONDARY
+	if mats.has("TeamAccentDeep"):
+		(mats["TeamAccentDeep"] as StandardMaterial3D).albedo_color = COL_BLUE_DEEP if is_blue else COL_RED_DEEP
 
 
-func _add_part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO, grp_key: String = "") -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.material_override = mat
-	mi.position = pos
-	mi.rotation = rot
-	mi.layers = _current_layer_mask
-	mi.cast_shadow = _current_shadow_mode
-	parent.add_child(mi)
-	if grp_key != "":
-		if not _armor_groups.has(grp_key):
-			_armor_groups[grp_key] = []
-		(_armor_groups[grp_key] as Array).append(mi)
-		mi.visible = false
-	return mi
+static func apply_shared_materials_recursive(node: Node, mats: Dictionary) -> void:
+	if node is MeshInstance3D and node.mesh != null:
+		var mi := node as MeshInstance3D
+		var surf_cnt := mi.mesh.get_surface_count()
+		for si in range(surf_cnt):
+			var src_mat := mi.mesh.surface_get_material(si)
+			if src_mat == null:
+				continue
+			var mname := src_mat.resource_name
+			# Match exact placeholder material name emitted by Blender
+			if mats.has(mname):
+				mi.set_surface_override_material(si, mats[mname])
+	for c in node.get_children():
+		apply_shared_materials_recursive(c, mats)
 
 
-func _make_box(sz: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = sz
-	return b
-
-
-func _make_cyl(top_r: float, bot_r: float, h: float, segs: int = 10) -> CylinderMesh:
-	var c := CylinderMesh.new()
-	c.top_radius = top_r
-	c.bottom_radius = bot_r
-	c.height = h
-	c.radial_segments = segs
-	return c
-
-
-func _make_sph(r: float, h: float = -1.0, segs: int = 10) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = r
-	s.height = h if h > 0.0 else r * 2.0
-	s.radial_segments = segs
-	s.rings = 6
-	return s
-
-
-func build(p_lower_body_only: bool = false) -> void:
+func build(p_lower_body_only: bool = false, p_gender: String = "male") -> void:
 	if _built:
 		return
 	_built = true
 	lower_body_only = p_lower_body_only
-	_init_materials()
+	gender = "female" if p_gender.to_lower() == "female" else "male"
+	_mats = make_shared_materials(gender, GameConfig.TEAM_RED)
 	_armor_groups.clear()
+	_meshes.clear()
+	_bones.clear()
 
-	# Pelvis pivot (feet sit cleanly at y=0, facing -Z forward)
-	pelvis_pivot = Node3D.new()
-	pelvis_pivot.name = "PelvisPivot"
-	pelvis_pivot.position = Vector3(0.0, 0.80, 0.0)
-	add_child(pelvis_pivot)
-
-	# Base waist shorts/tunic skirt & belt (skip chunky waist-box in first-person look-down legs so both feet stay clear)
-	if not lower_body_only:
-		_add_part(pelvis_pivot, _make_cyl(0.205, 0.225, 0.22, 12), _mats["cloth_dark"], Vector3(0.0, 0.02, 0.0))
-		_add_part(pelvis_pivot, _make_box(Vector3(0.45, 0.075, 0.27)), _mats["belt_dark"], Vector3(0.0, 0.11, 0.0))
-		_add_part(pelvis_pivot, _make_box(Vector3(0.095, 0.085, 0.05)), _mats["bronze"], Vector3(0.0, 0.11, -0.135))
-		# Waist skirt overlays for Hide / Leather / Bronze legs
-		_add_part(pelvis_pivot, _make_cyl(0.22, 0.25, 0.24, 12), _mats["hide"], Vector3(0.0, 0.01, 0.0), Vector3.ZERO, "legs_hide")
-		_add_part(pelvis_pivot, _make_cyl(0.218, 0.24, 0.22, 12), _mats["leather"], Vector3(0.0, 0.02, 0.0), Vector3.ZERO, "legs_leather")
-		_add_part(pelvis_pivot, _make_box(Vector3(0.47, 0.18, 0.295)), _mats["bronze_dark"], Vector3(0.0, 0.01, 0.0), Vector3.ZERO, "legs_bronze")
-
-	# Articulated Legs (facing -Z forward: +rot_x swings hip FORWARD, -rot_x bends knee BACKWARD)
-	left_hip = _build_leg(-0.125, "Left")
-	right_hip = _build_leg(0.125, "Right")
-
-	if lower_body_only:
-		# FP look-down pelvis bridge: waist + abdomen connect thigh tops to torso mass
-		_add_part(pelvis_pivot, _make_cyl(0.205, 0.225, 0.24, 12), _mats["cloth_dark"], Vector3(0.0, 0.03, 0.0))
-		_add_part(pelvis_pivot, _make_cyl(0.22, 0.25, 0.20, 12), _mats["hide"], Vector3(0.0, 0.02, 0.0), Vector3.ZERO, "legs_hide")
-		_add_part(pelvis_pivot, _make_cyl(0.218, 0.24, 0.22, 12), _mats["leather"], Vector3(0.0, 0.03, 0.0), Vector3.ZERO, "legs_leather")
-		_add_part(pelvis_pivot, _make_box(Vector3(0.47, 0.18, 0.295)), _mats["bronze_dark"], Vector3(0.0, 0.01, 0.0), Vector3.ZERO, "legs_bronze")
-		var fp_pelvis := _add_part(pelvis_pivot, _make_box(Vector3(0.34, 0.22, 0.23)), _mats["cloth"], Vector3(0.0, 0.20, 0.01), Vector3(0.12, 0.0, 0.0))
-		fp_pelvis.name = "FPPelvis"
+	var model_path := FEMALE_MODEL_PATH if gender == "female" else MALE_MODEL_PATH
+	if not ResourceLoader.exists(model_path):
+		push_error("SurvivorRig missing model: " + model_path)
 		return
+	var packed := load(model_path) as PackedScene
+	if packed == null:
+		return
+	_model_root = packed.instantiate()
+	# Blender exports -Y forward -> glTF +Z forward; rotate PI so character faces Godot -Z forward
+	_model_root.rotation.y = PI
+	add_child(_model_root)
 
-	# Upper body / Torso pivot
-	torso_pivot = Node3D.new()
-	torso_pivot.name = "TorsoPivot"
-	torso_pivot.position = Vector3(0.0, 0.12, 0.0) # y=0.92 world
-	pelvis_pivot.add_child(torso_pivot)
+	apply_shared_materials_recursive(_model_root, _mats)
+	_skeleton = _find_skeleton(_model_root)
+	if _skeleton != null:
+		for bi in range(_skeleton.get_bone_count()):
+			_bones[_skeleton.get_bone_name(bi)] = bi
 
-	# Base cloth torso + backpack + team sash on back (+Z)
-	_add_part(torso_pivot, _make_box(Vector3(0.41, 0.46, 0.24)), _mats["cloth"], Vector3(0.0, 0.24, 0.0))
-	_add_part(torso_pivot, _make_box(Vector3(0.065, 0.47, 0.255)), _mats["belt_dark"], Vector3(0.0, 0.24, 0.0), Vector3(0.0, 0.0, 0.45))
-	_add_part(torso_pivot, _make_box(Vector3(0.28, 0.30, 0.045)), _mats["team"], Vector3(0.0, 0.14, 0.15))
-	_add_part(torso_pivot, _make_box(Vector3(0.28, 0.32, 0.13)), _mats["belt_dark"], Vector3(0.0, 0.26, 0.175))
-	_add_part(torso_pivot, _make_cyl(0.068, 0.068, 0.34, 10), _mats["hide"], Vector3(0.0, 0.44, 0.19), Vector3(0.0, 0.0, PI * 0.5))
-
-	# Chest Armor Overlays (Hide / Leather / Bronze)
-	_add_part(torso_pivot, _make_box(Vector3(0.45, 0.44, 0.275)), _mats["hide"], Vector3(0.0, 0.24, 0.0), Vector3.ZERO, "chest_hide")
-	_add_part(torso_pivot, _make_box(Vector3(0.47, 0.08, 0.295)), _mats["hide_trim"], Vector3(0.0, 0.42, 0.0), Vector3.ZERO, "chest_hide")
-	_add_part(torso_pivot, _make_box(Vector3(0.455, 0.45, 0.28)), _mats["leather"], Vector3(0.0, 0.245, 0.0), Vector3.ZERO, "chest_leather")
-	_add_part(torso_pivot, _make_box(Vector3(0.47, 0.09, 0.295)), _mats["leather_strap"], Vector3(0.0, 0.28, 0.0), Vector3.ZERO, "chest_leather")
-	_add_part(torso_pivot, _make_box(Vector3(0.47, 0.45, 0.295)), _mats["bronze"], Vector3(0.0, 0.25, 0.0), Vector3.ZERO, "chest_bronze")
-	_add_part(torso_pivot, _make_box(Vector3(0.14, 0.30, 0.315)), _mats["bronze_dark"], Vector3(0.0, 0.25, -0.01), Vector3.ZERO, "chest_bronze")
-	for sx: float in [-0.27, 0.27]:
-		_add_part(torso_pivot, _make_sph(0.115, 0.145), _mats["bronze"], Vector3(sx, 0.43, 0.0), Vector3.ZERO, "chest_bronze")
-		_add_part(torso_pivot, _make_sph(0.105, 0.13), _mats["leather"], Vector3(sx, 0.42, 0.0), Vector3.ZERO, "chest_leather")
-
-	# Head Pivot
-	head_pivot = Node3D.new()
-	head_pivot.name = "HeadPivot"
-	head_pivot.position = Vector3(0.0, 0.47, 0.0) # y=1.39 world
-	torso_pivot.add_child(head_pivot)
-
-	_add_part(head_pivot, _make_cyl(0.062, 0.072, 0.12, 10), _mats["skin"], Vector3(0.0, 0.05, 0.0))
-	_add_part(head_pivot, _make_box(Vector3(0.23, 0.25, 0.235)), _mats["skin"], Vector3(0.0, 0.21, 0.0))
-	# Simple readable eyes & brow facing -Z
-	_add_part(head_pivot, _make_box(Vector3(0.042, 0.028, 0.02)), _mats["hair"], Vector3(-0.055, 0.225, -0.115))
-	_add_part(head_pivot, _make_box(Vector3(0.042, 0.028, 0.02)), _mats["hair"], Vector3(0.055, 0.225, -0.115))
-	_add_part(head_pivot, _make_box(Vector3(0.245, 0.10, 0.255)), _mats["hair"], Vector3(0.0, 0.31, 0.01))
-	_add_part(head_pivot, _make_box(Vector3(0.248, 0.05, 0.255)), _mats["team"], Vector3(0.0, 0.275, -0.005))
-
-	# Head Armor Overlays (Hide Hood / Leather Cap / Bronze Helm)
-	_add_part(head_pivot, _make_box(Vector3(0.275, 0.18, 0.28)), _mats["hide"], Vector3(0.0, 0.295, 0.018), Vector3.ZERO, "head_hide")
-	_add_part(head_pivot, _make_box(Vector3(0.285, 0.065, 0.29)), _mats["hide_trim"], Vector3(0.0, 0.245, -0.01), Vector3.ZERO, "head_hide")
-	_add_part(head_pivot, _make_box(Vector3(0.27, 0.16, 0.275)), _mats["leather"], Vector3(0.0, 0.30, 0.005), Vector3.ZERO, "head_leather")
-	_add_part(head_pivot, _make_box(Vector3(0.24, 0.04, 0.10)), _mats["leather_strap"], Vector3(0.0, 0.25, -0.13), Vector3(0.22, 0.0, 0.0), "head_leather")
-	_add_part(head_pivot, _make_box(Vector3(0.275, 0.21, 0.28)), _mats["bronze"], Vector3(0.0, 0.285, 0.005), Vector3.ZERO, "head_bronze")
-	_add_part(head_pivot, _make_box(Vector3(0.045, 0.15, 0.045)), _mats["bronze_dark"], Vector3(0.0, 0.215, -0.135), Vector3.ZERO, "head_bronze")
-	_add_part(head_pivot, _make_box(Vector3(0.042, 0.085, 0.26)), _mats["team"], Vector3(0.0, 0.41, 0.01), Vector3.ZERO, "head_bronze")
-
-	# Articulated Arms (shoulders -> upper arm -> forearm -> bracers -> fist)
-	left_shoulder = _build_arm(-0.285, "Left", true)
-	right_shoulder = _build_arm(0.285, "Right", false)
-
+	_collect_and_classify_meshes(_model_root)
+	_setup_sockets()
+	_setup_local_animations()
+	set_render_layer_and_shadows(_current_layer_mask, _current_shadow_mode)
 	apply_equipment({})
 
 
-func _build_leg(side_x: float, side_name: String) -> Node3D:
-	var hip := Node3D.new()
-	hip.name = side_name + "Hip"
-	hip.position = Vector3(side_x, -0.02, 0.0) # y=0.78 world
-	pelvis_pivot.add_child(hip)
-
-	# Thigh
-	_add_part(hip, _make_cyl(0.095, 0.080, 0.36, 10), _mats["cloth"], Vector3(0.0, -0.18, 0.0))
-	_add_part(hip, _make_cyl(0.106, 0.091, 0.32, 10), _mats["hide"], Vector3(0.0, -0.17, 0.0), Vector3.ZERO, "legs_hide")
-	_add_part(hip, _make_cyl(0.105, 0.090, 0.33, 10), _mats["leather"], Vector3(0.0, -0.17, 0.0), Vector3.ZERO, "legs_leather")
-	_add_part(hip, _make_cyl(0.108, 0.094, 0.32, 10), _mats["bronze"], Vector3(0.0, -0.17, 0.0), Vector3.ZERO, "legs_bronze")
-
-	# Knee pivot
-	var knee := Node3D.new()
-	knee.name = side_name + "Knee"
-	knee.position = Vector3(0.0, -0.36, 0.0) # y=0.42 world
-	hip.add_child(knee)
-
-	if side_name == "Left":
-		left_knee = knee
-	else:
-		right_knee = knee
-
-	# Shin + Greave armor overlays
-	_add_part(knee, _make_cyl(0.078, 0.068, 0.30, 10), _mats["cloth"], Vector3(0.0, -0.15, 0.0))
-	_add_part(knee, _make_cyl(0.088, 0.078, 0.25, 10), _mats["hide"], Vector3(0.0, -0.13, 0.0), Vector3.ZERO, "legs_hide")
-	_add_part(knee, _make_cyl(0.087, 0.077, 0.26, 10), _mats["leather"], Vector3(0.0, -0.13, 0.0), Vector3.ZERO, "legs_leather")
-	_add_part(knee, _make_cyl(0.092, 0.082, 0.27, 10), _mats["bronze"], Vector3(0.0, -0.14, -0.008), Vector3.ZERO, "legs_bronze")
-
-	# Base boot + cuff (toe extends forward toward -Z, bottom sits cleanly at y=0)
-	_add_part(knee, _make_cyl(0.078, 0.072, 0.14, 10), _mats["boot_base"], Vector3(0.0, -0.31, 0.0))
-	_add_part(knee, _make_box(Vector3(0.13, 0.085, 0.24)), _mats["boot_base"], Vector3(0.0, -0.377, -0.045))
-
-	# Foot Armor Overlays (Hide / Leather / Bronze Sabatons)
-	_add_part(knee, _make_cyl(0.092, 0.086, 0.16, 10), _mats["hide"], Vector3(0.0, -0.30, 0.0), Vector3.ZERO, "feet_hide")
-	_add_part(knee, _make_cyl(0.096, 0.090, 0.055, 10), _mats["hide_trim"], Vector3(0.0, -0.23, 0.0), Vector3.ZERO, "feet_hide")
-	_add_part(knee, _make_box(Vector3(0.145, 0.098, 0.26)), _mats["hide"], Vector3(0.0, -0.372, -0.048), Vector3.ZERO, "feet_hide")
-
-	_add_part(knee, _make_cyl(0.091, 0.085, 0.17, 10), _mats["leather"], Vector3(0.0, -0.30, 0.0), Vector3.ZERO, "feet_leather")
-	_add_part(knee, _make_box(Vector3(0.145, 0.098, 0.265)), _mats["leather"], Vector3(0.0, -0.372, -0.050), Vector3.ZERO, "feet_leather")
-
-	_add_part(knee, _make_cyl(0.095, 0.088, 0.18, 10), _mats["bronze"], Vector3(0.0, -0.295, -0.004), Vector3.ZERO, "feet_bronze")
-	_add_part(knee, _make_box(Vector3(0.155, 0.105, 0.28)), _mats["bronze"], Vector3(0.0, -0.368, -0.055), Vector3.ZERO, "feet_bronze")
-
-	return hip
+func _find_skeleton(n: Node) -> Skeleton3D:
+	if n is Skeleton3D:
+		return n as Skeleton3D
+	for c in n.get_children():
+		var found := _find_skeleton(c)
+		if found != null:
+			return found
+	return null
 
 
-func _build_arm(side_x: float, side_name: String, is_left: bool) -> Node3D:
-	var shoulder := Node3D.new()
-	shoulder.name = side_name + "Shoulder"
-	shoulder.position = Vector3(side_x, 0.41, 0.0)
-	torso_pivot.add_child(shoulder)
+func _armor_key_from_mesh_name(mname: String) -> String:
+	var low := mname.to_lower()
+	if not low.contains("armor_"):
+		return ""
+	for slot in ["head", "chest", "legs", "feet", "wrists"]:
+		for tier in ["hide", "leather", "bronze"]:
+			if low.contains("%s_%s" % [slot, tier]):
+				return "%s_%s" % [slot, tier]
+	return ""
 
-	_add_part(shoulder, _make_sph(0.072), _mats["skin"], Vector3(0.0, 0.0, 0.0))
-	_add_part(shoulder, _make_cyl(0.068, 0.060, 0.27, 10), _mats["skin"], Vector3(0.0, -0.14, 0.0))
-	_add_part(shoulder, _make_cyl(0.058, 0.048, 0.25, 10), _mats["skin"], Vector3(0.0, -0.36, -0.03), Vector3(0.24, 0.0, 0.0))
-	_add_part(shoulder, _make_sph(0.062, 0.065), _mats["skin"], Vector3(0.0, -0.49, -0.065))
-	for fi in range(4):
-		var fx: float = -0.033 + float(fi) * 0.022
-		_add_part(shoulder, _make_box(Vector3(0.019, 0.058, 0.023)), _mats["skin"], Vector3(fx, -0.545, -0.082), Vector3(-0.85, 0.0, 0.0))
-		_add_part(shoulder, _make_box(Vector3(0.017, 0.046, 0.020)), _mats["skin"], Vector3(fx, -0.578, -0.104), Vector3(-1.65, 0.0, 0.0))
-	var thumb_x: float = 0.052 if is_left else -0.052
-	_add_part(shoulder, _make_box(Vector3(0.022, 0.060, 0.024)), _mats["skin"], Vector3(thumb_x, -0.52, -0.08), Vector3(-0.7, 0.0, 0.35 * (1.0 if is_left else -1.0)))
 
-	# Wrist bracer overlays
-	_add_part(shoulder, _make_cyl(0.070, 0.060, 0.17, 10), _mats["hide"], Vector3(0.0, -0.38, -0.035), Vector3(0.24, 0.0, 0.0), "wrists_hide")
-	_add_part(shoulder, _make_cyl(0.071, 0.061, 0.18, 10), _mats["leather"], Vector3(0.0, -0.38, -0.035), Vector3(0.24, 0.0, 0.0), "wrists_leather")
-	_add_part(shoulder, _make_cyl(0.074, 0.063, 0.19, 10), _mats["bronze"], Vector3(0.0, -0.38, -0.035), Vector3(0.24, 0.0, 0.0), "wrists_bronze")
+func _is_upper_body_mesh(mname: String) -> bool:
+	var low := mname.to_lower()
+	return low.contains("head") or low.contains("neck") or low.contains("hair") or low.contains("torso") or low.contains("arm") or low.contains("chest_") or low.contains("wrists_")
 
-	if is_left:
-		offhand_socket = Node3D.new()
-		offhand_socket.name = "OffhandSocket"
-		offhand_socket.position = Vector3(-0.08, -0.37, -0.05)
-		offhand_socket.rotation = Vector3(0.0, PI * 0.5, 0.0)
-		shoulder.add_child(offhand_socket)
-	else:
+
+func _collect_and_classify_meshes(n: Node) -> void:
+	if n is MeshInstance3D:
+		var mi := n as MeshInstance3D
+		_meshes.append(mi)
+		var ak := _armor_key_from_mesh_name(mi.name)
+		if ak != "":
+			if not _armor_groups.has(ak):
+				_armor_groups[ak] = []
+			(_armor_groups[ak] as Array).append(mi)
+			mi.visible = false
+		elif lower_body_only and _is_upper_body_mesh(mi.name):
+			mi.visible = false
+	for c in n.get_children():
+		_collect_and_classify_meshes(c)
+
+
+func _setup_sockets() -> void:
+	if _skeleton == null:
+		return
+	if _bones.has("B-handProp.R"):
+		var ba_r := BoneAttachment3D.new()
+		ba_r.name = "WeaponBoneAttachment"
+		ba_r.bone_name = "B-handProp.R"
+		_skeleton.add_child(ba_r)
 		weapon_socket = Node3D.new()
 		weapon_socket.name = "WeaponSocket"
-		weapon_socket.position = Vector3(0.03, -0.47, -0.09)
-		weapon_socket.rotation = Vector3(-0.35, 0.0, 0.0)
-		shoulder.add_child(weapon_socket)
+		ba_r.add_child(weapon_socket)
+	if _bones.has("B-handProp.L"):
+		var ba_l := BoneAttachment3D.new()
+		ba_l.name = "OffhandBoneAttachment"
+		ba_l.bone_name = "B-handProp.L"
+		_skeleton.add_child(ba_l)
+		offhand_socket = Node3D.new()
+		offhand_socket.name = "OffhandSocket"
+		ba_l.add_child(offhand_socket)
 
-	return shoulder
+
+func _setup_local_animations() -> void:
+	using_external_anims = false
+	if _skeleton == null:
+		return
+	var anim_path: String = str(LOCAL_ANIM_PATHS.get(gender, ""))
+	if anim_path == "" or not ResourceLoader.exists(anim_path):
+		return
+	var packed := load(anim_path) as PackedScene
+	if packed == null:
+		return
+	var temp_inst := packed.instantiate()
+	var src_ap := _find_animation_player(temp_inst)
+	if src_ap == null:
+		temp_inst.free()
+		return
+
+	_anim_player = AnimationPlayer.new()
+	_anim_player.name = "SurvivorAnimPlayer"
+	_model_root.add_child(_anim_player)
+	var skel_rel_path := str(_model_root.get_path_to(_skeleton))
+
+	var lib := AnimationLibrary.new()
+	var loaded_cnt: int = 0
+	for anim_name in src_ap.get_animation_list():
+		var src_anim := src_ap.get_animation(anim_name)
+		if src_anim == null:
+			continue
+		var dup := src_anim.duplicate() as Animation
+		for ti in range(dup.get_track_count()):
+			var tp := dup.track_get_path(ti)
+			var bone_sub := tp.get_concatenated_subnames()
+			if bone_sub != "":
+				dup.track_set_path(ti, NodePath("%s:%s" % [skel_rel_path, bone_sub]))
+		var clean_name := String(anim_name).get_slice("/", 0)
+		var loops := clean_name.begins_with("Idle") or clean_name.begins_with("CombatIdle") or clean_name.begins_with("Run")
+		dup.loop_mode = Animation.LOOP_LINEAR if loops else Animation.LOOP_NONE
+		if not lib.has_animation(clean_name):
+			lib.add_animation(clean_name, dup)
+			loaded_cnt += 1
+	temp_inst.free()
+
+	if loaded_cnt > 0:
+		_anim_player.add_animation_library("", lib)
+		using_external_anims = true
+		if _anim_player.has_animation("Idle01"):
+			_anim_player.play("Idle01")
+			_current_anim = "Idle01"
+
+
+func _find_animation_player(n: Node) -> AnimationPlayer:
+	if n is AnimationPlayer:
+		return n as AnimationPlayer
+	for c in n.get_children():
+		var f := _find_animation_player(c)
+		if f != null:
+			return f
+	return null
+
+
+func get_skeleton() -> Skeleton3D:
+	return _skeleton
+
+
+func get_bone_count() -> int:
+	return _skeleton.get_bone_count() if _skeleton != null else 0
+
+
+func get_bone_rotation(bone_name: String) -> Quaternion:
+	if _skeleton == null or not _bones.has(bone_name):
+		return Quaternion.IDENTITY
+	return _skeleton.get_bone_pose_rotation(_bones[bone_name])
+
+
+func _set_bone_euler(bone_name: String, euler: Vector3) -> void:
+	if _skeleton == null or not _bones.has(bone_name):
+		return
+	var idx: int = _bones[bone_name]
+	var rest_q: Quaternion = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+	_skeleton.set_bone_pose_rotation(idx, rest_q * Quaternion.from_euler(euler))
+
+
+func _set_bone_hips_offset(y_off: float) -> void:
+	if _skeleton == null or not _bones.has("B-hips"):
+		return
+	var idx: int = _bones["B-hips"]
+	var rest_p: Vector3 = _skeleton.get_bone_rest(idx).origin
+	_skeleton.set_bone_pose_position(idx, rest_p + Vector3(0.0, y_off, 0.0))
 
 
 func set_team(team_id: int) -> void:
-	_init_materials()
-	if _team_mat != null:
-		var col: Color = GameConfig.get_team_color(team_id)
-		_team_mat.albedo_color = col
-		_team_mat.emission = col
+	if _mats.is_empty():
+		_mats = make_shared_materials(gender, team_id)
+	else:
+		apply_team_colors_to_mats(_mats, team_id)
 
 
 func _armor_tier_key(slot: String, item_id: String) -> String:
@@ -323,11 +350,12 @@ func apply_equipment(equip: Dictionary) -> void:
 		var item_id: String = str(equip.get(slot, ""))
 		var grp: String = _armor_tier_key(slot, item_id)
 		if grp != "" and _armor_groups.has(grp):
+			var hide_on_fp := lower_body_only and (slot in ["head", "chest", "wrists"])
 			for node in (_armor_groups[grp] as Array):
-				node.visible = true
+				node.visible = not hide_on_fp
 			active_visual_slots[slot] = item_id
 
-	if not lower_body_only:
+	if not lower_body_only and weapon_socket != null and offhand_socket != null:
 		var w_id: String = str(equip.get("weapon", ""))
 		var bow_in_offhand: bool = w_id == "light_bow"
 		if w_id != _loaded_weapon_id:
@@ -341,14 +369,12 @@ func apply_equipment(equip: Dictionary) -> void:
 					var wi := wp.instantiate()
 					if bow_in_offhand:
 						wi.scale = Vector3(0.85, 0.85, 0.85)
-						wi.position = Vector3(-0.07, -0.12, -0.08)
-						wi.rotation = Vector3(-1.30, -PI * 0.5, 0.0)
+						wi.rotation = Vector3(0.0, PI * 0.5, 0.0)
 						offhand_socket.add_child(wi)
 						_loaded_offhand_id = "__bow__"
 					elif w_id in ["spear", "bronze_spear"]:
 						wi.scale = Vector3(0.84, 0.84, 0.84)
-						wi.position = Vector3(0.0, 0.14, -0.05)
-						wi.rotation = Vector3(1.32, 0.0, 0.0)
+						wi.rotation = Vector3(0.0, 0.0, 0.0)
 						weapon_socket.add_child(wi)
 					else:
 						wi.scale = Vector3(0.92, 0.92, 0.92)
@@ -359,7 +385,7 @@ func apply_equipment(equip: Dictionary) -> void:
 
 		var off_id: String = str(equip.get("off_hand", ""))
 		if bow_in_offhand:
-			off_id = "" # Bow owns the left hand; shield visuals suppressed while bow is equipped
+			off_id = ""
 		if not bow_in_offhand and off_id != _loaded_offhand_id:
 			_loaded_offhand_id = off_id
 			_clear_children(offhand_socket)
@@ -368,6 +394,7 @@ func apply_equipment(equip: Dictionary) -> void:
 				if op != null:
 					var oi := op.instantiate()
 					oi.scale = Vector3(0.78, 0.78, 0.78)
+					oi.rotation = Vector3(0.0, PI * 0.5, 0.0)
 					offhand_socket.add_child(oi)
 					_apply_layer_shadow_recursive(oi, _current_layer_mask, _current_shadow_mode)
 		if off_id != "" and OFFHAND_MODELS.has(off_id):
@@ -382,6 +409,79 @@ func _clear_children(n: Node) -> void:
 		c.queue_free()
 
 
+func _choose_locomotion_clip(local_vel: Vector3, weapon_id: String) -> String:
+	var horiz := Vector2(local_vel.x, local_vel.z).length()
+	if horiz < 0.35:
+		if weapon_id in ["spear", "bronze_spear"]:
+			return "CombatIdlePolearm01" if _anim_player.has_animation("CombatIdlePolearm01") else "Idle01"
+		if weapon_id != "" and weapon_id != "light_bow":
+			return "CombatIdle1H01" if _anim_player.has_animation("CombatIdle1H01") else "Idle01"
+		return "Idle01"
+	# Godot player faces -Z: forward has negative z, right has positive x
+	var ang := rad_to_deg(atan2(local_vel.x, -local_vel.z))
+	if absf(ang) <= 22.5:
+		return "Run01_Forward"
+	elif ang > 22.5 and ang <= 67.5:
+		return "Run01_ForwardRight"
+	elif ang > 67.5 and ang <= 112.5:
+		return "Run01_Right"
+	elif ang > 112.5 and ang <= 157.5:
+		return "Run01_BackwardRight"
+	elif ang < -22.5 and ang >= -67.5:
+		return "Run01_ForwardLeft"
+	elif ang < -67.5 and ang >= -112.5:
+		return "Run01_Left"
+	elif ang < -112.5 and ang >= -157.5:
+		return "Run01_BackwardLeft"
+	return "Run01_Backward"
+
+
+func update_animation(
+	local_vel: Vector3,
+	is_swimming: bool,
+	is_dead: bool,
+	action_code: int,
+	action_anim: float,
+	weapon_id: String
+) -> bool:
+	if not using_external_anims or _anim_player == null or is_swimming:
+		return false
+	var target := ""
+	var speed := 1.0
+	if is_dead:
+		target = "Death01"
+	elif action_anim > 0.05 and not lower_body_only:
+		match action_code:
+			1: target = "Attack1H01_R"
+			2: target = "Attack1H01_L"
+			3:
+				target = "AttackPolearm01" if (weapon_id in ["spear", "bronze_spear"]) else "Attack1H01_R"
+			4: target = "Attack1H01_R"
+			_: target = "Attack1H01_R"
+		if target != "" and _anim_player.has_animation(target) and action_code != _last_action_code:
+			_anim_player.play(target, 0.08, 1.35)
+			_current_anim = target
+			_action_playing = true
+			_last_action_code = action_code
+			return true
+		if _action_playing:
+			return true
+	else:
+		_action_playing = false
+		_last_action_code = 0
+		target = _choose_locomotion_clip(local_vel, weapon_id)
+		var horiz := Vector2(local_vel.x, local_vel.z).length()
+		if target.begins_with("Run"):
+			speed = clampf(horiz / 7.5, 0.75, 1.45)
+
+	if target != "" and _anim_player.has_animation(target) and target != _current_anim:
+		_anim_player.play(target, 0.16, speed)
+		_current_anim = target
+	elif target.begins_with("Run"):
+		_anim_player.speed_scale = speed
+	return true
+
+
 func apply_pose(
 	l_hip_x: float,
 	l_knee_x: float,
@@ -392,22 +492,23 @@ func apply_pose(
 	pelvis_y_offset: float = 0.0,
 	torso_twist_y: float = 0.0
 ) -> void:
-	if pelvis_pivot != null:
-		pelvis_pivot.position.y = 0.80 + pelvis_y_offset
-	if left_hip != null:
-		left_hip.rotation.x = l_hip_x
-	if left_knee != null:
-		left_knee.rotation.x = l_knee_x
-	if right_hip != null:
-		right_hip.rotation.x = r_hip_x
-	if right_knee != null:
-		right_knee.rotation.x = r_knee_x
-	if torso_pivot != null:
-		torso_pivot.rotation.y = torso_twist_y
-	if left_shoulder != null:
-		left_shoulder.rotation = l_arm_rot
-	if right_shoulder != null:
-		right_shoulder.rotation = r_arm_rot
+	if _skeleton == null:
+		return
+	if _anim_player != null and _anim_player.is_playing():
+		_anim_player.stop()
+		_current_anim = ""
+		_action_playing = false
+	_set_bone_hips_offset(pelvis_y_offset)
+	_set_bone_euler("B-thigh.L", Vector3(l_hip_x, 0.0, 0.0))
+	_set_bone_euler("B-thigh.R", Vector3(r_hip_x, 0.0, 0.0))
+	_set_bone_euler("B-shin.L", Vector3(l_knee_x, 0.0, 0.0))
+	_set_bone_euler("B-shin.R", Vector3(r_knee_x, 0.0, 0.0))
+	_set_bone_euler("B-spine", Vector3(0.0, torso_twist_y, 0.0))
+	# Bring T-pose arms down naturally (~72 deg = 1.25 rad) plus animated offsets
+	_set_bone_euler("B-upperArm.L", Vector3(l_arm_rot.x, l_arm_rot.y, l_arm_rot.z - 1.15))
+	_set_bone_euler("B-upperArm.R", Vector3(r_arm_rot.x, r_arm_rot.y, r_arm_rot.z + 1.15))
+	_set_bone_euler("B-forearm.L", Vector3(0.18 + maxf(0.0, l_arm_rot.x) * 0.25, 0.0, 0.0))
+	_set_bone_euler("B-forearm.R", Vector3(0.18 + maxf(0.0, r_arm_rot.x) * 0.25, 0.0, 0.0))
 
 
 func set_render_layer_and_shadows(layer_mask: int, shadow_mode: int) -> void:
