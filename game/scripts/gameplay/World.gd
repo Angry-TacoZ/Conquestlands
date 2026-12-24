@@ -74,6 +74,8 @@ var _time_of_day_override: bool = false
 var preview_mode: bool = false
 var _base_ambient_energy: float = 0.46
 var _base_ambient_sky_contrib: float = 0.76
+var _base_fog_light_color: Color = Color(0.48, 0.64, 0.80)
+var _base_fog_sun_scatter: float = 0.12
 var _current_night_factor: float = 0.0
 var _camp_brazier_lights: Array[OmniLight3D] = []
 
@@ -178,11 +180,6 @@ func _ready() -> void:
 		return
 	var init_center: Vector3 = local_player.global_position if local_player != null else Vector3(0.0, 0.0, 0.0)
 	force_refresh_clutter_around(init_center)
-	if GraphicsManager.get_setting("water") >= GraphicsManager.QUALITY_MEDIUM:
-		await _add_water_reflection_probes()
-	await _chunk_yield()
-	if not is_inside_tree():
-		return
 
 	if not preview_mode and not NetworkManager.autotest_mp:
 		hud = HUD_SCENE.instantiate()
@@ -601,24 +598,10 @@ func _apply_time_of_day(snap_ambient: bool = false) -> void:
 			_world_env_res.ambient_light_energy = _base_ambient_energy
 			_world_env_res.ambient_light_sky_contribution = _base_ambient_sky_contrib
 		var fog_col := Color(0.055, 0.085, 0.16).lerp(Color(0.48, 0.64, 0.80), day_t).lerp(Color(0.76, 0.46, 0.34), twilight_t * 0.70)
-		_world_env_res.fog_light_color = fog_col
+		_base_fog_light_color = fog_col
+		_base_fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
 		_world_env_res.fog_light_energy = lerpf(0.55, 0.85, day_t)
-		_world_env_res.fog_sun_scatter = lerpf(0.02, 0.12, day_t) + twilight_t * 0.16
-		# Underwater fog swap: when the active camera sits below the local
-		# water surface, pull fog in to a few metres of teal murk. Applied
-		# after the time-of-day values above (which reset every call), so
-		# surfacing restores the normal atmosphere automatically.
-		var active_cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
-		if active_cam != null and active_cam.global_position.y < TerrainMath.get_water_level(active_cam.global_position.x, active_cam.global_position.z):
-			_world_env_res.fog_depth_begin = 0.3
-			_world_env_res.fog_depth_end = 7.0
-			_world_env_res.fog_light_color = Color(0.05, 0.23, 0.28)
-			_world_env_res.fog_aerial_perspective = 0.0
-			_world_env_res.fog_sun_scatter = 0.0
-		else:
-			_world_env_res.fog_depth_begin = 140.0
-			_world_env_res.fog_depth_end = 1350.0
-			_world_env_res.fog_aerial_perspective = 0.16
+		_update_underwater_fog()
 
 	if _water_mat != null and _sun_light != null:
 		_water_mat.set_shader_parameter("sky_horizon_col", sky_horizon)
@@ -697,46 +680,24 @@ func _build_sloped_water_mesh(grid_segs: int, span: float, z_min: float = -640.0
 	return st.commit()
 
 
-func _add_water_reflection_probe(at: Vector2, yaw: float, extent_xz: Vector2) -> ReflectionProbe:
-	var probe := ReflectionProbe.new()
-	probe.name = "WaterProbe_%d_%d" % [int(at.x), int(at.y)]
-	probe.position = Vector3(at.x, TerrainMath.get_water_level(at.x, at.y) + 2.0, at.y)
-	probe.rotation.y = yaw
-	probe.size = Vector3(extent_xz.x, 18.0, extent_xz.y)
-	probe.box_projection = true
-	probe.enable_shadows = false
-	probe.ambient_mode = ReflectionProbe.AMBIENT_DISABLED
-	probe.max_distance = 160.0
-	probe.update_mode = ReflectionProbe.UPDATE_ONCE
-	add_child(probe)
-	return probe
-
-
-func _add_water_reflection_probes() -> void:
-	# Static probes along every reach, added late in the build (after the
-	# forest and villages exist) with a chunked yield between bakes so the
-	# loading screen stays responsive. Ambient stays disabled: probes feed
-	# reflections only and must not change the flat-color ambient light.
-	var specs: Array = [
-		# at (x,z), yaw, size(x,z)
-		[Vector2(-38.0, -560.0), 3.083, Vector2(70.0, 170.0)],
-		[Vector2(-55.0, -445.0), -0.266, Vector2(70.0, 170.0)],
-		[Vector2(-85.0, -327.0), -0.232, Vector2(70.0, 170.0)],
-		[Vector2(-73.0, -172.0), 0.229, Vector2(70.0, 180.0)],
-		[Vector2(0.0, 12.0), PI * 0.5, Vector2(110.0, 60.0)],
-		[Vector2(-48.0, 60.0), 0.0, Vector2(60.0, 110.0)],
-		[Vector2(48.0, 60.0), 0.0, Vector2(60.0, 110.0)],
-		[Vector2(0.0, 108.0), PI * 0.5, Vector2(110.0, 60.0)],
-		[Vector2(14.0, 136.0), 0.455, Vector2(70.0, 140.0)],
-		[Vector2(44.0, 287.0), 0.130, Vector2(70.0, 180.0)],
-		[Vector2(-228.0, -200.0), 0.915, Vector2(70.0, 130.0)],
-		[Vector2(250.0, 11.0), -0.645, Vector2(70.0, 130.0)],
-	]
-	for spec: Array in specs:
-		_add_water_reflection_probe(spec[0], float(spec[1]), spec[2])
-		await _chunk_yield()
-		if not is_inside_tree():
-			return
+func _update_underwater_fog() -> void:
+	if _world_env_res == null:
+		return
+	var active_cam: Camera3D = get_viewport().get_camera_3d() if is_inside_tree() else null
+	if active_cam != null and active_cam.global_position.y < TerrainMath.get_water_level(active_cam.global_position.x, active_cam.global_position.z):
+		_world_env_res.fog_depth_begin = 0.3
+		_world_env_res.fog_depth_end = 7.0
+		_world_env_res.fog_light_color = Color(0.05, 0.23, 0.28)
+		_world_env_res.fog_aerial_perspective = 0.0
+		_world_env_res.fog_sun_scatter = 0.0
+		_world_env_res.fog_sky_affect = 1.0
+	else:
+		_world_env_res.fog_depth_begin = 140.0
+		_world_env_res.fog_depth_end = 1350.0
+		_world_env_res.fog_light_color = _base_fog_light_color
+		_world_env_res.fog_aerial_perspective = 0.16
+		_world_env_res.fog_sun_scatter = _base_fog_sun_scatter
+		_world_env_res.fog_sky_affect = 0.08
 
 
 func _build_bridge_between(bridge_name: String, p_start: Vector2, p_end: Vector2, width: float = 5.4) -> void:
@@ -2427,10 +2388,11 @@ func _process(delta: float) -> void:
 	var active_cam := get_viewport().get_camera_3d()
 	var cam_pos: Vector3 = active_cam.global_position if active_cam != null else (local_player.global_position if local_player != null else Vector3.ZERO)
 	_update_clutter_streaming(cam_pos)
+	_update_underwater_fog()
 	if _water_mat != null and local_player != null:
 		# Ripple rings only while actually swimming (not when crossing a
 		# bridge over deep water, where terrain depth also exceeds 1.15 m).
-		var ripple_pos: Vector3 = local_player.global_position if bool(local_player.get("is_swimming")) else Vector3(0.0, -9999.0, 0.0)
+		var ripple_pos: Vector3 = local_player.global_position if bool(local_player.get("is_swimming")) else Vector3(-9999.0, -9999.0, -9999.0)
 		_water_mat.set_shader_parameter("player_pos", ripple_pos)
 	if _world_env_res != null and forest_ecosystem != null:
 		var c_here: float = forest_ecosystem.sample_canopy(cam_pos.x, cam_pos.z)

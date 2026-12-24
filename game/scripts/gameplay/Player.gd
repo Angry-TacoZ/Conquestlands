@@ -756,8 +756,11 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 	_stride_blend = lerpf(_stride_blend, target_blend, minf(1.0, delta * 10.0))
 	_air_blend = lerpf(_air_blend, 0.0 if on_floor else 1.0, minf(1.0, delta * 9.0))
 	_swim_blend = lerpf(_swim_blend, 1.0 if (is_swimming or _target_swimming) else 0.0, minf(1.0, delta * 6.0))
+	var swim_amp: float = lerpf(0.45, 1.0, clampf(_stride_blend, 0.0, 1.0))
 	if _stride_blend > 0.02:
 		_stride_phase += delta * (4.6 + clampf(horiz, 0.0, SPRINT_SPEED) * 0.72) * fwd_sign
+	elif _swim_blend > 0.02:
+		_stride_phase += delta * 2.4
 
 	# Shared leg kinematics (+rot_x swings hip FORWARD toward -Z; -rot_x bends knee BACKWARD toward +Z)
 	var l_hip_x: float = sin(_stride_phase) * 0.56 * _stride_blend
@@ -773,7 +776,7 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		pelvis_y_off = lerpf(pelvis_y_off, 0.04, _air_blend)
 	if _swim_blend > 0.01:
 		# Flutter kick: smaller, faster, opposite-phase legs, knees straighter.
-		var flutter: float = sin(_stride_phase * 2.2)
+		var flutter: float = sin(_stride_phase * 2.2) * swim_amp
 		l_hip_x = lerpf(l_hip_x, flutter * 0.20, _swim_blend)
 		r_hip_x = lerpf(r_hip_x, -flutter * 0.20, _swim_blend)
 		l_knee_x = lerpf(l_knee_x, -0.10, _swim_blend)
@@ -799,7 +802,7 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		var r_arm := Vector3(-r_hip_x * 0.65, 0.0, 0.0)
 		var twist: float = sin(_stride_phase) * 0.08 * _stride_blend
 		if _swim_blend > 0.01 and _tp_action_anim <= 0.0:
-			var stroke: float = sin(_stride_phase * 2.2)
+			var stroke: float = sin(_stride_phase * 2.2) * swim_amp
 			l_arm.x = lerpf(l_arm.x, -0.7 + stroke * 0.65, _swim_blend)
 			r_arm.x = lerpf(r_arm.x, -0.7 - stroke * 0.65, _swim_blend)
 		if _tp_action_anim > 0.0:
@@ -834,7 +837,7 @@ func _animate_body(delta: float, move_vel: Vector3, on_floor: bool) -> void:
 		var l_pos := Vector3((-0.28 if unarmed else -0.36) - bob_x * 0.65, (-0.21 if unarmed else -0.24) - bob_y * 0.85, (-0.44 if unarmed else -0.46))
 		var l_rot := Vector3.ZERO
 		if _swim_blend > 0.01:
-			var paddling: float = sin(_stride_phase * 2.2)
+			var paddling: float = sin(_stride_phase * 2.2) * swim_amp
 			r_rot.x += paddling * 0.45 * _swim_blend
 			l_rot.x += -paddling * 0.45 * _swim_blend
 			r_pos.y -= 0.05 * _swim_blend

@@ -736,6 +736,33 @@ func _test_survival_tools_and_pickups() -> void:
 		for _bridge_j in range(70):
 			await get_tree().physics_frame
 		_assert_true(bool(p1.get("is_swimming")), "Swimming under a bridge still enters swim state")
+		var w_mat_check: ShaderMaterial = world.get("_water_mat")
+		if w_mat_check != null:
+			await get_tree().process_frame
+			var swim_rp: Vector3 = w_mat_check.get_shader_parameter("player_pos")
+			_assert_true(swim_rp.y > -5000.0 and swim_rp.distance_to(p1.global_position) < 0.5, "Ripple uniform tracks local swimmer while swimming")
+		p1.call("apply_respawn_teleport", Vector3(0.0, world.get_terrain_height(0.0, 60.0) + 1.0, 60.0))
+		if w_mat_check != null:
+			await get_tree().process_frame
+			var dry_rp: Vector3 = w_mat_check.get_shader_parameter("player_pos")
+			_assert_true(dry_rp.x < -5000.0 and dry_rp.y < -5000.0, "Ripple uniform uses off-map sentinel on dry land")
+		var orig_tod_override: bool = bool(world.get("_time_of_day_override"))
+		var orig_cam: Camera3D = get_viewport().get_camera_3d()
+		var test_env: Environment = world.get("_world_env_res")
+		var temp_cam := Camera3D.new()
+		world.add_child(temp_cam)
+		temp_cam.make_current()
+		world.set("_time_of_day_override", true)
+		temp_cam.global_position = Vector3(46.0, swim_wy - 1.2, 190.0)
+		world.call("_update_underwater_fog")
+		_assert_true(test_env.fog_depth_end <= 8.0 and test_env.fog_sky_affect >= 0.9, "Underwater fog activates with sky attenuation even when time-of-day is frozen")
+		temp_cam.global_position = Vector3(46.0, swim_wy + 2.0, 190.0)
+		world.call("_update_underwater_fog")
+		_assert_true(test_env.fog_depth_end >= 1000.0 and test_env.fog_sky_affect <= 0.15, "Surfacing restores distance fog and sky visibility")
+		world.set("_time_of_day_override", orig_tod_override)
+		if orig_cam != null and is_instance_valid(orig_cam):
+			orig_cam.make_current()
+		temp_cam.queue_free()
 		var earned_before_death: int = int(p1.get("_tp_earned_total"))
 		var tp_before_death: int = p1.tech_points
 		world.call("_respawn_player", p1)
@@ -1847,8 +1874,8 @@ func _test_chunked_world_build() -> void:
 	var flow_ring_w: Dictionary = TerrainMath.get_flow_at(-48.0, 60.0)
 	_assert_true((flow_ring_w["dir"] as Vector2).y > 0.9, "Island ring west side flows south")
 	_assert_true(absf(float(TerrainMath.get_flow_at(14.0, 136.0)["across"])) < 2.0, "Flow across is ~0 on the south reach centerline")
-	# Water reflection setup: static probes along the river, SSR gated to
-	# the High water tier through the existing settings signal.
+	# Water reflection setup: no static VRAM-heavy ReflectionProbes; shader
+	# quality and SSR track the water tier through the settings signal.
 	var probe_count: int = 0
 	var node_stack: Array[Node] = [sw]
 	while not node_stack.is_empty():
@@ -1857,13 +1884,19 @@ func _test_chunked_world_build() -> void:
 			probe_count += 1
 		for child_node in cur.get_children():
 			node_stack.append(child_node)
-	_assert_true(probe_count >= 10, "World registers river reflection probes (actual=%d)" % probe_count)
+	_assert_eq(probe_count, 0, "World spawns no static VRAM-heavy ReflectionProbes")
 	var water_env: Environment = sw.get("_world_env_res")
+	var water_mat: ShaderMaterial = sw.get("_water_mat")
 	var orig_water_setting: int = GraphicsManager.get_setting("water")
 	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_LOW, false)
-	_assert_true(not water_env.ssr_enabled, "SSR stays off below High water tier")
+	_assert_true(not water_env.ssr_enabled, "SSR stays off on Low water tier")
+	_assert_eq(int(water_mat.get_shader_parameter("quality_level")), GraphicsManager.QUALITY_LOW, "Water shader quality_level tracks Low tier")
+	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_MEDIUM, false)
+	_assert_true(not water_env.ssr_enabled, "SSR stays off on Medium water tier")
+	_assert_eq(int(water_mat.get_shader_parameter("quality_level")), GraphicsManager.QUALITY_MEDIUM, "Water shader quality_level tracks Medium tier")
 	GraphicsManager.set_setting("water", GraphicsManager.QUALITY_HIGH, false)
 	_assert_true(water_env.ssr_enabled, "SSR turns on at High water tier")
+	_assert_eq(int(water_mat.get_shader_parameter("quality_level")), GraphicsManager.QUALITY_HIGH, "Water shader quality_level tracks High tier")
 	GraphicsManager.set_setting("water", orig_water_setting, false)
 	sw.queue_free()
 	await get_tree().process_frame

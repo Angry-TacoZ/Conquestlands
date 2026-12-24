@@ -242,3 +242,5 @@ Capture draws/prims unchanged (overview 3556→3559 draws); steady FPS overview 
 Goal 1 reflections (capture_shots fixture, 60-frame steady reads): overview 112.9 FPS (was 117.8 pre-reflection final), forest 73.8 FPS (was 74.0). VRAM: probes +524 MB (1043 MB total vs 507 MB), SSR +12 MB (519 MB with probes disabled). Reflection atlas size setting had no measurable effect. Probes gated to Medium tier and above.
 
 Goal 2 flow and goal 3 swimming add no measured frame cost in captures; swim buoyancy is analytic (no physics bodies). Bot swim-state unit checks settle at float height (y = water_y - 1.33 within 0.01 m in suite).
+
+Review cleanup (PR #16 fixes over `4d72597`, 2026-12-23): removed the 12 static `UPDATE_ONCE` `ReflectionProbe`s so night/dusk water no longer shows baked noon reflections and VRAM drops back to dynamic SSR + sky radiance. Verification overview capture (`verify_water.gd`, High water tier with SSR on, no probes, `world.tscn` sync build): **414.8 MB VRAM** (`281.6 MB` texture memory).
