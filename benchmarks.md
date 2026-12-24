@@ -243,4 +243,4 @@ Goal 1 reflections (capture_shots fixture, 60-frame steady reads): overview 112.
 
 Goal 2 flow and goal 3 swimming add no measured frame cost in captures; swim buoyancy is analytic (no physics bodies). Bot swim-state unit checks settle at float height (y = water_y - 1.33 within 0.01 m in suite).
 
-Review cleanup (PR #16 fixes over `4d72597`, 2026-12-23): removed the 12 static `UPDATE_ONCE` `ReflectionProbe`s so night/dusk water no longer shows baked noon reflections and VRAM drops back to dynamic SSR + sky radiance. Verification overview capture (`verify_water.gd`, High water tier with SSR on, no probes, `world.tscn` sync build): **414.8 MB VRAM** (`281.6 MB` texture memory).
+Review cleanup (PR #16 fixes `d4c0ebe`, merged at `af4563e`, 2026-12-23): removed the 12 static `UPDATE_ONCE` `ReflectionProbe`s so night/dusk water no longer shows baked noon reflections and VRAM drops back to dynamic SSR + sky radiance. Verification overview capture (`verify_water.gd`, High water tier with SSR on, no probes, `world.tscn` sync build): **414.8 MB VRAM** (`281.6 MB` texture memory).

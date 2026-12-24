@@ -320,3 +320,43 @@ Godot 4.8 Forward+, 1280×720 captures. VRAM texture compression pass with ident
 | --- | --- |
 | ![Slope before](art/previews/comparisons/loading_optimization/lowbefore_rock.png) | ![Slope after](art/previews/comparisons/loading_optimization/lowafter_rock.png) |
 
+## Milestone 7 — Water Reflections, Downstream Flow & Swimming (PR #16, `af4563e`)
+
+Godot 4.8 Forward+, 1280×720 captures. Merged via PR #16 (`d4c0ebe` merged at `af4563e`) covering Goals 1–3 and the review fix pass:
+
+- **Reflections:** Removed the hand-mixed fake sky gradient from `ALBEDO` so engine specular carries reflections across 4 river z-bands (`RiverWater_B0..B3`) with dynamic sky radiance on Low/Medium and live half-size **SSR** on High. Removed the 12 static `UPDATE_ONCE` `ReflectionProbe`s after review, cutting High-SSR overview VRAM from **`1,043 MB` → `414.8 MB`** and eliminating baked noon reflections at dusk/night.
+- **Downstream flow:** `TerrainMath.get_flow_at(x, z)` bakes per-reach direction, speed (`0.9` main, `0.6` tributaries, `0.4` island ring m/s), and half-width into vertex `COLOR` / `UV.x`. Replaced unbounded `TIME` scrolling and origin-relative rotation with **bounded two-phase periodic world-space flow advection** (`cycle = 6.0`), removing 1-hour UV shearing and foreground bend stretching.
+- **Swimming, underwater & viewmodel polish:** Analytic buoyancy with hysteresis (`> 1.15 m` enter / `< 0.85 m` exit) and bridge-deck guard (feet must be below `water_y - 0.25`), stationary water-treading cycle, `swimming` bool in `sync_transform`, inverted Snell's window sign fixed (`clamp(-vd.y, 0.0, 1.0)`), decoupled `_update_underwater_fog()` (`fog_sky_affect = 1.0`) called every frame in `_process()`, foreground depth rejection + near-viewmodel foam fade to stop wrist halos, and off-map ripple sentinel `(-9999, -9999, -9999)`.
+
+### Before vs. After — Daylight Swimming (Arm Halos & Ripples)
+
+| Before (`4d72597` — Wrist Halos & Harsh Foam Rings) | After (`d4c0ebe` / `af4563e` — Clean Arms & Soft Ripples) |
+| :---: | :---: |
+| ![Daylight swim before](art/previews/comparisons/loading_optimization/tune_swim.png) | ![Daylight swim after](art/previews/comparisons/water/after_day_swim.png) |
+
+### Before vs. After — Night / Dusk Swimming (Static Probe Glow & Wrist Halos)
+
+| Before (`4d72597` — Noon-Baked Probe Reflection & Wrist Halos) | After (`d4c0ebe` / `af4563e` — Dark Moonlit Water & Clean Arms) |
+| :---: | :---: |
+| ![Night swim before](art/previews/comparisons/loading_optimization/tune_duskswim.png) | ![Night swim after](art/previews/comparisons/water/after_dusk_swim.png) |
+
+### Before vs. After — Underwater & Snell's Window
+
+| Before (`4d72597` — Inverted Snell Vector & Clear Sky Leak) | After (`d4c0ebe` / `af4563e` — Overhead Snell Cone & Murky Teal Fog) |
+| :---: | :---: |
+| ![Underwater before](art/previews/comparisons/loading_optimization/swim_underwater.png) | ![Underwater after](art/previews/comparisons/water/after_underwater_up.png) |
+
+### Before vs. After — East Tributary Bends (Flow Advection)
+
+| Before (`4d72597` — Origin-Relative Foreground Stretch Streaks) | After (`d4c0ebe` / `af4563e` — Periodic World-Space Advection) |
+| :---: | :---: |
+| ![East tributary before](art/previews/comparisons/loading_optimization/tune_easttrib.png) | ![East tributary after](art/previews/comparisons/water/after_easttrib_bend.png) |
+
+### Origin River (Dry Land) & Medium Tier (No Static Probes)
+
+| Origin `(0, 0)` on Dry Land — Zero Phantom Ripples | East Tributary — Medium Tier (Sky Radiance, No SSR/Probes) |
+| :---: | :---: |
+| ![Origin clean river](art/previews/comparisons/water/after_origin_clean.png) | ![East tributary medium tier](art/previews/comparisons/water/after_easttrib_medium.png) |
+
+*(Note: `before` frames come from the PR #16 branch captures under `loading_optimization/`; `after` frames were captured on `d4c0ebe` via the off-screen Forward+ verification fixture. See `BUG-026`–`BUG-031` in [bugs_fixed.md](bugs_fixed.md) and VRAM numbers in [benchmarks.md](benchmarks.md).)*
+

@@ -28,6 +28,12 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 | `BUG-023` | 2026-12-22 | `298fdef` | Wildlife feet snap on gait changes and sink when stopping | Immediate stride switch and independent joint easing | Fixed & Verified |
 | `BUG-024` | 2026-12-22 | `097ba2c` | Remote wildlife retains slope tilt after respawn | Stationary clients retain the previous life’s visual floor transform | Fixed & Verified |
 | `BUG-025` | 2026-12-22 | `PR #15` | Terrain loses per-pixel roughness variation (all terrain surfaces uniformly rough) | PR #15 VRAM pass set `compress/normal_map=1` on the five packed Terrain3D normal textures; two-channel normal compression discards alpha, where the generator packs roughness (`t3d_*_normal.png`) | Fixed & Verified |
+| `BUG-026` | 2026-12-23 | `4d72597` (`PR #16`) | Walking on bridges over deep river channels falsely triggered swimming, swim pose, and ripple rings | Swim entry checked terrain water depth (`water_y - bed_y > 1.15 m`) alone without checking whether the player's feet were actually below the water surface | Fixed & Verified |
+| `BUG-027` | 2026-12-23 | `d4c0ebe` (`PR #16`) | Flow shader UVs sheared over long matches and stretched into streaks on tributary bends | Unbounded `TIME * flow_speed_mps * lat_profile` diverged center vs. bank phase over 1-hour matches, and origin-relative `dot(xz, flow_dir)` stretched across vertex-interpolated bends | Fixed & Verified |
+| `BUG-028` | 2026-12-23 | `d4c0ebe` (`PR #16`) | 12 static `ReflectionProbe`s doubled VRAM (`507 → 1,043 MB`), showed noon water at night, and ignored runtime tier switches | Static `UPDATE_ONCE` probes only spawned during `_ready()` on Medium+ and never rebaked across the 24h cycle or freed when switching to Low | Fixed & Verified |
+| `BUG-029` | 2026-12-23 | `d4c0ebe` (`PR #16`) | Underwater Snell's window cone missing, daylight sky leaked through teal fog, and fog froze when time-of-day paused | `VIEW` points toward the underwater camera (`vd.y < 0`), `fog_sky_affect` stayed `0.08`, and underwater fog only ran inside `_apply_time_of_day()` | Fixed & Verified |
+| `BUG-030` | 2026-12-23 | `d4c0ebe` (`PR #16`) | Permanent phantom ripple rings radiated from `(0, 0)` in the main river on dry land; negative `sin()` erased shore foam | Non-swimming sentinel `Vector3(0, -9999, 0)` ignored `.y` in `distance(xz, player_pos.xz)`, and `(0, 0)` sits inside the main river channel | Fixed & Verified |
+| `BUG-031` | 2026-12-23 | `d4c0ebe` (`PR #16`) | Submerged first-person arms created bright refraction and shore-foam halos; stationary swimming froze limbs mid-stroke | Layer 3 arms distorted/triggered shallow foam in adjacent water pixels; `_stride_phase` stopped advancing when horizontal speed was near zero | Fixed & Verified |
 
 ---
 
@@ -113,3 +119,39 @@ Dedicated register of confirmed defects, root causes, fixes, and verification re
 - **Root cause:** `tools/generate_terrain_textures.py` packs per-pixel roughness into the alpha channel of the five Terrain3D normal PNGs (and height into albedo alpha). The PR #15 VRAM pass set `compress/normal_map=1` on every `*normal*` texture; that two-channel mode discards alpha, so imported roughness read 1.00 everywhere (grass source 0.651–0.894, imported 1.000). Audit of all 124 normal PNGs showed exactly these five carry varying alpha; the other 119 are constant 255 and are safe as two-channel.
 - **Fix:** The five packed terrain normals now use `compress/mode=2` with `compress/normal_map=2` (full RGBA VRAM compression, same engine format 19 / `.s3tc.ctex` variant as the terrain albedos, 5.33 MB each). Conventional normal maps keep `normal_map=1`. The texture-policy test now distinguishes packed terrain maps and behaviorally decompresses all ten terrain normal/albedo imports, asserting sampled alpha varies and matches source within tolerance.
 - **Verification:** Imported alpha ranges after fix match source (grass 0.651–0.882, dirt 0.498–0.929, forest 0.557–0.941, riverbed 0.239–0.553, rock 0.576–0.957; mean abs diff ≤0.005). Full suite 1906 passed including behavioral alpha checks. Low-angle before/after captures in `art/previews/comparisons/loading_optimization/`.
+
+### `BUG-026` — Walking on bridges falsely triggered swimming (`4d72597` / `PR #16`)
+- **Files:** `game/scripts/gameplay/Player.gd`, `game/scripts/gameplay/World.gd`, `game/tests/run_tests.gd`.
+- **Root cause:** Initial swim entry checked terrain depth (`water_y - bed_y > 1.15 m`) without checking player elevation, so crossing bridges over deep channels triggered buoyancy, swim pose, and ripple rings.
+- **Fix:** Entry now requires `global_position.y < water_y - 0.25` (exit if `> water_y + 0.2`), and the ripple uniform tracks the player only while `is_swimming` is true.
+- **Verification:** Regression tests in `run_tests.gd` confirm walking on `CitadelBridge_West` stays grounded without swimming while dropping under the bridge enters swim.
+
+### `BUG-027` — Flow-shader UV shearing over 1-hour matches & bend stretching (`d4c0ebe` / `PR #16`)
+- **Files:** `game/assets/shaders/river_water.gdshader`.
+- **Root cause:** `along_scroll = flow_local.y - t * flow_speed_mps * lat_profile` multiplied monotonically growing `TIME` by spatially varying lateral velocity, shearing center vs. bank phase tens of times over a 60-minute match, while origin-relative `dot(xz, flow_dir)` stretched textures across bends.
+- **Fix:** Replaced with bounded two-phase periodic world-space flow advection (`cycle = 6.0`, triangle-wave blend across `p0` and `p1`) for flow normals, caustics, shore noise, and current streaks.
+- **Verification:** Zero shader compile errors; `after_easttrib_bend.png` in [visual_comparisons.md](visual_comparisons.md#milestone-7--water-reflections-downstream-flow--swimming-pr-16-af4563e) confirms clean ripples around the bend with no foreground stretch streaks.
+
+### `BUG-028` — Static `ReflectionProbe` VRAM regression, night staleness & tier mismatch (`d4c0ebe` / `PR #16`)
+- **Files:** `game/scripts/gameplay/World.gd`, `game/tests/run_tests.gd`.
+- **Root cause:** 12 static `UPDATE_ONCE` `ReflectionProbe`s added ~524 MB VRAM (`507 MB → 1,043 MB`), remained baked at noon across dusk/night, and were only created during `_ready()` on Medium+ without responding to runtime `water` setting changes.
+- **Fix:** Removed `_add_water_reflection_probe*()` and all 12 static probes; retained the 4 river z-bands with dynamic sky radiance on Low/Medium and live half-size SSR on High.
+- **Verification:** Unit tests assert `0` static `ReflectionProbe`s and verify Low/Medium/High `ssr_enabled` and `quality_level` toggles. High-SSR overview capture measures **414.8 MB VRAM** (`281.6 MB` texture mem); `after_dusk_swim.png` shows dark moonlit water with no baked daytime glow.
+
+### `BUG-029` — Underwater Snell's window sign inversion, sky leak & frozen fog (`d4c0ebe` / `PR #16`)
+- **Files:** `game/assets/shaders/river_water.gdshader`, `game/scripts/gameplay/World.gd`, `game/tests/run_tests.gd`.
+- **Root cause:** In Godot 4 spatial shaders, `VIEW` points toward the camera so looking up underwater yields negative `vd.y`, clamping `clamp(vd.y, 0.0, 1.0)` to `0.0`. `fog_sky_affect` remained `0.08` (exposing clear daylight sky through underwater fog), and the fog swap only ran inside `_apply_time_of_day()`, freezing on `match_over` or time lock.
+- **Fix:** Flipped to `clamp(-vd.y, 0.0, 1.0)` with Snell-cone alpha modulation, extracted `_update_underwater_fog()` setting `fog_sky_affect = 1.0` underwater, cached `_base_fog_light_color` / `_base_fog_sun_scatter`, and called `_update_underwater_fog()` every frame in `_process()`.
+- **Verification:** Unit test verifies underwater fog activates and clears even with `_time_of_day_override = true`; `after_underwater_up.png` confirms the overhead Snell cone with no sky leak.
+
+### `BUG-030` — Phantom ripple rings at `(0, 0)` on dry land & negative foam subtraction (`d4c0ebe` / `PR #16`)
+- **Files:** `game/assets/shaders/river_water.gdshader`, `game/scripts/gameplay/World.gd`, `game/tests/run_tests.gd`.
+- **Root cause:** Disabling ripples with `Vector3(0.0, -9999.0, 0.0)` ignored `.y` inside `distance(xz, player_pos.xz)`, continuously emitting rings from `(0, 0)` inside the main river channel whenever the player was dry. Unclamped `sin(...)` also subtracted from `foam_mask`.
+- **Fix:** Changed default and dry-land sentinel to `Vector3(-9999.0, -9999.0, -9999.0)`, gated ripple math on `player_pos.y > -5000.0`, and clamped `max(0.0, sin(...))`.
+- **Verification:** Unit tests verify sentinel on dry land and live tracking while swimming; `after_origin_clean.png` confirms zero phantom ripples at `(0, 0)`.
+
+### `BUG-031` — Viewmodel wrist refraction/foam halos & frozen stationary treading (`d4c0ebe` / `PR #16`)
+- **Files:** `game/assets/shaders/river_water.gdshader`, `game/scripts/gameplay/Player.gd`.
+- **Root cause:** Foreground Layer 3 arms bled through `SCREEN_TEXTURE` refraction and produced negative/tiny `water_depth` values that triggered white shore foam directly around wrists. `_stride_phase` stopped advancing when horizontal speed dropped below `0.25 m/s`, freezing treading swimmers mid-stroke.
+- **Fix:** Added refraction depth rejection (falling back to `SCREEN_UV` when refracted depth `<= 0.0`) and `near_vm_fade` on shore foam over submerged viewmodel distance (`0.55–1.15 m`). Advanced `_stride_phase += delta * 2.4` while stationary and swimming, scaling flutter/stroke/paddle amplitude by `swim_amp` (`0.45 → 1.0`).
+- **Verification:** `after_day_swim.png` and `after_dusk_swim.png` confirm zero wrist/arm halos; full suite passed **1,934 / 1,934**.
