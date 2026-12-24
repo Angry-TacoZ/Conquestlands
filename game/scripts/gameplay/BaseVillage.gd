@@ -7,6 +7,7 @@ extends Node3D
 
 const AGE_MODELS: Dictionary = {
 	1: {
+		"doghouse": "res://assets/models/village/age1_doghouse.glb",
 		"round_hut": "res://assets/models/village/age1_round_hut.glb",
 		"longhouse": "res://assets/models/village/age1_longhouse.glb",
 		"cottage": "res://assets/models/village/age1_medium_cottage.glb",
@@ -26,6 +27,8 @@ const TEAM_ACCENT_COLORS := {
 
 # Approximate collision shapes [kind, size_or_radius_height, y_offset]
 const COLLIDER_SPECS := {
+	"doghouse": ["box", Vector3(1.2, 1.1, 1.4), 0.55],
+	"chair": ["box", Vector3(0.58, 1.02, 0.56), 0.51],
 	"round_hut": ["cyl", Vector2(2.08, 3.0), 1.5],
 	"longhouse": ["box", Vector3(4.8, 3.2, 7.0), 1.6],
 	"cottage": ["box", Vector3(4.4, 3.1, 5.4), 1.55],
@@ -34,6 +37,8 @@ const COLLIDER_SPECS := {
 	"campfire": ["cyl", Vector2(0.85, 0.6), 0.3],
 }
 
+var doghouse_position: Vector3
+var rengar: VillageCat
 var team_id: int = GameConfig.TEAM_RED
 var current_age: int = 1
 var camp_center: Vector3 = Vector3.ZERO
@@ -50,6 +55,13 @@ func setup(p_team_id: int, p_camp_center: Vector3, height_fn: Callable, age: int
 	_height_fn = height_fn
 	name = "BaseVillage_%s" % ("Red" if team_id == GameConfig.TEAM_RED else "Blue")
 	set_age(age)
+	if team_id == GameConfig.TEAM_BLUE:
+		rengar = VillageCat.new()
+		rengar.name = "Rengar"
+		add_child(rengar)
+		rengar.global_position = _to_world(11.5, 4.5, 1.0)
+		rengar.rotation.y = -PI / 2
+		_add_collider(rengar, "chair")
 
 
 func set_age(age: int) -> void:
@@ -144,6 +156,10 @@ func _populate_layout(model_paths: Dictionary) -> void:
 		{"key": "clay_pots", "back": 17.6, "right": 7.6, "face": courtyard, "sink": 0.01},
 		{"key": "clay_pots", "back": 21.0, "right": -2.4, "face": pad_target, "sink": 0.01},
 	]
+
+	if team_id == GameConfig.TEAM_RED:
+		doghouse_position = _to_world(11.5, 4.5, back_dir)
+		_spawn_piece("doghouse", model_paths["doghouse"], doghouse_position, PI / 2, false)
 
 	for spec: Dictionary in placements:
 		var key: String = String(spec["key"])

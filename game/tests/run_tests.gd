@@ -64,7 +64,7 @@ func _run_all() -> void:
 
 
 func _test_audio_manager() -> void:
-	_assert_eq(AudioManager.SFX_IDS.size(), 20, "AudioManager defines all 20 SFX IDs")
+	_assert_eq(AudioManager.SFX_IDS.size(), 21, "AudioManager defines all 21 SFX IDs")
 	for sfx_id: String in AudioManager.SFX_IDS:
 		var has_stream := AudioManager.sfx_streams.has(sfx_id) and AudioManager.sfx_streams[sfx_id] is AudioStream
 		_assert_true(has_stream, "AudioManager loaded SFX stream: " + sfx_id)
@@ -2035,6 +2035,67 @@ func _test_world_territory_building_combat_scoring() -> void:
 	var red_acc := red_v.get_accent_color()
 	var blue_acc := blue_v.get_accent_color()
 	_assert_true(red_acc.r > red_acc.b and blue_acc.b > blue_acc.r, "Base village TeamAccent tints Crimson red and Cobalt blue")
+	_assert_true(red_v.has_piece_key("doghouse") and not blue_v.has_piece_key("doghouse"), "Only Crimson has a doghouse")
+	var pet := world.chubs
+	var yard := world.validate_structure_placement(GameConfig.TEAM_RED, red_smelt_inv, unlocked, "smelter", pet.global_position)
+	_assert_eq(yard.get("reason"), "Leave room for Chubs to play!", "Smelters cannot block fetch")
+	var previous := target_p.global_position
+	target_p.global_position = pet.global_position + Vector3.RIGHT * 4
+	_assert_true(not pet.nearby(target_p.global_position), "Distant players have no fetch prompt")
+	target_p.global_position = pet.global_position + Vector3.RIGHT * 2
+	var before := target_p.inventory.duplicate()
+	world.server_handle_interact(target_p)
+	_assert_true(pet.playing and pet.player.current_animation == "Bark", "Nearby E starts Chubs barking")
+	if pet.playing:
+		var fetch := pet.round_tween
+		fetch.pause()
+		world.server_handle_interact(target_p)
+		_assert_true(pet.round_tween == fetch, "Repeated E cannot restart fetch")
+		for tick in 480:
+			fetch.custom_step(1.0 / 60)
+			if tick == 139:
+				_assert_true(pet.ball.visible and pet.dog.position.length() > 1, "Chubs chases the thrown ball")
+			if tick == 239:
+				_assert_true(pet.ball.visible and pet.ball.position.distance_to(pet.dog.position) < 0.55, "Ball returns with Chubs")
+			if not pet.playing:
+				break
+		_assert_true(not pet.playing and pet.dog.position.is_zero_approx() and not pet.ball.visible, "Fetch resets at the doghouse")
+		_assert_true(target_p.inventory == before, "Fetch leaves inventory alone")
+	target_p.global_position = previous
+	var cat := world.rengar
+	_assert_true(cat == blue_v.rengar and red_v.rengar == null, "Rengar lives only at Cobalt")
+	var seat := cat.global_position
+	_assert_true(not cat.nearby(seat + Vector3.RIGHT), "No interaction through the chair back")
+	_assert_true(not cat.nearby(seat + Vector3.LEFT * 4), "Distant players cannot reach the toy")
+	var reserved := world.validate_structure_placement(GameConfig.TEAM_BLUE, blue_base_inv, unlocked, "smelter", seat)
+	_assert_true(not reserved["valid"] and "Rengar" in reserved["reason"], "Rengar's seat stays clear")
+	var original_position := target_p.global_position
+	target_p.global_position = seat + Vector3.LEFT
+	target_p.is_dead = true
+	world.server_handle_interact(target_p)
+	_assert_true(not cat.playing, "Dead players cannot start the toy")
+	target_p.is_dead = false
+	world.server_handle_interact(target_p)
+	_assert_true(cat.playing and cat.thread.visible and cat.player.current_animation == "Play", "E starts the paw reach")
+	cat.player.advance(1.4)
+	world.server_handle_interact(target_p)
+	_assert_true(cat.player.current_animation_position > 1.3, "Repeated E leaves play in progress")
+	cat.player.advance(2.0)
+	_assert_true(not cat.playing and not cat.thread.visible and cat.player.current_animation == "Rest", "Rengar settles back to rest")
+	for expected in ["Fold", "Curl", "Sleep", "Curl", "Rest", "Curl", "Sleep"]:
+		cat.player.advance(cat.player.current_animation_length + 0.05)
+		_assert_true(cat.player.current_animation == expected and not cat.thread.visible, "Chair cycle reaches " + expected)
+	world.server_handle_interact(target_p)
+	_assert_true(cat.playing and cat.player.current_animation == "Play", "E wakes sleeping Rengar")
+	cat.player.advance(3.3)
+	_assert_true(not cat.playing and cat.player.current_animation == "Rest", "Rengar resumes his chair cycle")
+	cat.player.advance(4.9)
+	cat.player.advance(1.9)
+	_assert_true(cat.player.current_animation == "Fold", "Front paw tuck returns on alternate rests")
+	world.server_handle_interact(target_p)
+	_assert_true(cat.playing and cat.player.current_animation == "Play", "E interrupts the folded paw pose")
+	cat.player.advance(3.3)
+	target_p.global_position = original_position
 	var village_tree_hits: int = 0
 	if world.forest_ecosystem != null:
 		for tr: Dictionary in world.forest_ecosystem.layer1_trees:

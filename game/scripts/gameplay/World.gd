@@ -26,6 +26,8 @@ const MINERAL_DEPOSIT_BOUND: float = 470.0
 var terrain: Terrain3D = null
 var forest_ecosystem: ForestEcosystem = null
 var territory_nodes: Dictionary = {} # node_id -> TerritoryNode
+var chubs: VillagePug
+var rengar: VillageCat
 var base_villages: Dictionary = {} # team_id -> BaseVillage
 var resource_nodes: Dictionary = {} # node_uid -> ResourceNode
 var mineral_deposits: Array[Dictionary] = [] # Randomized field deposits: {type, center, size, positions, uids}
@@ -485,6 +487,13 @@ func _build_environment_and_terrain() -> void:
 		add_child(village)
 		village.setup(t, Vector3(camp_x, camp_y, camp_z), get_terrain_height, 1)
 		base_villages[t] = village
+		if t == GameConfig.TEAM_RED and not preview_mode:
+			chubs = VillagePug.new()
+			chubs.name = "Chubs"
+			add_child(chubs)
+			chubs.setup(village.doghouse_position, get_terrain_height)
+		elif t == GameConfig.TEAM_BLUE:
+			rengar = village.rengar
 
 
 static func is_inside_camp_village(x: float, z: float, margin: float = 0.0) -> bool:
@@ -2543,6 +2552,10 @@ func validate_structure_placement(team: int, inv: Dictionary, unlocked: Array, s
 		if is_on_team_spawn_pad(team, pos.x, pos.z):
 			return {"valid": false, "reason": "Move off the stone spawn pad to place Stone Smelter."}
 		elif is_in_team_base_camp(team, pos.x, pos.z):
+			if chubs and chubs.in_yard(pos):
+				return {"valid": false, "reason": "Leave room for Chubs to play!"}
+			if rengar and Vector2(pos.x - rengar.global_position.x, pos.z - rengar.global_position.z).length() < 1.8:
+				return {"valid": false, "reason": "Leave room for Rengar’s chair."}
 			linked_node_id = "base_red" if team == GameConfig.TEAM_RED else "base_blue"
 		else:
 			var enemy_team: int = GameConfig.TEAM_BLUE if team == GameConfig.TEAM_RED else GameConfig.TEAM_RED
@@ -2717,8 +2730,34 @@ func _collect_ground_pickup_for_player(p: Player, gp: GroundPickup) -> void:
 		sync_ground_pickup.rpc(gp.pickup_uid, true)
 
 
+@rpc("authority", "call_local", "reliable")
+func sync_fetch(from_pos: Vector3) -> void:
+	if chubs:
+		chubs.fetch(from_pos)
+
+
+@rpc("authority", "call_local", "reliable")
+func sync_rengar_play() -> void:
+	if rengar:
+		rengar.play()
+
+
 func server_handle_interact(p: Player) -> void:
-	if not _build_complete:
+	if not _build_complete or p.is_dead or (multiplayer.has_multiplayer_peer() and not multiplayer.is_server()):
+		return
+	if chubs and chubs.nearby(p.global_position):
+		if not chubs.playing:
+			if multiplayer.has_multiplayer_peer():
+				sync_fetch.rpc(p.global_position)
+			else:
+				sync_fetch(p.global_position)
+		return
+	if rengar and rengar.nearby(p.global_position):
+		if not rengar.playing:
+			if multiplayer.has_multiplayer_peer():
+				sync_rengar_play.rpc()
+			else:
+				sync_rengar_play()
 		return
 	var tn := get_nearest_territory_node(p.global_position, 4.4)
 	if tn:

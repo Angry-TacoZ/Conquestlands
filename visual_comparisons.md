@@ -290,6 +290,7 @@ The green line marks the flat ground plane. Each 640 × 340 view shows the submi
 Run Godot 4.8 with `--headless --path game res://tests/gait_transitions.tscn`. The fixture sends synthetic 10 Hz targets through the client interpolation path at 30, 60 and 120 Hz. It checks both slopes on the same rig, including a stationary snapshot, nonlethal damage, death and flat respawn. Another death interrupts an active blend. The local host path is checked separately. Signed distances use the lowest transformed mesh vertex of each foot, relative to the test plane. The CSV gives the minimum and maximum of those four distances after two stationary seconds. The regression tolerance is 1 mm.
 
 A stationary remote spawn has no transmitted ground normal. It begins level until displayed travel provides a new grade. An ordinary stop retains the previous grade.
+
 ## Milestone 5 — Technology Tree Art Direction
 
 Godot 4.8 Forward+, 2560×1440, same Level 1 / 2 TP starter state in both shots. Before: wide text cards with a per-card unlock button, plain STARTER/TIER column headers, and Ore Prospecting still present. After: the reference layout — TECHNOLOGY TREE modal header, TP badge, AGE plates across the top, branch lane plates/bands down the side, icon tiles joined by prerequisite connectors, and a right detail panel carrying the selected tech's icon, age/cost badge, description, and unlock button. Ore Prospecting is removed (its +1/hit bonus is built into the bronze pickaxe) and the summary line now shows the 12 TP per-match cap.
@@ -360,3 +361,35 @@ Godot 4.8 Forward+, 1280×720 captures. Merged via PR #16 (`d4c0ebe` merged at `
 
 *(Note: `before` frames come from the PR #16 branch captures under `loading_optimization/`; `after` frames were captured on `d4c0ebe` via the off-screen Forward+ verification fixture. See `BUG-026`–`BUG-031` in [bugs_fixed.md](bugs_fixed.md) and VRAM numbers in [benchmarks.md](benchmarks.md).)*
 
+
+### Cobalt village — Rengar
+
+[Blender portrait](art/blender/previews/rengar/seat.png) · [Portrait and curl](art/blender/previews/rengar/Rengar.mp4) · [In-game string interaction](art/blender/previews/rengar/Cobalt.mp4). Captured using E at Cobalt in Godot 4.8. The host cues the motion and peers animate the toy locally. No sound cue.
+
+### Rengar’s face and chair animation
+
+[Original face](art/blender/previews/rengar/before.png) · [Revised face](art/blender/previews/rengar/face.png) at the same camera and rest frame. The olive iris, pupil and reflection now share a curved surface. Lower lids, a longer blaze and a narrower jaw soften the expression.
+
+[Weight shift](art/blender/previews/rengar/turn.png) · [Curled up](art/blender/previews/rengar/curl.png) · [Cushion contact](art/blender/previews/rengar/side.png) · [In-game nap](art/blender/previews/rengar/asleep.jpg). The Cobalt video above runs from the E interaction through sleep.
+
+### Rengar’s folded hind leg
+
+[Previous](art/blender/previews/rengar/leg_before.png) · [Revised](art/blender/previews/rengar/hocks_before.png) at Curl frame 145 with identical camera and lighting. The upper leg tapers from the flank into the forward knee. [Side view](art/blender/previews/rengar/side.png) · [Godot sunlight](art/blender/previews/rengar/asleep.jpg).
+
+### Rengar’s rear hocks and occasional front paw tuck
+
+[Previous lower legs](art/blender/previews/rengar/hocks_before.png) · [Rebuilt lower legs](art/blender/previews/rengar/curl.png) at the same camera and frame. The calf tapers into a bent hock on each side. Offset white toes sit inside the tail arc.
+
+[Flexing](art/blender/previews/rengar/flex.png) · [Folded](art/blender/previews/rengar/fold.png) · [In-game cycle](art/blender/previews/rengar/Cobalt.mp4). On alternate rests one wrist flexes, holds and releases while the other paw remains extended.
+
+### Rengar likeness, v018
+
+[Previous eyes](art/blender/previews/rengar/face_before_likeness.png) · [Current eyes](art/blender/previews/rengar/face.png) · [Previous chair](art/blender/previews/rengar/seat_before_likeness.png) · [Current chair](art/blender/previews/rengar/seat.png)
+
+Matched Blender views show the narrower eyes, tapered cheeks, continuous whisker pads and the waist behind the shoulder. [Godot close-up](art/blender/previews/rengar/likeness.jpg) · [E interaction](art/blender/previews/rengar/likeness.mp4)
+
+### Chubs in Crimson village
+
+[House](art/previews/comparisons/chubs/house.png) · [Player prompt](art/previews/comparisons/chubs/prompt.png) · [Return](art/previews/comparisons/chubs/return.png)
+
+Run `res://tests/capture_chubs.tscn` with the background Godot launcher. The fixture sends physical E and checks that play starts. A separate camera shows the house and retrieval.

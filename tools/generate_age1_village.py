@@ -1062,8 +1062,51 @@ def build_clay_pots() -> Path:
     return finalize_and_export("age1_clay_pots", objs)
 
 
+def build_doghouse() -> Path:
+    """A small open-front cottage, with a red sleeping mat and paw crest."""
+    reset_scene()
+    mats = make_common_mats()
+    mesh = {k: bmesh.new() for k in ("timber", "thatch", "team", "wattle", "stone", "interior")}
+    wood, red = mesh["timber"], mesh["team"]
+    add_pitched_thatch_roof(mesh["thatch"], wood, 2.35, 2.5, 2.6, 4.28, 4, 5, random.Random(71))
+    for bm in (mesh["thatch"], wood):
+        bmesh.ops.scale(bm, vec=Vector((0.30,)*3), verts=list(bm.verts))
+    add_box(mesh["stone"], (1.22, 1.42, .22), (0, 0, -.045), bevel=.03)
+    add_box(red, (.84, 1.16, .07), (0, -.08, .09), bevel=.03)
+    add_box(mesh["interior"], (1.06, .08, .8), (0, .58, .44))
+    for side in (-1, 1):
+        add_box(mesh["wattle"], (.08, 1.2, .75), (.51*side, 0, .42))
+        add_box(mesh["wattle"], (.21, .08, .75), (.43*side, -.59, .42))
+        for x in (.52, .32):
+            add_box(wood, (.085, .105, .82), (x*side, -.635, .46), bevel=.009)
+        for y in (-.62, .62):
+            add_box(wood, (.09, .09, .81), (.52*side, y, .45), bevel=.009)
+        for z in (.12, .66):
+            add_box(wood, (.1, 1.25, .09), (.53*side, 0, z), bevel=.009)
+        add_box(red, (.11, 1.2, .11), (.51*side, 0, .49))
+        add_box(wood, (.94, .08, .09), (.325*side, -.82, .976), (0, side*.70, 0), .01)
+    for y in (-.61, .61):
+        for i in range(6):
+            add_box(wood, (1.14 - i*.18, .09, .092), (0, y, .80+i*.088), bevel=.006)
+    add_box(red, (.95, .085, .18), (0, -.703, .855), bevel=.012)
+    for x, z, r in [(0, 1.069, .058), (-.079, 1.118, .026), (0, 1.154, .029), (.079, 1.118, .026)]:
+        add_cyl_between(red, Vector((x,-.65,z)), Vector((x,-.69,z)), r, segs=14)
+    objs = [link_obj(k, bm, mats[k], uv_scale=1.7) for k, bm in mesh.items()]
+    bpy.ops.object.text_add(location=(0, -.75, .85), rotation=(math.pi/2, 0, 0))
+    text = bpy.context.object
+    text.data.body = "C H U B S"
+    text.data.align_x = text.data.align_y = "CENTER"
+    text.data.size = .16
+    text.data.extrude = .004
+    bpy.ops.object.convert(target="MESH")
+    text.data.materials.append(make_pbr_mat("Ivory", "plaster"))
+    apply_box_uv(text)
+    return finalize_and_export("age1_doghouse", objs + [text])
+
+
 def main() -> None:
     for fn in (
+        build_doghouse,
         build_round_hut,
         build_longhouse,
         build_medium_cottage,
@@ -1075,7 +1118,7 @@ def main() -> None:
         build_clay_pots,
     ):
         fn()
-    print("All 9 Age 1 village .glb models exported successfully.")
+    print("All 10 Age 1 village .glb models exported successfully.")
 
 
 if __name__ == "__main__":
