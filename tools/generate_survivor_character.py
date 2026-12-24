@@ -699,39 +699,73 @@ def build_arms(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Objec
             (0.033 * r_sc, 0.028 * r_sc),
             (0.028 * r_sc, 0.021 * r_sc),
         ]
-        tube_along_points(bm, arm_pts, arm_rad, segs=14, cap_start=True, cap_end=False)
+        idx_b = bones_info[f"B-indexFinger01.{side}"][0]
+        pnk_b = bones_info[f"B-pinky01.{side}"][0]
+        knuckle = (idx_b + pnk_b) * 0.5
+        # Continuous forearm -> wrist -> palm loft (zero wrist pinch or brightness step)
+        arm_palm_pts = [
+            ua_h + Vector((-sx * 0.032, 0.0, -0.008)),
+            ua_h,
+            ua_h.lerp(ua_t, 0.5),
+            ua_t,
+            fa_h.lerp(fa_t, 0.28),
+            fa_h.lerp(fa_t, 0.62),
+            fa_h.lerp(fa_t, 0.86),
+            ha_h,
+            ha_h.lerp(knuckle, 0.45),
+            ha_h.lerp(knuckle, 0.90),
+            knuckle + Vector((sx * 0.004, 0.0, 0.0)),
+        ]
+        arm_palm_rad = [
+            (0.056 * r_sc, 0.058 * r_sc),
+            (0.054 * r_sc, 0.056 * r_sc),
+            (0.048 * r_sc, 0.048 * r_sc),
+            (0.044 * r_sc, 0.044 * r_sc),
+            (0.048 * r_sc, 0.044 * r_sc),
+            (0.042 * r_sc, 0.038 * r_sc),
+            (0.033 * r_sc, 0.029 * r_sc),
+            (0.029 * r_sc, 0.021 * r_sc),
+            (0.038 * r_sc, 0.022 * r_sc),
+            (0.044 * r_sc, 0.020 * r_sc),
+            (0.039 * r_sc, 0.015 * r_sc),
+        ]
+        tube_along_points(bm, arm_palm_pts, arm_palm_rad, segs=14, cap_start=True, cap_end=True)
         # Smooth rounded deltoid cap bridging shoulder cleanly (tucked inside male sleeve)
         d_sc = 0.050 * r_sc if is_female else 0.044 * r_sc
         m_delt = Matrix.Translation(ua_h + Vector((-sx * 0.012, -0.004, -0.006))) @ Matrix.Scale(d_sc, 4, (1, 0, 0)) @ Matrix.Scale(d_sc, 4, (0, 1, 0)) @ Matrix.Scale(d_sc, 4, (0, 0, 1))
         bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0, matrix=m_delt)
 
-        idx_b = bones_info[f"B-indexFinger01.{side}"][0]
-        pnk_b = bones_info[f"B-pinky01.{side}"][0]
-        knuckle = (idx_b + pnk_b) * 0.5
-        palm_pts = [ha_h, ha_h.lerp(knuckle, 0.45), ha_h.lerp(knuckle, 0.90), knuckle + Vector((sx * 0.004, 0.0, 0.0))]
-        palm_rad = [(0.027 * r_sc, 0.019 * r_sc), (0.036 * r_sc, 0.021 * r_sc), (0.042 * r_sc, 0.019 * r_sc), (0.038 * r_sc, 0.014 * r_sc)]
-        tube_along_points(bm, palm_pts, palm_rad, segs=12)
+        # Fleshy thenar thumb pad blending palm naturally into thumb base
+        th_h1 = bones_info[f"B-thumb01.{side}"][0]
+        pad_c = ha_h.lerp(idx_b, 0.38) + Vector((0.0, -0.016 * r_sc, -0.008 * r_sc))
+        m_pad = Matrix.Translation(pad_c.lerp(th_h1, 0.25)) @ Matrix.Scale(0.022 * r_sc, 4, (1, 0, 0)) @ Matrix.Scale(0.018 * r_sc, 4, (0, 1, 0)) @ Matrix.Scale(0.017 * r_sc, 4, (0, 0, 1))
+        bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=8, radius=1.0, matrix=m_pad)
 
         for fname, r0, r1, r2, r3 in [
-            ("indexFinger", 0.0092, 0.0082, 0.0070, 0.0056),
-            ("middleFinger", 0.0096, 0.0086, 0.0074, 0.0058),
-            ("ringFinger", 0.0090, 0.0080, 0.0070, 0.0054),
-            ("pinky", 0.0080, 0.0070, 0.0060, 0.0048),
-            ("thumb", 0.0132, 0.0112, 0.0092, 0.0074),
+            ("indexFinger", 0.0110, 0.0098, 0.0086, 0.0072),
+            ("middleFinger", 0.0114, 0.0102, 0.0090, 0.0074),
+            ("ringFinger", 0.0106, 0.0094, 0.0082, 0.0068),
+            ("pinky", 0.0092, 0.0082, 0.0072, 0.0058),
+            ("thumb", 0.0138, 0.0120, 0.0102, 0.0082),
         ]:
             h1, _, _ = bones_info[f"B-{fname}01.{side}"]
             h2, _, _ = bones_info[f"B-{fname}02.{side}"]
             h3, t3, _ = bones_info[f"B-{fname}03.{side}"]
             if fname == "thumb":
-                # Web thumb base organically into palm edge & keep tip compact on wrist bend
-                p0 = ha_h.lerp(idx_b, 0.42) + Vector((0.0, -0.020, -0.010))
-                p1 = h1.lerp(h2, 0.70)
-                p2 = h2.lerp(h3, 0.85)
-                p3 = h3.lerp(t3, 0.20)
-                tube_along_points(bm, [p0, p1, p2, p3], [r0 * r_sc, r1 * r_sc, r2 * r_sc, r3 * r_sc], segs=8)
+                # Web thumb base organically into thenar mound & keep tip compact on wrist bend
+                p0 = pad_c
+                p1 = h1.lerp(h2, 0.65)
+                p2 = h2.lerp(h3, 0.85) + Vector((0.0, 0.0, -0.004 * r_sc))
+                p3 = h3.lerp(t3, 0.22) + Vector((0.0, 0.0, -0.008 * r_sc))
+                tube_along_points(bm, [p0, p1, p2, p3], [r0 * r_sc, r1 * r_sc, r2 * r_sc, r3 * r_sc], segs=10)
             else:
-                p3 = h3.lerp(t3, 0.58)
-                tube_along_points(bm, [h1, h2, h3, p3], [r0 * r_sc, r1 * r_sc, r2 * r_sc, r3 * r_sc], segs=8)
+                # Knuckle sphere + subtle natural relaxed downward curl
+                m_kn = Matrix.Translation(h1) @ Matrix.Scale(r0 * 1.12 * r_sc, 4, (1, 0, 0)) @ Matrix.Scale(r0 * 1.05 * r_sc, 4, (0, 1, 0)) @ Matrix.Scale(r0 * 1.02 * r_sc, 4, (0, 0, 1))
+                bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=1.0, matrix=m_kn)
+                p2 = h2 + Vector((0.0, 0.0, -0.005 * r_sc))
+                p3 = h3 + Vector((0.0, 0.0, -0.011 * r_sc))
+                p4 = h3.lerp(t3, 0.56) + Vector((0.0, 0.0, -0.015 * r_sc))
+                tube_along_points(bm, [h1, p2, p3, p4], [r0 * r_sc, r1 * r_sc, r2 * r_sc, r3 * r_sc], segs=10)
 
         objs.append(finalize_bm(f"Body_Arm_{side}", bm, mats["skin"], uv_mode="box"))
         # Simple rawhide + team-accent wrist cord on bare forearm
@@ -1126,6 +1160,7 @@ def build_fp_arm(side_sign: float, gender: str) -> None:
     """
     is_female = (gender == "female")
     r_sc = 0.86 if is_female else 1.00
+    h_sc = 1.12 * r_sc
     s = 1.0 if side_sign > 0.0 else -1.0  # +1 = Right arm, -1 = Left arm
     bpy.ops.wm.read_factory_settings(use_empty=True)
     mats = build_materials()
@@ -1152,16 +1187,16 @@ def build_fp_arm(side_sign: float, gender: str) -> None:
         Vector((s * 0.018, -0.018, 0.055)),
         Vector((0.0, 0.0, 0.010)),
         Vector((0.0, 0.0, -0.036)),
-        Vector((0.0, 0.0, -0.078)),
+        Vector((0.0, 0.0, -0.080)),
     ]
     cl_rad = [
         (0.054 * r_sc, 0.050 * r_sc),  # (along h_up, along h_out)
         (0.051 * r_sc, 0.046 * r_sc),
         (0.043 * r_sc, 0.037 * r_sc),
-        (0.035 * r_sc, 0.028 * r_sc),
-        (0.033 * r_sc, 0.025 * r_sc),
-        (0.045 * r_sc, 0.019 * r_sc),
-        (0.042 * r_sc, 0.016 * r_sc),
+        (0.036 * r_sc, 0.029 * r_sc),
+        (0.034 * h_sc, 0.025 * h_sc),
+        (0.047 * h_sc, 0.022 * h_sc),  # fuller sculpted palm
+        (0.044 * h_sc, 0.019 * h_sc),  # thick knuckle ridge
     ]
 
     def interp_center(cz: float) -> tuple:
@@ -1177,40 +1212,58 @@ def build_fp_arm(side_sign: float, gender: str) -> None:
             return cl_cam[0], cl_rad[0][0], cl_rad[0][1]
         return cl_cam[-1], cl_rad[-1][0], cl_rad[-1][1]
 
-    def make_ring(c_cam: Vector, ru: float, ro: float, segs: int = 16) -> list:
+    def make_ring(c_cam: Vector, ru: float, ro: float, segs: int = 18, concave: float = 0.0) -> list:
         cb = cam(c_cam.x, c_cam.y, c_cam.z)
-        return [
-            cb + h_up_b * (math.sin(2.0 * math.pi * i / segs) * ru)
-               + h_out_b * (math.cos(2.0 * math.pi * i / segs) * ro)
-            for i in range(segs)
-        ]
+        pts = []
+        for i in range(segs):
+            ang = 2.0 * math.pi * i / segs
+            co = math.cos(ang)
+            si = math.sin(ang)
+            # Subtle concavity on palm inner side (-h_out)
+            r_out = ro * (1.0 - concave * max(0.0, -co) * (1.0 - si * si))
+            pts.append(cb + h_up_b * (si * ru) + h_out_b * (co * r_out))
+        return pts
 
-    # Continuous forearm -> wrist -> upright canted palm loft (zero wrist seam, zero twist)
+    # Continuous forearm -> wrist -> sculpted canted palm loft (zero wrist seam, zero twist)
     a_bm = bmesh.new()
     segs = 18
-    arm_rings = [make_ring(cl_cam[i], cl_rad[i][0], cl_rad[i][1], segs=segs) for i in range(len(cl_cam))]
+    arm_rings = [make_ring(cl_cam[i], cl_rad[i][0], cl_rad[i][1], segs=segs, concave=0.18 if i >= 5 else 0.0) for i in range(len(cl_cam))]
     add_loft(a_bm, arm_rings, segs, cap_start=True, cap_end=True)
 
-    # Four curled fingers stacked snugly along h_up wrapping INWARD (-h_out) into a solid relaxed fist
-    knuck_b = cam(0.0, 0.0, -0.076)
-    for v_off, r0, l in [
-        (0.029, 0.0124, 1.00),  # index (top)
-        (0.010, 0.0126, 1.06),  # middle
-        (-0.009, 0.0118, 0.99), # ring
-        (-0.027, 0.0102, 0.84), # pinky (bottom)
-    ]:
-        p0 = knuck_b + h_up_b * (v_off * r_sc) + h_out_b * (0.004 * r_sc)
-        p1 = p0 + h_fwd_b * (0.028 * l * r_sc) - h_out_b * (0.017 * r_sc)
-        p2 = p1 + h_fwd_b * (0.002 * l * r_sc) - h_out_b * (0.030 * r_sc)
-        p3 = p2 - h_fwd_b * (0.020 * l * r_sc) - h_out_b * (0.008 * r_sc)
-        tube_along_points(a_bm, [p0, p1, p2, p3], [r0 * r_sc, r0 * 0.90 * r_sc, r0 * 0.78 * r_sc, r0 * 0.64 * r_sc], segs=10)
+    # Fleshy thenar thumb mound blending smoothly from inner wrist into thumb base
+    thenar_pts = [
+        cam(0.0, 0.0, -0.012) + h_up_b * (0.014 * h_sc) - h_out_b * (0.008 * h_sc),
+        cam(0.0, 0.0, -0.034) + h_up_b * (0.025 * h_sc) - h_out_b * (0.015 * h_sc),
+        cam(0.0, 0.0, -0.056) + h_up_b * (0.034 * h_sc) - h_out_b * (0.022 * h_sc),
+    ]
+    tube_along_points(a_bm, thenar_pts, [0.020 * h_sc, 0.022 * h_sc, 0.018 * h_sc], segs=12)
 
-    # Thumb on TOP-INNER edge (+h_up, -h_out), rooted softly inside palm mound and wrapping over index
-    t0 = cam(0.0, 0.0, -0.024) + h_up_b * (0.014 * r_sc) - h_out_b * (0.004 * r_sc)
-    t1 = cam(0.0, 0.0, -0.050) + h_up_b * (0.038 * r_sc) - h_out_b * (0.018 * r_sc)
-    t2 = cam(0.0, 0.0, -0.076) + h_up_b * (0.042 * r_sc) - h_out_b * (0.030 * r_sc)
-    t3 = cam(0.0, 0.0, -0.088) + h_up_b * (0.030 * r_sc) - h_out_b * (0.042 * r_sc)
-    tube_along_points(a_bm, [t0, t1, t2, t3], [0.0160 * r_sc, 0.0136 * r_sc, 0.0114 * r_sc, 0.0090 * r_sc], segs=10)
+    # Exact grip cavity centered at (-s*0.024, 0, -0.080) inside curled fingers & palm
+    grip_b = cam(0.0, 0.0, -0.080) - h_out_b * (0.024 * h_sc)
+    knuck_b = cam(0.0, 0.0, -0.078)
+    for v_off, r0 in [
+        (0.0285, 0.0132),   # index (top)
+        (0.0095, 0.0135),   # middle
+        (-0.0095, 0.0126),  # ring
+        (-0.0275, 0.0110),  # pinky (bottom)
+    ]:
+        vo = v_off * h_sc
+        # Rounded MCP knuckle cap
+        mc = knuck_b + h_up_b * vo + h_out_b * (0.008 * h_sc)
+        m_kn = Matrix.Translation(mc) @ Matrix.Scale(r0 * 1.10 * h_sc, 4, (1, 0, 0)) @ Matrix.Scale(r0 * 1.10 * h_sc, 4, (0, 1, 0)) @ Matrix.Scale(r0 * 1.10 * h_sc, 4, (0, 0, 1))
+        bmesh.ops.create_uvsphere(a_bm, u_segments=10, v_segments=8, radius=1.0, matrix=m_kn)
+        p0 = grip_b + h_up_b * vo + h_out_b * (0.024 * h_sc) - h_fwd_b * (0.004 * h_sc)
+        p1 = grip_b + h_up_b * vo + h_out_b * (0.012 * h_sc) + h_fwd_b * (0.026 * h_sc)
+        p2 = grip_b + h_up_b * vo - h_out_b * (0.020 * h_sc) + h_fwd_b * (0.018 * h_sc)
+        p3 = grip_b + h_up_b * vo - h_out_b * (0.024 * h_sc) - h_fwd_b * (0.008 * h_sc)
+        tube_along_points(a_bm, [p0, p1, p2, p3], [r0 * h_sc, r0 * 0.96 * h_sc, r0 * 0.88 * h_sc, r0 * 0.72 * h_sc], segs=10)
+
+    # Sculpted thumb rooted in thenar mound, arching over top and pressing cleanly over front-top of index
+    t0 = cam(0.0, 0.0, -0.020) + h_up_b * (0.020 * h_sc) - h_out_b * (0.012 * h_sc)
+    t1 = cam(0.0, 0.0, -0.056) + h_up_b * (0.039 * h_sc) - h_out_b * (0.024 * h_sc)
+    t2 = cam(0.0, 0.0, -0.084) + h_up_b * (0.042 * h_sc) - h_out_b * (0.036 * h_sc)
+    t3 = cam(0.0, 0.0, -0.094) + h_up_b * (0.028 * h_sc) - h_out_b * (0.044 * h_sc)
+    tube_along_points(a_bm, [t0, t1, t2, t3], [0.0170 * h_sc, 0.0145 * h_sc, 0.0125 * h_sc, 0.0098 * h_sc], segs=10)
     finalize_bm("FPArm_Skin", a_bm, mats["skin"], uv_mode="box")
 
     def add_concentric_band(name: str, z_list: list, pad: float, mat: bpy.types.Material, cap: bool = False) -> None:

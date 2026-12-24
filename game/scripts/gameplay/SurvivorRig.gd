@@ -369,15 +369,21 @@ func apply_equipment(equip: Dictionary) -> void:
 					var wi := wp.instantiate()
 					if bow_in_offhand:
 						wi.scale = Vector3(0.85, 0.85, 0.85)
+						wi.position = Vector3.ZERO
 						wi.rotation = Vector3(0.0, PI * 0.5, 0.0)
 						offhand_socket.add_child(wi)
 						_loaded_offhand_id = "__bow__"
 					elif w_id in ["spear", "bronze_spear"]:
+						# Align spear shaft along B-handProp.R's +Y handle axis through the closed fist
 						wi.scale = Vector3(0.84, 0.84, 0.84)
-						wi.rotation = Vector3(0.0, 0.0, 0.0)
+						wi.position = Vector3(0.0, -0.59 if w_id == "bronze_spear" else -0.10, 0.0)
+						wi.rotation = Vector3(PI * 0.5, 0.0, 0.0)
 						weapon_socket.add_child(wi)
 					else:
+						# Grip axes & pickaxes ~13 cm up the shaft with blade facing forward
 						wi.scale = Vector3(0.92, 0.92, 0.92)
+						wi.position = Vector3(0.0, -0.13, 0.0)
+						wi.rotation = Vector3(0.0, 0.0, 0.0)
 						weapon_socket.add_child(wi)
 					_apply_layer_shadow_recursive(wi, _current_layer_mask, _current_shadow_mode)
 		if w_id != "" and WEAPON_MODELS.has(w_id):
@@ -394,11 +400,24 @@ func apply_equipment(equip: Dictionary) -> void:
 				if op != null:
 					var oi := op.instantiate()
 					oi.scale = Vector3(0.78, 0.78, 0.78)
+					oi.position = Vector3(0.03, 0.02, -0.05)
 					oi.rotation = Vector3(0.0, PI * 0.5, 0.0)
 					offhand_socket.add_child(oi)
 					_apply_layer_shadow_recursive(oi, _current_layer_mask, _current_shadow_mode)
 		if off_id != "" and OFFHAND_MODELS.has(off_id):
 			active_visual_slots["off_hand"] = off_id
+
+		refresh_idle_pose_for_equipment()
+
+
+func refresh_idle_pose_for_equipment() -> void:
+	if lower_body_only or not using_external_anims or _anim_player == null:
+		return
+	if _current_anim == "" or _current_anim.begins_with("Idle") or _current_anim.begins_with("CombatIdle"):
+		var target := _choose_locomotion_clip(Vector3.ZERO, _loaded_weapon_id)
+		if target != "" and target != _current_anim and _anim_player.has_animation(target):
+			_anim_player.play(target, 0.16, 1.0)
+			_current_anim = target
 
 
 func _clear_children(n: Node) -> void:

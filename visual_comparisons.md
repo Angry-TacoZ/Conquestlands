@@ -390,8 +390,10 @@ Godot 4.8 Forward+, 1280×720 captures. Replaced the blocky placeholder humanoid
 | :---: | :---: |
 | ![First-person male bronze spear](art/previews/comparisons/character_overhaul/10_fp_male_spear.png) | ![First-person male bronze pickaxe](art/previews/comparisons/character_overhaul/11_fp_male_pickaxe.png) |
 
-### Ambient Red Village NPC Poses (`Sit`, `Bend Over`, `Walk`)
+### Ambient Red Village NPC Poses (`Sit`, `Bend Over`, `Walk`) & Character-Screen Hand Grips
 
-![Ambient Red NPC villager walking, bending over, and sitting on campfire log](art/previews/comparisons/character_overhaul/12_npc_walk_bend_sit.png)
+| Ambient Red NPC (`Sit`, `Bend Over`, `Walk`) | Character-Screen / 3P Hands & Weapon Grips |
+| :---: | :---: |
+| ![Ambient Red NPC villager walking, bending over, and sitting on campfire log](art/previews/comparisons/character_overhaul/12_npc_walk_bend_sit.png) | ![Character-screen and 3P hands and weapon grip close-up](art/previews/comparisons/character_overhaul/13_char_screen_hands_closeup.png) |
 
 

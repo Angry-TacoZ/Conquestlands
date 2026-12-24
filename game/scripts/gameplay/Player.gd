@@ -195,12 +195,12 @@ func _build_rig() -> void:
 	_fp_right_bracer = r_arm_built["bracer"]
 	_vm_pivot.add_child(_fp_right_arm)
 
-	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
-	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
-	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
-	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.002, -0.14, -0.066), Vector3(0.06, 0.14, 0.34))
-	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(-0.018, 0.004, 0.18), Vector3(0.06, 0.06, 0.0))
-	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(-0.018, 0.004, 0.18), Vector3(0.06, 0.06, 0.0))
+	_vm_stone_axe = _load_viewmodel("res://assets/models/fp_stone_axe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_bronze_axe = _load_viewmodel("res://assets/models/fp_bronze_axe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_stone_pick = _load_viewmodel("res://assets/models/fp_stone_pickaxe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_bronze_pick = _load_viewmodel("res://assets/models/fp_bronze_pickaxe.glb", Vector3(0.016, -0.140, -0.080), Vector3(0.06, 0.14, 0.28))
+	_vm_spear = _load_viewmodel("res://assets/models/fp_spear.glb", Vector3(-0.024, -0.002, 0.18), Vector3(0.06, 0.06, 0.0))
+	_vm_bronze_spear = _load_viewmodel("res://assets/models/fp_bronze_spear.glb", Vector3(-0.024, -0.002, 0.18), Vector3(0.06, 0.06, 0.0))
 
 	_offhand_pivot = Node3D.new()
 	_offhand_pivot.position = Vector3(-0.36, -0.26, -0.46)
@@ -209,7 +209,7 @@ func _build_rig() -> void:
 	_fp_left_arm = l_arm_built["root"]
 	_fp_left_bracer = l_arm_built["bracer"]
 	_offhand_pivot.add_child(_fp_left_arm)
-	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.018, 0.0, -0.062), Vector3(0.0, 0.08, -0.26))
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.024, 0.0, -0.080), Vector3(0.0, 0.08, -0.26))
 	_setup_bow_nodes()
 	_vm_wood_shield = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_wood_shield.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
 	_vm_bronze_buckler = _load_viewmodel_into(_offhand_pivot, "res://assets/models/fp_bronze_buckler.glb", Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 0.35, 0.0))
@@ -298,7 +298,7 @@ func _rebuild_gender_rigs() -> void:
 	_fp_left_bracer = l_arm_built["bracer"]
 	_fp_left_bracers = l_arm_built["bracers"]
 	_offhand_pivot.add_child(_fp_left_arm)
-	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.018, 0.0, -0.062), Vector3(0.0, 0.08, -0.26))
+	_vm_bow = _load_viewmodel_into(_fp_left_arm, "res://assets/models/fp_bow.glb", Vector3(0.024, 0.0, -0.080), Vector3(0.0, 0.08, -0.26))
 	_setup_bow_nodes()
 
 	if _fp_legs_rig != null:
