@@ -397,3 +397,15 @@ Godot 4.8 Forward+, 1280×720 captures. Replaced the blocky placeholder humanoid
 | ![Ambient Red NPC villager walking, bending over, and sitting on campfire log](art/previews/comparisons/character_overhaul/12_npc_walk_bend_sit.png) | ![Character-screen and 3P hands and weapon grip close-up](art/previews/comparisons/character_overhaul/13_char_screen_hands_closeup.png) |
 
 
+
+## MPFB villagers — PR #19
+
+The first lineup above shows the earlier procedural heads. The current villagers use editable Blender meshes and the same game skeleton. The following captures use Godot Forward+ and the same camera for both front views.
+
+| Original at 3c92323 | Replacement |
+| --- | --- |
+| ![Previous models](art/previews/comparisons/character_overhaul/mpfb_before.png) | ![New models](art/previews/comparisons/character_overhaul/mpfb_front.png) |
+
+[Back](art/previews/comparisons/character_overhaul/mpfb_back.png) · [Walk and sit](art/previews/comparisons/character_overhaul/mpfb_motion.png) · [Armor](art/previews/comparisons/character_overhaul/mpfb_armor.png)
+
+Run `powershell -ExecutionPolicy Bypass -File tools/run_godot_bg.ps1 --resolution 1440x810 res://tests/villager_lineup.tscn` after import. The scene writes captures to the build directory. These are fixed poses. The seated hem can still intersect the inner fabric at deep bends.

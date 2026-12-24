@@ -66,21 +66,18 @@ var _built: bool = false
 static func make_shared_materials(p_gender: String = "male", p_team: int = GameConfig.TEAM_RED) -> Dictionary:
 	var mats: Dictionary = {}
 	mats["SurvivorSkin"] = _pbr_mat("survivor_skin", Color.WHITE, 0.70, 0.0, 0.55, Vector3(2.0, 2.0, 1.0))
-	mats["SurvivorFaceMale"] = _pbr_mat("survivor_face_male", Color.WHITE, 0.68, 0.0, 0.45)
-	mats["SurvivorFaceFemale"] = _pbr_mat("survivor_face_female", Color.WHITE, 0.66, 0.0, 0.45)
 	mats["VillagerLinen"] = _pbr_mat("survivor_linen", Color.WHITE, 0.90, 0.0, 0.90, Vector3(2.4, 2.4, 1.0))
 	mats["VillagerWool"] = _pbr_mat("survivor_wool", Color.WHITE, 0.94, 0.0, 0.95, Vector3(2.6, 2.6, 1.0))
 	mats["TeamAccentPrimary"] = _pbr_mat("survivor_accent", COL_RED_PRIMARY, 0.88, 0.0, 0.85, Vector3(2.2, 2.2, 1.0))
 	mats["TeamAccentSecondary"] = _pbr_mat("survivor_accent", COL_RED_SECONDARY, 0.88, 0.0, 0.85, Vector3(2.2, 2.2, 1.0))
 	mats["TeamAccentDeep"] = _pbr_mat("survivor_accent", COL_RED_DEEP, 0.88, 0.0, 0.85, Vector3(2.2, 2.2, 1.0))
+	# The woven edging wraps both mirrored sleeves and the skirt lining.
+	for key in ["TeamAccentPrimary", "TeamAccentDeep"]:
+		mats[key].cull_mode = BaseMaterial3D.CULL_DISABLED
 	mats["SurvivorHide"] = _pbr_mat("survivor_hide", Color.WHITE, 0.88, 0.0, 0.90, Vector3(2.2, 2.2, 1.0))
 	mats["SurvivorLeather"] = _pbr_mat("survivor_leather", Color.WHITE, 0.64, 0.0, 0.82, Vector3(2.4, 2.4, 1.0))
 	mats["SurvivorBronze"] = _pbr_mat("survivor_bronze", Color.WHITE, 0.34, 0.82, 0.72, Vector3(2.0, 2.0, 1.0))
 	mats["SurvivorBronzeDark"] = _pbr_mat("survivor_bronze", Color(0.66, 0.63, 0.59), 0.44, 0.76, 0.75, Vector3(2.0, 2.0, 1.0))
-	var hair := StandardMaterial3D.new()
-	hair.albedo_color = Color(0.20, 0.13, 0.08)
-	hair.roughness = 0.84
-	mats["SurvivorHair"] = hair
 	var bone := StandardMaterial3D.new()
 	bone.albedo_color = Color(0.84, 0.78, 0.66)
 	bone.roughness = 0.62
@@ -354,6 +351,11 @@ func apply_equipment(equip: Dictionary) -> void:
 			for node in (_armor_groups[grp] as Array):
 				node.visible = not hide_on_fp
 			active_visual_slots[slot] = item_id
+
+	# Keep the fitted cap clear of the sculpted locks, braid and hair pins.
+	for mesh in _meshes:
+		if mesh.name == &"Body_Hair":
+			mesh.visible = not lower_body_only and not active_visual_slots.has("head")
 
 	if not lower_body_only and weapon_socket != null and offhand_socket != null:
 		var w_id: String = str(equip.get("weapon", ""))

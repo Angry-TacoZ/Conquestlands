@@ -34,6 +34,7 @@ func _run_all() -> void:
 	print("=== CONQUESTLANDS AUTOMATED TEST SUITE ===")
 	_test_tech_tree()
 	_test_glb_models()
+	_test_villager_equipment()
 	_test_texture_compression_policy()
 	_test_mining()
 	var transitions := preload("res://tests/gait_transitions.gd").new()
@@ -1448,6 +1449,23 @@ func _test_tech_tree() -> void:
 	_assert_eq(cap_p.tech_points, 0, "No new TP earned after cap once spent")
 	_assert_true(cap_p.level > cap_level_before, "Levels continue without TP past cap (level=%d)" % cap_p.level)
 	cap_p.free()
+
+
+func _test_villager_equipment() -> void:
+	for gender in ["male", "female"]:
+		for lower_only in [false, true]:
+			var rig := SurvivorRig.new()
+			add_child(rig)
+			rig.build(lower_only, gender)
+			var hair := rig.find_child("Body_Hair", true, false) as MeshInstance3D
+			_assert_true(hair != null, "%s villager has separate hair" % gender)
+			if hair != null:
+				for tier in ["hide", "leather", "bronze"]:
+					rig.apply_equipment({"head": tier + "_helmet"})
+					_assert_true(not hair.visible and rig.active_visual_slots.has("head"), "%s %s hides hair" % [gender, tier])
+					rig.apply_equipment({})
+					_assert_eq(hair.visible, not lower_only, "%s hair respects first-person visibility after unequipping" % gender)
+			rig.free()
 
 
 func _test_glb_models() -> void:

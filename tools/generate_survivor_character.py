@@ -2,24 +2,11 @@
 characters, 15 fitted Hide/Leather/Bronze armor overlays per body, and matching
 sculpted first-person arms/hands in Blender 5.2.3 LTS.
 
-Uses placeholder named materials (`export_materials="PLACEHOLDER"`) so GLBs stay
-lightweight (~200-400 KB) and Godot never extracts duplicate PNG copies —
-SurvivorRig.gd and Player.gd bind the single shared VRAM-compressed PBR set from
-res://assets/textures/survivor/ with strict Red (#A82E2E) vs Blue (#224566)
-accent separation over neutral unbleached linen (#DCC7A4) & raw wool (#B0926A).
-
-Outputs:
-  game/assets/models/survivor_male.glb
-  game/assets/models/survivor_female.glb
-  game/assets/models/player_character.glb        (base unarmored male villager)
-  game/assets/models/fp_survivor_arm_right_male.glb
-  game/assets/models/fp_survivor_arm_left_male.glb
-  game/assets/models/fp_survivor_arm_right_female.glb
-  game/assets/models/fp_survivor_arm_left_female.glb
-
-Usage:
-  blender --background --factory-startup --python tools/generate_survivor_character.py
+The editable MPFB-derived villager meshes live under art/blender. Their
+embedded colors are preserved except for the team trim, which shares the
+same named materials as the rig's armor. No Blender extensions are required.
 """
+
 import json
 import math
 import os
@@ -48,8 +35,6 @@ def build_materials() -> dict:
     # Godot SurvivorRig.gd binds the real 1K PBR textures and swaps accents per team.
     return {
         "skin": make_placeholder_mat("SurvivorSkin", (0.74, 0.55, 0.42, 1.0), 0.70),
-        "face_male": make_placeholder_mat("SurvivorFaceMale", (0.74, 0.55, 0.42, 1.0), 0.68),
-        "face_female": make_placeholder_mat("SurvivorFaceFemale", (0.78, 0.59, 0.47, 1.0), 0.66),
         "linen": make_placeholder_mat("VillagerLinen", (0.86, 0.78, 0.64, 1.0), 0.90),       # #DCC7A4
         "wool": make_placeholder_mat("VillagerWool", (0.69, 0.57, 0.42, 1.0), 0.94),         # #B0926A
         "accent_primary": make_placeholder_mat("TeamAccentPrimary", (0.66, 0.18, 0.18, 1.0), 0.88),     # #A82E2E
@@ -59,7 +44,6 @@ def build_materials() -> dict:
         "leather": make_placeholder_mat("SurvivorLeather", (0.18, 0.12, 0.09, 1.0), 0.66),   # #2E1F16
         "bronze": make_placeholder_mat("SurvivorBronze", (0.78, 0.56, 0.26, 1.0), 0.34, 0.82),
         "bronze_dark": make_placeholder_mat("SurvivorBronzeDark", (0.52, 0.38, 0.20, 1.0), 0.44, 0.76),
-        "hair": make_placeholder_mat("SurvivorHair", (0.20, 0.13, 0.08, 1.0), 0.84),
         "bone": make_placeholder_mat("SurvivorBone", (0.84, 0.78, 0.66, 1.0), 0.62),
     }
 
@@ -96,7 +80,7 @@ def build_armature(spec_path: str) -> tuple:
 # Mesh & Loft Helpers
 # ------------------------------------------------------------------------------
 
-def finalize_bm(name: str, bm: bmesh.types.BMesh, mat: bpy.types.Material, uv_mode: str = "box", z_face_base: float = 1.565) -> bpy.types.Object:
+def finalize_bm(name: str, bm: bmesh.types.BMesh, mat: bpy.types.Material, uv_mode: str = "box") -> bpy.types.Object:
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -105,17 +89,7 @@ def finalize_bm(name: str, bm: bmesh.types.BMesh, mat: bpy.types.Material, uv_mo
         poly.use_smooth = True
 
     uv_layer = mesh.uv_layers.new(name="UVMap")
-    if uv_mode == "face":
-        for poly in mesh.polygons:
-            for li in poly.loop_indices:
-                v = mesh.vertices[mesh.loops[li].vertex_index].co
-                u = 0.5 + v.x / 0.195
-                vv = (v.z - z_face_base) / 0.235
-                if v.y > -0.025:
-                    u = 0.08 if v.x < 0 else 0.92
-                    vv = 0.12
-                uv_layer.data[li].uv = (max(0.02, min(0.98, u)), max(0.02, min(0.98, vv)))
-    elif uv_mode == "cyl_z":
+    if uv_mode == "cyl_z":
         for poly in mesh.polygons:
             for li in poly.loop_indices:
                 v = mesh.vertices[mesh.loops[li].vertex_index].co
@@ -250,435 +224,6 @@ def torso_radii(z: float, is_female: bool) -> tuple:
 # Anatomy & 3000-4000 BCE Villager Garments
 # ------------------------------------------------------------------------------
 
-def build_head(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Object:
-    hd_h = bones_info["B-head"][0]
-    dz_head = hd_h.z - 1.607  # ~0.0 for male, ~-0.037 for female
-    segs = 28
-    w_sc = 0.92 if is_female else 1.00
-
-    n_bm = bmesh.new()
-    neck_r = 0.84 if is_female else 1.00
-    neck_profiles = [
-        (1.455 + dz_head, 0.088 * neck_r, 0.078 * neck_r, -0.008),
-        (1.500 + dz_head, 0.064 * neck_r, 0.058 * neck_r, -0.008),
-        (1.555 + dz_head, 0.055 * neck_r, 0.052 * neck_r, -0.010),
-        (1.608 + dz_head, 0.054 * neck_r, 0.052 * neck_r, -0.006),
-        (1.650 + dz_head, 0.055 * neck_r, 0.054 * neck_r, 0.002),
-    ]
-    add_loft(n_bm, [ring_ellipse_z(z, rx, ry, 20, cy=cy) for z, rx, ry, cy in neck_profiles], 20, cap_start=True, cap_end=True)
-    neck_obj = finalize_bm("Body_Neck", n_bm, mats["skin"], uv_mode="cyl_z")
-
-    profiles = [
-        (1.592 + dz_head, 0.024 * w_sc, 0.032, -0.070),
-        (1.608 + dz_head, 0.048 * w_sc, 0.068, -0.044),
-        (1.628 + dz_head, 0.068 * w_sc, 0.088, -0.026),
-        (1.656 + dz_head, 0.079 * w_sc, 0.100, -0.018),
-        (1.688 + dz_head, 0.083 * w_sc, 0.105, -0.014),
-        (1.718 + dz_head, 0.084 * w_sc, 0.107, -0.012),
-        (1.744 + dz_head, 0.083 * w_sc, 0.105, -0.010),
-        (1.768 + dz_head, 0.084 * w_sc, 0.107, -0.008),
-        (1.796 + dz_head, 0.081 * w_sc, 0.105, -0.002),
-        (1.822 + dz_head, 0.068 * w_sc, 0.094, 0.004),
-        (1.840 + dz_head, 0.040 * w_sc, 0.062, 0.008),
-        (1.848 + dz_head, 0.012 * w_sc, 0.020, 0.010),
-    ]
-    bm = bmesh.new()
-    rings = []
-    for z, rx, ry, cy in profiles:
-        zl = z - dz_head
-        def shape(ang, x, y, _zl=zl):
-            dx, dy = 0.0, 0.0
-            fwd = math.cos(ang)
-            side = abs(math.sin(ang))
-            if 1.596 <= _zl <= 1.630 and fwd > 0.55:
-                dy -= (0.012 if is_female else 0.015) * ((fwd - 0.55) / 0.45) ** 1.6
-            if 1.682 <= _zl <= 1.756 and fwd > 0.80:
-                t_n = max(0.0, 1.0 - abs(_zl - 1.702) / 0.052)
-                dy -= (0.020 if is_female else 0.024) * t_n * (((fwd - 0.80) / 0.20) ** 1.8)
-            if 1.718 <= _zl <= 1.752 and fwd > 0.52 and 0.24 <= side <= 0.72:
-                dy += 0.008 * math.sin((side - 0.24) / 0.48 * math.pi) * ((fwd - 0.52) / 0.48)
-            if 1.754 <= _zl <= 1.778 and fwd > 0.45:
-                dy -= (0.004 if is_female else 0.007) * ((fwd - 0.45) / 0.55)
-            if _zl >= 1.68 and fwd < -0.15:
-                dy += 0.016 * (-fwd - 0.15)
-            return dx, dy, 0.0
-        rings.append(ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=shape))
-    add_loft(bm, rings, segs, cap_start=True, cap_end=True)
-    face_mat = mats["face_female"] if is_female else mats["face_male"]
-    head_obj = finalize_bm("Body_Head_Skull", bm, face_mat, uv_mode="face", z_face_base=1.592 + dz_head)
-
-    parts = [neck_obj, head_obj]
-    ear_bm = bmesh.new()
-    for sx in (-1.0, 1.0):
-        c = Vector((sx * 0.085 * w_sc, 0.006, 1.712 + dz_head))
-        m = Matrix.Translation(c) @ Matrix.Scale(0.012, 4, (1, 0, 0)) @ Matrix.Scale(0.019, 4, (0, 1, 0)) @ Matrix.Scale(0.032, 4, (0, 0, 1))
-        bmesh.ops.create_uvsphere(ear_bm, u_segments=10, v_segments=8, radius=1.0, matrix=m)
-    parts.append(finalize_bm("Body_Ears", ear_bm, mats["skin"], uv_mode="box"))
-
-    if not is_female:
-        # Subtle sculpted 3D beard volume snug along jawline matching reference sheet
-        bd_bm = bmesh.new()
-        bd_rings = [
-            ring_ellipse_z(1.588 + dz_head, 0.034, 0.040, 16, cy=-0.058),
-            ring_ellipse_z(1.610 + dz_head, 0.062, 0.070, 16, cy=-0.034),
-            ring_ellipse_z(1.638 + dz_head, 0.076, 0.078, 16, cy=-0.022),
-        ]
-        # Pull rear flat into jawline so beard stays front/sides only
-        for ring in bd_rings:
-            for p in ring:
-                if p.y > -0.004:
-                    p.y = -0.004
-        add_loft(bd_bm, bd_rings, 16, cap_start=True, cap_end=False)
-        parts.append(finalize_bm("Body_Beard", bd_bm, mats["hair"], uv_mode="box"))
-
-    return join_objects("Body_Head", parts)
-
-
-def build_hair(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Object:
-    hd_h = bones_info["B-head"][0]
-    dz_head = hd_h.z - 1.607
-    w_sc = 0.91 if is_female else 1.00
-    segs = 28
-
-    # Full natural brown hair cap clearing skull on ALL sides (zero bald crown/forehead)
-    hair_profiles = [
-        (1.640 + dz_head, 0.088 * w_sc, 0.118, 0.020),
-        (1.688 + dz_head, 0.097 * w_sc, 0.128, 0.016),
-        (1.732 + dz_head, 0.100 * w_sc, 0.132, 0.011),
-        (1.772 + dz_head, 0.101 * w_sc, 0.132, 0.007),
-        (1.806 + dz_head, 0.098 * w_sc, 0.130, 0.009),
-        (1.842 + dz_head, 0.088 * w_sc, 0.122, 0.014),
-        (1.864 + dz_head, 0.062 * w_sc, 0.090, 0.016),
-        (1.876 + dz_head, 0.026 * w_sc, 0.040, 0.016),
-    ]
-    bm = bmesh.new()
-    rings = []
-    for z, rx, ry, cy in hair_profiles:
-        zl = z - dz_head
-        def h_shape(ang, x, y, _zl=zl):
-            fwd = math.cos(ang)
-            dy = 0.0
-            # Keep forehead hair natural: shaggy bangs down to ~1.734 (M) / smooth arch ~1.756 (F)
-            hairline = 1.756 if is_female else 1.734
-            if _zl < hairline and fwd > 0.12:
-                t_open = max(0.0, (hairline - _zl) / (hairline - 1.640))
-                dy += 0.040 * ((fwd - 0.12) / 0.88) * t_open
-            elif _zl >= hairline and _zl < 1.790 and fwd > 0.45 and not is_female:
-                # Subtle shaggy male bangs draping forward over forehead
-                dy -= 0.010 * ((fwd - 0.45) / 0.55)
-            dz = -0.016 * max(0.0, -fwd) if _zl < 1.72 else 0.0
-            return 0.0, dy, dz
-        rings.append(ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=h_shape))
-    add_loft(bm, rings, segs, cap_start=True, cap_end=True)
-    parts = [finalize_bm("Body_Hair_Cap", bm, mats["hair"], uv_mode="box")]
-
-    if is_female:
-        # Thick braided ponytail down the back + soft front lock over right shoulder
-        br_bm = bmesh.new()
-        braid_pts = [
-            Vector((0.0, 0.114, 1.700 + dz_head)),
-            Vector((0.0, 0.132, 1.620 + dz_head)),
-            Vector((0.0, 0.140, 1.520 + dz_head)),
-            Vector((0.0, 0.142, 1.410 + dz_head)),
-            Vector((0.0, 0.136, 1.310 + dz_head)),
-            Vector((0.0, 0.128, 1.240 + dz_head)),
-        ]
-        braid_r = [(0.036, 0.028), (0.031, 0.026), (0.027, 0.023), (0.023, 0.020), (0.017, 0.015), (0.009, 0.009)]
-        tube_along_points(br_bm, braid_pts, braid_r, segs=12, cap_start=True, cap_end=True)
-        # Front soft hair strand draping down right side of neck cleanly outside lapel
-        lock_pts = [
-            Vector((-0.074, -0.026, 1.688 + dz_head)),
-            Vector((-0.094, -0.062, 1.592 + dz_head)),
-            Vector((-0.094, -0.102, 1.500 + dz_head)),
-            Vector((-0.086, -0.118, 1.430 + dz_head)),
-        ]
-        tube_along_points(br_bm, lock_pts, [0.021, 0.017, 0.013, 0.007], segs=10, cap_start=True, cap_end=True)
-        parts.append(finalize_bm("Body_Hair_Braid", br_bm, mats["hair"], uv_mode="box"))
-        # Team-colored braid tie
-        tie_bm = bmesh.new()
-        tube_along_points(tie_bm, [Vector((0.0, 0.134, 1.285 + dz_head)), Vector((0.0, 0.132, 1.265 + dz_head))], [0.020, 0.020], segs=10)
-        parts.append(finalize_bm("Body_Hair_Tie", tie_bm, mats["accent_primary"], uv_mode="box"))
-    else:
-        # Slim side hair blending naturally into beard (no thick ear blocks)
-        sh_bm = bmesh.new()
-        for sx in (-1.0, 1.0):
-            pts = [
-                Vector((sx * 0.082, -0.018, 1.750 + dz_head)),
-                Vector((sx * 0.082, -0.012, 1.696 + dz_head)),
-                Vector((sx * 0.082, -0.006, 1.644 + dz_head)),
-            ]
-            tube_along_points(sh_bm, pts, [0.015, 0.012, 0.008], segs=10, cap_start=True, cap_end=True)
-        parts.append(finalize_bm("Body_Hair_Sides", sh_bm, mats["hair"], uv_mode="box"))
-
-    return join_objects("Body_Hair", parts)
-
-
-def _add_trim_strip(name: str, pts_with_nrm: list, half_w: float, thickness: float, mat: bpy.types.Material) -> bpy.types.Object:
-    bm = bmesh.new()
-    rings = []
-    for p, n_out, side_v in pts_with_nrm:
-        rings.append([
-            p - side_v * half_w - n_out * (thickness * 0.3),
-            p + side_v * half_w - n_out * (thickness * 0.3),
-            p + side_v * half_w + n_out * thickness,
-            p - side_v * half_w + n_out * thickness,
-        ])
-    add_loft(bm, rings, 4, cap_start=True, cap_end=True)
-    return finalize_bm(name, bm, mat, uv_mode="box")
-
-
-def build_torso_villager(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Object:
-    segs = 28
-    z_bot = 0.955 if is_female else 0.990
-    z_top = 1.478 if is_female else 1.508
-    # Unbleached coarse linen outer tunic (#DCC7A4)
-    z_vals = [0.955, 1.035, 1.135, 1.235, 1.315, 1.390, 1.445, 1.478] if is_female else [0.990, 1.060, 1.150, 1.245, 1.335, 1.420, 1.472, 1.508]
-    bm = bmesh.new()
-    rings = []
-    for z in z_vals:
-        rx, ry, cy = torso_radii(z, is_female)
-        def t_shape(ang, x, y, _z=z):
-            fwd = math.cos(ang)
-            fold = 0.004 * math.sin(ang * 8.0 + _z * 6.0)
-            dz = -0.052 * (((fwd - 0.38) / 0.62) ** 1.3) if (_z >= z_top - 0.045 and fwd > 0.38) else 0.0
-            return fold * math.sin(ang), -fold * math.cos(ang), dz
-        rings.append(ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=t_shape))
-    add_loft(bm, rings, segs, cap_start=True, cap_end=False)
-    parts = [finalize_bm("Body_Torso_Linen", bm, mats["linen"], uv_mode="cyl_z")]
-
-    # Skin V-neck chest inset visible beneath crossover tunic lapels
-    vn_bm = bmesh.new()
-    vn_rings = []
-    for z in [z_top - 0.145, z_top - 0.080, z_top - 0.020]:
-        rx, ry, cy = torso_radii(z, is_female)
-        w = 0.015 + ((z - (z_top - 0.145)) / 0.125) * 0.048
-        vn_rings.append([
-            Vector((-w, cy - ry - 0.001, z)),
-            Vector((w, cy - ry - 0.001, z)),
-            Vector((w, cy - ry + 0.016, z)),
-            Vector((-w, cy - ry + 0.016, z)),
-        ])
-    add_loft(vn_bm, vn_rings, 4, cap_start=True, cap_end=True)
-    parts.append(finalize_bm("Body_VNeck_Skin", vn_bm, mats["skin"], uv_mode="box"))
-
-    # Bone/stone pendant necklace hanging into V-neck
-    pd_z = z_top - 0.105
-    _, pd_ry, pd_cy = torso_radii(pd_z, is_female)
-    pd_bm = bmesh.new()
-    bmesh.ops.create_cone(pd_bm, cap_ends=True, segments=10, radius1=0.012, radius2=0.005, depth=0.032, matrix=Matrix.Translation((0.0, pd_cy - pd_ry - 0.008, pd_z)) @ Matrix.Rotation(math.pi, 4, "X"))
-    parts.append(finalize_bm("Body_Pendant", pd_bm, mats["bone"], uv_mode="box"))
-
-    # Bold V-neck crossover trim bands (TeamAccentPrimary) — exact Red/Blue separation!
-    for side_sign in (-1.0, 1.0):
-        pts = []
-        for i in range(9):
-            u = i / 8.0
-            z = (z_bot + 0.06) + u * (z_top - 0.03 - (z_bot + 0.06))
-            rx, ry, cy = torso_radii(z, is_female)
-            ang = side_sign * (-0.36 + u * 0.92)
-            p = Vector(((rx + 0.005) * math.sin(ang), cy - (ry + 0.005) * math.cos(ang), z))
-            n_out = Vector((p.x, p.y - cy, 0.0)).normalized()
-            side_v = Vector((n_out.y, -n_out.x, 0.0)).normalized()
-            pts.append((p, n_out, side_v))
-        parts.append(_add_trim_strip(f"Body_Trim_Lapel_{'L' if side_sign > 0 else 'R'}", pts, 0.019, 0.006, mats["accent_primary"]))
-
-    # Male gets short unbleached linen sleeves with Red/Blue double-band cuffs;
-    # Female is sleeveless matching the reference sheet!
-    if not is_female:
-        for side in ("L", "R"):
-            ua_h, ua_t, _ = bones_info[f"B-upperArm.{side}"]
-            sx = 1.0 if side == "L" else -1.0
-            sl_pts = [
-                ua_h + Vector((-sx * 0.068, -0.004, 0.004)),
-                ua_h + Vector((-sx * 0.012, -0.004, 0.002)),
-                ua_h.lerp(ua_t, 0.45),
-                ua_h.lerp(ua_t, 0.88),
-            ]
-            sl_r = [(0.080, 0.078), (0.084, 0.084), (0.074, 0.076), (0.068, 0.068)]
-            s_bm = bmesh.new()
-            tube_along_points(s_bm, sl_pts, sl_r, segs=18)
-            parts.append(finalize_bm(f"Body_Sleeve_{side}", s_bm, mats["linen"], uv_mode="box"))
-            # Double accent cuff band (primary + secondary)
-            c0 = ua_h.lerp(ua_t, 0.72)
-            c1 = ua_h.lerp(ua_t, 0.84)
-            c2 = ua_h.lerp(ua_t, 0.91)
-            cb1 = bmesh.new()
-            tube_along_points(cb1, [c0, c1], [(0.075, 0.075), (0.075, 0.075)], segs=18, cap_start=False, cap_end=False)
-            parts.append(finalize_bm(f"Body_SleeveBand1_{side}", cb1, mats["accent_primary"], uv_mode="box"))
-            cb2 = bmesh.new()
-            tube_along_points(cb2, [c1, c2], [(0.076, 0.076), (0.076, 0.076)], segs=18, cap_start=False, cap_end=False)
-            parts.append(finalize_bm(f"Body_SleeveBand2_{side}", cb2, mats["accent_secondary"], uv_mode="box"))
-
-        # Diagonal dark hide chest/back strap (continuous tangent frame, zero shoulder spike)
-        raw_pts = []
-        for i in range(36):
-            t = i / 35.0
-            if t <= 0.5:
-                u = t / 0.5
-                ang = -0.58 + u * 1.92
-                z = 1.05 + u * 0.42
-            else:
-                u = (t - 0.5) / 0.5
-                ang = 1.34 + u * 2.28
-                z = 1.47 - u * 0.42
-            rx, ry, cy = torso_radii(z, False)
-            p = Vector(((rx + 0.019) * math.sin(ang), cy - (ry + 0.019) * math.cos(ang), z))
-            n_out = Vector((p.x, p.y - cy, 0.0)).normalized()
-            raw_pts.append((p, n_out))
-        st_pts = []
-        n_pts = len(raw_pts)
-        for i, (p, n_out) in enumerate(raw_pts):
-            tangent = (raw_pts[min(i + 1, n_pts - 1)][0] - raw_pts[max(i - 1, 0)][0]).normalized()
-            side_v = n_out.cross(tangent)
-            side_v = Vector((0.0, 0.0, 1.0)) if side_v.length < 1e-4 else side_v.normalized()
-            st_pts.append((p, n_out, side_v))
-        parts.append(_add_trim_strip("Body_ChestStrap", st_pts, 0.017, 0.006, mats["hide"]))
-    else:
-        # Female diagonal thin hide pouch strap (continuous tangent frame, zero shoulder spike)
-        raw_pts = []
-        for i in range(36):
-            t = i / 35.0
-            if t <= 0.5:
-                u = t / 0.5
-                ang = 0.55 - u * 1.85
-                z = 0.99 + u * 0.45
-            else:
-                u = (t - 0.5) / 0.5
-                ang = -1.30 - u * 2.28
-                z = 1.44 - u * 0.45
-            rx, ry, cy = torso_radii(z, True)
-            p = Vector(((rx + 0.018) * math.sin(ang), cy - (ry + 0.018) * math.cos(ang), z))
-            n_out = Vector((p.x, p.y - cy, 0.0)).normalized()
-            raw_pts.append((p, n_out))
-        st_pts = []
-        n_pts = len(raw_pts)
-        for i, (p, n_out) in enumerate(raw_pts):
-            tangent = (raw_pts[min(i + 1, n_pts - 1)][0] - raw_pts[max(i - 1, 0)][0]).normalized()
-            side_v = n_out.cross(tangent)
-            side_v = Vector((0.0, 0.0, 1.0)) if side_v.length < 1e-4 else side_v.normalized()
-            st_pts.append((p, n_out, side_v))
-        parts.append(_add_trim_strip("Body_ChestStrap", st_pts, 0.012, 0.005, mats["hide"]))
-
-    return join_objects("Body_Torso", parts)
-
-
-def build_pelvis_skirt(mats: dict, is_female: bool) -> bpy.types.Object:
-    segs = 32
-    parts = []
-
-    if is_female:
-        def f_pleat(a, x, y, _z):
-            amp = 0.007 * max(0.0, (0.98 - _z) / 0.4)
-            return amp * math.sin(a * 10), -amp * math.cos(a * 10), 0.0
-
-        # Outer unbleached linen knee-length tunic skirt (#DCC7A4) — flared wider over thighs
-        sk_bm = bmesh.new()
-        sk_profiles = [
-            (0.995, 0.172, 0.126, -0.020),
-            (0.910, 0.198, 0.146, -0.018),
-            (0.800, 0.218, 0.160, -0.015),
-            (0.675, 0.234, 0.172, -0.012),
-            (0.565, 0.250, 0.184, -0.010),
-        ]
-        rings = [ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=lambda a, x, y, _z=z: f_pleat(a, x, y, _z)) for z, rx, ry, cy in sk_profiles]
-        add_loft(sk_bm, rings, segs, cap_start=True, cap_end=False)
-        parts.append(finalize_bm("Body_Skirt_Linen", sk_bm, mats["linen"], uv_mode="cyl_z"))
-
-        # Team-accent trim band sharing exact same pleat wave + radial offset (zero Z-fighting teeth!)
-        bd_bm = bmesh.new()
-        add_loft(bd_bm, [
-            ring_ellipse_z(0.618, 0.252, 0.186, segs, cy=-0.011, shape_fn=lambda a, x, y: f_pleat(a, x, y, 0.618)),
-            ring_ellipse_z(0.562, 0.260, 0.192, segs, cy=-0.010, shape_fn=lambda a, x, y: f_pleat(a, x, y, 0.562)),
-        ], segs)
-        parts.append(finalize_bm("Body_Skirt_Trim", bd_bm, mats["accent_primary"], uv_mode="cyl_z"))
-
-        # Longer pleated team-colored underskirt below knees tucked inside linen hem
-        un_bm = bmesh.new()
-        un_profiles = [
-            (0.610, 0.216, 0.160, -0.011),
-            (0.515, 0.234, 0.172, -0.010),
-            (0.410, 0.252, 0.184, -0.008),
-        ]
-        un_rings = [ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=lambda a, x, y: (0.009 * math.sin(a * 12), -0.009 * math.cos(a * 12), 0.0)) for z, rx, ry, cy in un_profiles]
-        add_loft(un_bm, un_rings, segs)
-        parts.append(finalize_bm("Body_Skirt_Under", un_bm, mats["accent_secondary"], uv_mode="cyl_z"))
-    else:
-        def m_pleat(a, x, y, _z):
-            amp = 0.007 * max(0.0, (1.0 - _z) / 0.25)
-            return amp * math.sin(a * 10), -amp * math.cos(a * 10), 0.0
-
-        # Male outer linen tunic skirt (#DCC7A4) — flared wider over hips
-        sk_bm = bmesh.new()
-        sk_profiles = [
-            (1.032, 0.176, 0.128, -0.020),
-            (0.960, 0.198, 0.146, -0.018),
-            (0.875, 0.218, 0.160, -0.015),
-            (0.775, 0.236, 0.174, -0.012),
-        ]
-        rings = [ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=lambda a, x, y, _z=z: m_pleat(a, x, y, _z)) for z, rx, ry, cy in sk_profiles]
-        add_loft(sk_bm, rings, segs, cap_start=True, cap_end=False)
-        parts.append(finalize_bm("Body_Skirt_Linen", sk_bm, mats["linen"], uv_mode="cyl_z"))
-
-        # Team-accent trim sharing exact pleat wave + radial offset (zero Z-fighting teeth!)
-        bd_bm = bmesh.new()
-        add_loft(bd_bm, [
-            ring_ellipse_z(0.822, 0.236, 0.174, segs, cy=-0.013, shape_fn=lambda a, x, y: m_pleat(a, x, y, 0.822)),
-            ring_ellipse_z(0.772, 0.246, 0.182, segs, cy=-0.012, shape_fn=lambda a, x, y: m_pleat(a, x, y, 0.772)),
-        ], segs)
-        parts.append(finalize_bm("Body_Skirt_Trim", bd_bm, mats["accent_primary"], uv_mode="cyl_z"))
-
-        wl_bm = bmesh.new()
-        wl_profiles = [
-            (0.785, 0.212, 0.156, -0.012),
-            (0.720, 0.224, 0.164, -0.011),
-            (0.665, 0.234, 0.170, -0.010),
-        ]
-        wl_rings = [ring_ellipse_z(z, rx, ry, segs, cy=cy, shape_fn=lambda a, x, y: (0.008 * math.sin(a * 8), -0.008 * math.cos(a * 8), -0.010 * abs(math.sin(a * 4)))) for z, rx, ry, cy in wl_profiles]
-        add_loft(wl_bm, wl_rings, segs)
-        parts.append(finalize_bm("Body_Skirt_Wool", wl_bm, mats["wool"], uv_mode="cyl_z"))
-
-    return join_objects("Body_PelvisTunic", parts)
-
-
-def build_belt_and_pouch(mats: dict, is_female: bool) -> bpy.types.Object:
-    segs = 26
-    z0 = 0.945 if is_female else 0.975
-    rx, ry, cy = torso_radii(z0 + 0.03, is_female)
-    bx = max(rx, 0.176 if is_female else 0.180)
-    by = max(ry, 0.130 if is_female else 0.132)
-    belt_mat = mats["accent_primary"] if is_female else mats["hide"]
-    parts = []
-
-    b_bm = bmesh.new()
-    add_loft(b_bm, [
-        ring_ellipse_z(z0, bx + 0.012, by + 0.012, segs, cy=cy),
-        ring_ellipse_z(z0 + 0.032, bx + 0.022, by + 0.022, segs, cy=cy),
-        ring_ellipse_z(z0 + 0.062, bx + 0.012, by + 0.012, segs, cy=cy),
-    ], segs, cap_start=True, cap_end=True)
-    parts.append(finalize_bm("Body_Belt_Main", b_bm, belt_mat, uv_mode="cyl_z"))
-
-    if not is_female:
-        # Second wrapped dark leather belt strip + bone toggle clasp
-        l_bm = bmesh.new()
-        add_loft(l_bm, [
-            ring_ellipse_z(z0 + 0.014, bx + 0.024, by + 0.024, segs, cy=cy),
-            ring_ellipse_z(z0 + 0.038, bx + 0.026, by + 0.026, segs, cy=cy),
-        ], segs)
-        parts.append(finalize_bm("Body_Belt_Strap", l_bm, mats["leather"], uv_mode="cyl_z"))
-        cl_bm = bmesh.new()
-        bmesh.ops.create_cone(cl_bm, cap_ends=True, segments=10, radius1=0.012, radius2=0.010, depth=0.068, matrix=Matrix.Translation((0.0, cy - by - 0.026, z0 + 0.030)) @ Matrix.Rotation(math.pi * 0.5, 4, "Y"))
-        parts.append(finalize_bm("Body_Belt_Toggle", cl_bm, mats["bone"], uv_mode="box"))
-
-    # Stitched rawhide foraging pouch hanging on left/right hip
-    px = (bx + 0.032) * (1.0 if is_female else -1.0)
-    p_bm = bmesh.new()
-    m = Matrix.Translation((px, cy - 0.012, z0 - 0.085)) @ Matrix.Scale(0.038, 4, (1, 0, 0)) @ Matrix.Scale(0.056, 4, (0, 1, 0)) @ Matrix.Scale(0.072, 4, (0, 0, 1))
-    bmesh.ops.create_uvsphere(p_bm, u_segments=12, v_segments=10, radius=1.0, matrix=m)
-    parts.append(finalize_bm("Body_Belt_Pouch", p_bm, mats["hide"], uv_mode="box"))
-
-    return join_objects("Body_Belt", parts)
-
-
 def build_arms(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Object:
     r_sc = 0.86 if is_female else 1.00
     objs = []
@@ -776,69 +321,6 @@ def build_arms(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Objec
     return join_objects("Body_Arms", objs)
 
 
-def build_legs_and_shoes(mats: dict, bones_info: dict, is_female: bool) -> bpy.types.Object:
-    r_sc = 0.90 if is_female else 1.00
-    t_sc = 0.82 if is_female else 0.92
-    objs = []
-    for side in ("L", "R"):
-        sx = 1.0 if side == "L" else -1.0
-        th_h, th_t, _ = bones_info[f"B-thigh.{side}"]
-        sh_h, sh_t, _ = bones_info[f"B-shin.{side}"]
-        foot_x = bones_info[f"B-foot.{side}"][0].x
-
-        l_bm = bmesh.new()
-        leg_pts = [th_h + Vector((0, 0, 0.04)), th_h.lerp(th_t, 0.35), th_h.lerp(th_t, 0.72), sh_h, sh_h.lerp(sh_t, 0.28), sh_h.lerp(sh_t, 0.65), sh_t + Vector((0, 0, 0.01))]
-        leg_rad = [
-            (0.084 * t_sc, 0.088 * t_sc),
-            (0.078 * t_sc, 0.082 * t_sc),
-            (0.068 * r_sc, 0.070 * r_sc),
-            (0.058 * r_sc, 0.062 * r_sc),
-            (0.064 * r_sc, 0.068 * r_sc),
-            (0.052 * r_sc, 0.054 * r_sc),
-            (0.044 * r_sc, 0.046 * r_sc),
-        ]
-        tube_along_points(l_bm, leg_pts, leg_rad, segs=16)
-        objs.append(finalize_bm(f"Body_Trousers_{side}", l_bm, mats["skin"] if is_female else mats["hide"], uv_mode="cyl_z"))
-
-        # Calf wraps (overlapping cleanly into turnshoe ankle)
-        w_bm = bmesh.new()
-        wrap_pts = [sh_h.lerp(sh_t, 0.14), sh_h.lerp(sh_t, 0.38), sh_h.lerp(sh_t, 0.72), sh_t - Vector((0, 0, 0.055))]
-        wrap_rad = [(0.065 * r_sc, 0.069 * r_sc), (0.067 * r_sc, 0.072 * r_sc), (0.055 * r_sc, 0.058 * r_sc), (0.051 * r_sc, 0.055 * r_sc)]
-        tube_along_points(w_bm, wrap_pts, wrap_rad, segs=16)
-        objs.append(finalize_bm(f"Body_LegWrap_{side}", w_bm, mats["wool"] if is_female else mats["wool"], uv_mode="cyl_z"))
-
-        # Accent tie bands around leg wraps (Red/Blue consistency from reference sheet)
-        for frac in (0.20, 0.48, 0.72):
-            ab_bm = bmesh.new()
-            p0 = sh_h.lerp(sh_t, frac)
-            p1 = sh_h.lerp(sh_t, frac + 0.06)
-            rr = 0.069 * r_sc if frac < 0.4 else 0.059 * r_sc
-            tube_along_points(ab_bm, [p0, p1], [(rr, rr * 1.04), (rr, rr * 1.04)], segs=16, cap_start=False, cap_end=False)
-            objs.append(finalize_bm(f"Body_WrapAccent_{side}_{int(frac*100)}", ab_bm, mats["accent_deep"], uv_mode="box"))
-
-        # Soft rawhide turnshoes grounded cleanly at z=0.0
-        f_bm = bmesh.new()
-        shoe_pts = [
-            Vector((foot_x, 0.062, 0.050)),
-            Vector((foot_x, 0.004, 0.066)),
-            Vector((foot_x, -0.070, 0.046)),
-            Vector((foot_x, -0.145, 0.034)),
-            Vector((foot_x, -0.204, 0.026)),
-            Vector((foot_x, -0.230, 0.020)),
-        ]
-        shoe_rad = [(0.048 * r_sc, 0.050), (0.054 * r_sc, 0.064), (0.052 * r_sc, 0.046), (0.054 * r_sc, 0.036), (0.046 * r_sc, 0.026), (0.028 * r_sc, 0.020)]
-        tube_along_points(f_bm, shoe_pts, shoe_rad, segs=16)
-        for v in f_bm.verts:
-            if v.co.z < 0.0:
-                v.co.z = 0.0
-        objs.append(finalize_bm(f"Body_Shoe_{side}", f_bm, mats["hide"], uv_mode="box"))
-    return join_objects("Body_Legs", objs)
-
-
-# ------------------------------------------------------------------------------
-# 15 Fitted Armor Overlays (scaled & contoured per body)
-# ------------------------------------------------------------------------------
-
 def build_armors(mats: dict, bones_info: dict, is_female: bool) -> dict:
     hd_h = bones_info["B-head"][0]
     dz_head = hd_h.z - 1.607
@@ -858,7 +340,7 @@ def build_armors(mats: dict, bones_info: dict, is_female: bool) -> dict:
                 fwd = math.cos(ang)
                 dy = -0.014 * ((fwd - 0.72) / 0.28) if (fwd > 0.72 and z_bot + 0.10 <= _z <= z_top - 0.06 and mat == mats["bronze"]) else 0.0
                 return 0.0, dy, 0.0
-            rings.append(ring_ellipse_z(z, rx + exp, ry + exp, 24, cy=cy, shape_fn=sh))
+            rings.append(ring_ellipse_z(z, rx + exp + 0.012, ry + exp + 0.027, 24, cy=cy, shape_fn=sh))
         add_loft(bm, rings, 24, cap_start=True, cap_end=False)
         return finalize_bm(name, bm, mat, uv_mode="cyl_z")
 
@@ -887,11 +369,18 @@ def build_armors(mats: dict, bones_info: dict, is_female: bool) -> dict:
     bmesh.ops.create_cube(cr_bm, size=1.0, matrix=Matrix.Translation((0.0, 0.014, 1.878 + dz_head)) @ Matrix.Diagonal((0.022, 0.172, 0.048, 1.0)))
     armors["Armor_head_bronze"] = join_objects("Armor_head_bronze", [hb, finalize_bm("Armor_head_bronze_crest", cr_bm, mats["accent_primary"], uv_mode="box")])
 
+    # The new head has a wider hairline and a higher crown.
+    for helmet in armors.values():
+        for v in helmet.data.vertices:
+            v.co.x *= 1.12
+            v.co.y *= 1.10
+            v.co.z += 0.002
+
     # CHEST
     hc = chest_shell("Armor_chest_hide_core", mats["hide"], 0.018)
     fm_bm = bmesh.new()
     rx_s, ry_s, cy_s = torso_radii(z_top - 0.05, is_female)
-    add_loft(fm_bm, [ring_ellipse_z(z_top - 0.09, rx_s + 0.048, ry_s + 0.036, 22, cy=cy_s), ring_ellipse_z(z_top - 0.03, rx_s + 0.056, ry_s + 0.030, 22, cy=cy_s), ring_ellipse_z(z_top + 0.01, rx_s + 0.012, ry_s + 0.012, 22, cy=cy_s)], 22, cap_start=True, cap_end=True)
+    add_loft(fm_bm, [ring_ellipse_z(z_top - 0.09, rx_s + 0.063, ry_s + 0.065, 22, cy=cy_s), ring_ellipse_z(z_top - 0.03, rx_s + 0.068, ry_s + 0.062, 22, cy=cy_s), ring_ellipse_z(z_top + 0.01, rx_s + 0.012, ry_s + 0.012, 22, cy=cy_s)], 22, cap_start=True, cap_end=True)
     armors["Armor_chest_hide"] = join_objects("Armor_chest_hide", [hc, finalize_bm("Armor_chest_hide_fur", fm_bm, mats["wool"], uv_mode="box")])
 
     lc = chest_shell("Armor_chest_leather_core", mats["leather"], 0.020)
@@ -934,10 +423,14 @@ def build_armors(mats: dict, bones_info: dict, is_female: bool) -> dict:
         for side in ("L", "R"):
             fx = bones_info[f"B-foot.{side}"][0].x
             fb_bm = bmesh.new()
-            tube_along_points(fb_bm, [Vector((fx, 0.064, 0.052)), Vector((fx, 0.004, 0.068)), Vector((fx, -0.105, 0.044)), Vector((fx, -0.228, 0.024))], [(0.050 * r_sc + exp, 0.050 + exp), (0.055 * r_sc + exp, 0.062 + exp), (0.054 * r_sc + exp, 0.040 + exp), (0.032 * r_sc + exp, 0.024 + exp)], segs=12)
-            for v in fb_bm.verts:
-                if v.co.z < 0.0:
-                    v.co.z = 0.0
+            rings = [ring_ellipse_z(z, width + exp, depth + exp, 20, cy=cy)
+                     for z, width, depth, cy in [
+                         (0.0, 0.067, 0.151, -0.07), (0.045, 0.067, 0.151, -0.07),
+                         (0.085, 0.065, 0.12, -0.06), (0.142, 0.061, 0.077, -0.01)]]
+            for ring in rings:
+                for point in ring:
+                    point.x += fx
+            add_loft(fb_bm, rings, 20, cap_start=True, cap_end=True)
             parts.append(finalize_bm(f"Armor_feet_{tier}_{side}", fb_bm, mats[mkey], uv_mode="box"))
         armors[f"Armor_feet_{tier}"] = join_objects(f"Armor_feet_{tier}", parts)
 
@@ -1027,61 +520,54 @@ def build_character(gender: str) -> None:
     mats = build_materials()
     arm_obj, bones_info = build_armature(spec_path)
 
-    head_obj = build_head(mats, bones_info, is_female)
-    hair_obj = build_hair(mats, bones_info, is_female)
-    torso_obj = build_torso_villager(mats, bones_info, is_female)
-    pelvis_obj = build_pelvis_skirt(mats, is_female)
-    belt_obj = build_belt_and_pouch(mats, is_female)
-    arms_obj = build_arms(mats, bones_info, is_female)
-    legs_obj = build_legs_and_shoes(mats, bones_info, is_female)
-    armors = build_armors(mats, bones_info, is_female)
+    source = os.path.join(REPO_ROOT, "art", "blender", f"villager_{gender}.blend")
+    with bpy.data.libraries.load(source, link=False) as (_, assets):
+        assets.objects = ["Body_" + part for part in ("Head", "Hair", "Torso", "PelvisTunic", "Belt", "Legs")]
+    head_obj, hair_obj, torso_obj, pelvis_obj, belt_obj, legs_obj = assets.objects
+    for obj in assets.objects:
+        bpy.context.collection.objects.link(obj)
+        for slot in obj.material_slots:
+            for key in ("accent_primary", "accent_deep"):
+                if slot.material.name.split(".")[0] == mats[key].name:
+                    slot.material = mats[key]
+        # Give woven trim a non-degenerate UV map for Godot's shared fabric.
+        uv = obj.data.uv_layers.new(name="UVMap")
+        for loop in obj.data.loops:
+            x, y, z = obj.data.vertices[loop.vertex_index].co
+            uv.data[loop.index].uv = (x + y, z)
 
-    bind_bones(head_obj, arm_obj, bones_info, ["B-chest", "B-neck", "B-head"], sigma=0.07)
-    if is_female:
-        # Lock skull hair cap 100% to B-head so it never lags behind during Idle01;
-        # blend only hanging braid/front lock below z=1.62+dz_head across head/neck/chest.
-        dz_head = bones_info["B-head"][0].z - 1.607
-        hair_obj.parent = arm_obj
-        h_mod = hair_obj.modifiers.new(name="Armature", type="ARMATURE")
-        h_mod.object = arm_obj
-        h_cands = ["B-head", "B-neck", "B-chest"]
-        h_vgs = {bn: hair_obj.vertex_groups.new(name=bn) for bn in h_cands if bn in bones_info}
-        for v in hair_obj.data.vertices:
-            if v.co.z >= 1.62 + dz_head:
-                h_vgs["B-head"].add([v.index], 1.0, "REPLACE")
-            else:
-                scored = []
-                for bn in h_vgs:
-                    h, t, _ = bones_info[bn]
-                    d = point_seg_dist(v.co, h, t)
-                    w = math.exp(-(d * d) / (2.0 * 0.10 * 0.10))
-                    if w > 0.002:
-                        scored.append((w, bn))
-                if not scored:
-                    scored = [(1.0, "B-head")]
-                tot = sum(w for w, _ in scored)
-                for w, bn in scored:
-                    h_vgs[bn].add([v.index], w / tot, "REPLACE")
-    else:
-        bind_bones(hair_obj, arm_obj, bones_info, ["B-head"], sigma=0.10)
-    bind_bones(torso_obj, arm_obj, bones_info, ["B-hips", "B-spine", "B-chest", "B-neck", "B-shoulder.L", "B-shoulder.R", "B-upperArm.L", "B-upperArm.R"], sigma=0.11)
-    bind_bones(pelvis_obj, arm_obj, bones_info, ["B-hips", "B-spine", "B-thigh.L", "B-thigh.R"], sigma=0.13)
+    arms_obj = build_arms(mats, bones_info, is_female)
+    armors = build_armors(mats, bones_info, is_female)
+    bind_bones(head_obj, arm_obj, bones_info, ["B-head"])
+    bind_bones(hair_obj, arm_obj, bones_info, ["B-head"])
+    bind_bones(torso_obj, arm_obj, bones_info, ["B-hips", "B-spine", "B-chest", "B-upperArm.L", "B-upperArm.R"], sigma=0.075)
+    # A loose hem should follow each thigh on its side, with a shared
+    # center panel. Distance to spine alone pins the skirt while sitting.
+    pelvis_obj.parent = arm_obj
+    pelvis_obj.modifiers.new(name="Armature", type="ARMATURE").object = arm_obj
+    hips, left, right = [pelvis_obj.vertex_groups.new(name=name)
+                         for name in ("B-hips", "B-thigh.L", "B-thigh.R")]
+    for v in pelvis_obj.data.vertices:
+        thigh = min(1.0, max(0.0, (0.99 - v.co.z) / 0.19))
+        side = min(1.0, max(0.0, 0.5 + v.co.x / 0.20))
+        hips.add([v.index], 1.0 - thigh, "REPLACE")
+        left.add([v.index], thigh * side, "REPLACE")
+        right.add([v.index], thigh * (1.0 - side), "REPLACE")
     bind_bones(belt_obj, arm_obj, bones_info, ["B-hips", "B-spine"], sigma=0.10)
 
     arm_bones = ["B-upperArm", "B-forearm", "B-hand"]
     for fn in ("indexFinger", "middleFinger", "ringFinger", "pinky", "thumb"):
         arm_bones.extend([f"B-{fn}01", f"B-{fn}02", f"B-{fn}03"])
     bind_side_specific(arms_obj, arm_obj, bones_info, arm_bones, sigma=0.015)
-    # Lock finger tips/proximal verts tightly so thumbs & wrists never spike on animation
     bind_side_specific(legs_obj, arm_obj, bones_info, ["B-thigh", "B-shin", "B-foot", "B-toe"], sigma=0.075)
 
     for aname, aobj in armors.items():
         if "_head_" in aname:
-            bind_bones(aobj, arm_obj, bones_info, ["B-head", "B-neck"], sigma=0.09)
+            bind_bones(aobj, arm_obj, bones_info, ["B-head"])
         elif "_chest_" in aname:
             bind_bones(aobj, arm_obj, bones_info, ["B-hips", "B-spine", "B-chest", "B-shoulder.L", "B-shoulder.R", "B-upperArm.L", "B-upperArm.R"], sigma=0.11)
         elif "_legs_" in aname:
-            # Skin armor skirt (z > 0.58) in lockstep with pelvis_obj; shin greaves use thigh/shin.
+            # The rigid armor skirt blends across the hips. Greaves follow each leg.
             aobj.parent = arm_obj
             l_mod = aobj.modifiers.new(name="Armature", type="ARMATURE")
             l_mod.object = arm_obj
